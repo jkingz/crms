@@ -1,0 +1,46 @@
+# The Checks chain from AGENTS.md, plus a dependency audit.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths: ['**', '!**.md', '!docs/**', '!.claude/**']
+  pull_request:
+    paths: ['**', '!**.md', '!docs/**', '!.claude/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  rust:
+    name: fmt, clippy, tests, release build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Toolchain from rust-toolchain.toml
+        run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest,topcoat-cli@0.12.1
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo nextest run --no-tests=pass
+      - run: cargo build --release && topcoat asset bundle --release
+
+  audit:
+    name: dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - run: cargo audit

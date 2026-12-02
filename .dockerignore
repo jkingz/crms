@@ -1,0 +1,7 @@
+target/
+.git/
+.claude/
+docs/
+**/.DS_Store
+.env
+.env.*

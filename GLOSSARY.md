@@ -1,0 +1,55 @@
+# CRMS
+
+A sales CRM where account executives track the Companies they sell to. Same domain as crmx; rebuilt in Rust (Topcoat).
+
+## Language
+
+### People
+
+**Owner**:
+The account executive responsible for a Company.
+_Avoid_: Rep, assignee, account manager
+
+**Current User**:
+The person signed in and viewing the CRM; may or may not be an Owner.
+_Avoid_: Me, viewer
+
+### Companies
+
+**Company**:
+An organization the sales team sells to, tracked as one row in the companies table.
+_Avoid_: Account, customer, client, lead
+
+**Segment**:
+The size class of a Company: Enterprise, Mid-Market, SMB or Strategic. Every Company has exactly one.
+_Avoid_: Tier, size
+
+**Stage**:
+A sales motion open with a Company: New Logo, Upsell, Expansion, Renewal, Pilot, Co-Sell or Land & Expand. A Company has zero or more at once.
+_Avoid_: Pipeline stage, status
+
+**Tag**:
+The coloured label showing a Company's Segment or one of its Stages.
+
+**Open Deals**:
+The count of deals not yet won or lost with a Company.
+
+**Pipeline Value**:
+The summed value of a Company's Open Deals.
+_Avoid_: Revenue, ARR
+
+**Win Probability**:
+The estimated chance, as a percent, that a Company's Open Deals close won.
+
+**Last Interaction**:
+The most recent recorded contact with a Company, with its date and a short label.
+_Avoid_: Last activity, last touch
+
+**Trend**:
+A short series of recent activity counts for a Company, drawn as a sparkline.
+
+### Inbox
+
+**Notification**:
+A message to the Current User about a Company: a mention, Stage change, alert, update or invite.
+_Avoid_: Alert (alert is one kind of Notification)
