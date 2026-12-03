@@ -326,6 +326,19 @@ impl Filters {
         *self == Filters::default()
     }
 
+    /// How many filters differ from their default; the sort isn't a filter (crmx's `activeFilterCount`).
+    pub fn active_count(&self) -> usize {
+        let default = Filters::default();
+        [
+            self.owner.is_some(),
+            self.stage.is_some(),
+            self.window != default.window,
+        ]
+        .into_iter()
+        .filter(|b| *b)
+        .count()
+    }
+
     /// The page URL for these filters, leaving out defaults: `/?sort=name&window=30`.
     pub fn href(&self) -> String {
         let default = Filters::default();
@@ -1204,6 +1217,13 @@ mod tests {
         assert_eq!(within(7), ["Snowflake", "Hubspot"]); // 6 and 2 days
         assert_eq!(within(30).len(), 5); // + Zoom 27, Slack 24, Stripe 8
         assert_eq!(within(90).len(), 18); // LVMH at 88
+    }
+
+    #[test]
+    fn active_count_ignores_sort() {
+        assert_eq!(Filters::default().active_count(), 0);
+        let f = Filters::parse(Some("name"), Some("nope"), None, Some("30"));
+        assert_eq!(f.active_count(), 1);
     }
 
     #[test]
