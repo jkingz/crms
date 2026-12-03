@@ -2,13 +2,33 @@ mod healthz;
 
 use topcoat::{
     Result,
-    asset::{AssetBundle, RouterBuilderAssetExt},
+    asset::{AssetBundle, RouterBuilderAssetExt, asset},
     context::Cx,
-    icon::icon,
-    router::{Router, Slot, layout, module_router, page},
+    font::{Font, font},
+    router::{Router, RouterBuilderDiscoverExt, Slot, layout, module_router, page},
     runtime::RuntimeLayer,
     tailwind,
-    view::{View, attributes, view},
+    view::{View, view},
+};
+
+/// crmx's body font, a variable Geist (latin subset), served from `fonts/`.
+const GEIST: Font = font! {
+    "Geist",
+    @font-face {
+        src: url(asset!("../fonts/Geist-latin.woff2")) format("woff2");
+        font-weight: 100 900;
+        font-display: swap;
+    }
+};
+
+/// crmx's display face (Medium only).
+const INTER_DISPLAY: Font = font! {
+    "InterDisplay",
+    @font-face {
+        src: url(asset!("../fonts/InterDisplay-Medium.woff2")) format("woff2");
+        font-weight: 500;
+        font-display: swap;
+    }
 };
 
 /// Builds the application's router.
@@ -16,6 +36,7 @@ pub fn router() -> Router {
     // The pages and layouts of this module and its submodules, with paths derived
     // from the module tree.
     module_router!()
+        .discover()
         .assets(AssetBundle::load().unwrap())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
@@ -32,31 +53,17 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <meta name="viewport" content="width=device-width, initial-scale=1">
                 <title>"crms"</title>
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
+                topcoat::font::link(font: GEIST)
+                topcoat::font::link(font: INTER_DISPLAY)
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
-            <body>(slot)</body>
+            <body class="relative z-0 font-sans antialiased">(slot)</body>
         </html>
     })
 }
 
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
-    Ok(view! {
-        <main class="mx-auto max-w-2xl px-4 py-16">
-            <h1 class="text-3xl font-bold">
-                icon(
-                    data: crate::icons::SPARKLE,
-                    attrs: attributes! { class="inline-block" }
-                )
-                " "
-                "crms"
-            </h1>
-            <p class="mt-4">
-                "Edit "
-                <code>"src/app.rs"</code>
-                " and save to see your changes."
-            </p>
-        </main>
-    })
+    Ok(view! { <main></main> })
 }
