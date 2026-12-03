@@ -73,3 +73,46 @@ CRMS rebuilds crmx (`../crmx`) in Rust on Topcoat 0.12. Only crmx's look comes a
 - Email and password sign-in. Decide who sees which Companies (today: the Current User sees all).
 
 **Done when:** data survives a restart and a signed-out visitor is sent to sign in.
+
+## Mobile (Exact)
+
+Native iOS and Android app built with [Exact](https://github.com/expo/exact) (pre-1.0, MIT; not Expo/React Native). App name "CRMS", bundle ID `pro.jkingz.crms` on both stores. Look comes from crmx tokens; no code is ported. v1 is read-mostly: sign-in, Companies list with filters, company detail, Owner profile, Notifications. Create-company, CSV and the command palette stay web-only. No push and no over-the-air updates in v1 (`deploy.store.ios` = `"0"`). One Render service serves web and `/api/v1`. App lives in `mobile/` (decided after S0). Versions come from git tags (`EXACT_VERSION`); `EXACT_BUILD_NUMBER` is a counter raised on every upload. Builds run locally first; store uploads are manual.
+
+### S0 — Spike (scratch checkout, parallel to M7/M8)
+
+- One Contract screen of the Companies list from hardcoded data, on the iOS simulator and an Android emulator.
+- Fetch one JSON endpoint from CRMS.
+- One signed TestFlight build and one Play Internal Testing build (proves the manual upload path).
+- Note whether push works on iOS and Android.
+
+**Done when:** all of the above run, or a written reason to drop Exact exists.
+
+### M9 — API
+
+- `/api/v1` JSON routes on the same `features/` functions the pages call; bearer-token sign-in at `/api/v1/auth`. Needs M8.
+
+**Done when:** every v1 screen's data is available as JSON and a signed-out request gets 401.
+
+### M10 — App shell and Companies list
+
+- `mobile/` scaffold, sign-in (token in Keychain / encrypted storage), Companies list and filters.
+
+**Done when:** the list matches crmx at 390 wide on both platforms.
+
+### M11 — Detail and Notifications
+
+- Company detail, Owner profile, Notifications list (fetched on open).
+
+**Done when:** each screen matches crmx at 390 wide on both platforms.
+
+### M12 — Test builds
+
+- Documented local release script; tags and build numbers; TestFlight and Play Internal Testing.
+
+**Done when:** a tagged build installs from both internal tracks.
+
+### M13 — Store release
+
+- Checklist: privacy policy URL (on `jkingz.pro`), icons, screenshots, age rating, data-safety form; review submission. First-time walkthrough with the user.
+
+**Done when:** the app is live on both stores.
