@@ -1,5 +1,4 @@
-//! The Company Detail sheet, laid out like crmx's `components/companies/detail`. It is always
-//! in the page so the runtime's morph flips `data-open` and the slide plays both ways.
+//! The Company Detail sheet, laid out like crmx's `components/companies/detail`.
 
 use topcoat::{
     Result,
@@ -13,68 +12,41 @@ use crate::{
     app::{
         button,
         companies::{sparkline, tag_chip},
+        sheet::{FOOTER, sheet},
     },
     features::companies::{
-        Company, SCORE_CARDS, ScoreCard, company_activity, owner, owner_contact, pipeline_health,
+        Company, Filters, SCORE_CARDS, ScoreCard, company_activity, owner, owner_contact,
+        pipeline_health,
     },
     icons,
 };
 
-/// Shared by the panel and backdrop: hidden and inert when closed, sliding or fading on
-/// crmx's 350ms in / 250ms out curves.
-const MOTION: &str = "invisible transition-[translate,opacity,visibility] duration-250 ease-power3-in data-open:visible data-open:duration-350 data-open:ease-power3-out";
-
 // shortcut: closing renders no Company, so the panel empties as it slides out; keep the last
 // Company in a signal if that shows.
-// shortcut: focus isn't moved into the sheet on open or back to the row on close (crmx does
-// both); add a small focus script with the Owner profile sheet (#8).
 #[component]
 pub async fn company_detail(
     cx: &Cx,
     company: Option<&'static Company>,
-    /// The page URL without `company=`.
-    close: String,
+    filters: Filters,
 ) -> Result<impl View> {
-    let open = company.is_some();
+    let close = filters.href();
     Ok(view! {
-        <a
-            (link_attrs(cx, close.clone(), prefetch_mode(cx)))
-            aria-hidden="true"
-            tabindex="-1"
-            data-open=(open)
-            class=(format!("{MOTION} fixed inset-0 z-50 bg-black/60 opacity-0 backdrop-blur-[6px] data-open:opacity-100 starting:data-open:opacity-0"))
-        ></a>
-        <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="company-detail-title"
-            data-open=(open)
-            inert=(!open)
-            class=(format!("{MOTION} bg-background text-foreground border-line-strong fixed inset-y-0 right-0 z-50 flex h-dvh w-full translate-x-full flex-col border-l outline-none sm:w-[560px] data-open:translate-x-0 starting:data-open:translate-x-full"))
-        >
-            <div class="border-line-strong flex h-14 shrink-0 items-center justify-between gap-2 border-b px-6">
-                <div class="flex items-center gap-2">
-                    icon(data: icons::BUILDING, attrs: attributes! { aria-hidden="true" class="text-icon size-3.5" })
-                    <h2 id="company-detail-title" class="lead-style">"Companies Detail"</h2>
-                </div>
-                // Esc clicks this (see the layout's `onkeydown`).
-                <a
-                    id="company-detail-close"
-                    (link_attrs(cx, close.clone(), prefetch_mode(cx)))
-                    aria-label="Close details"
-                    class=(format!("{} -mr-1", button::ghost_icon_sm()))
-                >
-                    icon(data: icons::X, attrs: attributes! { aria-hidden="true" class="text-foreground size-4" })
-                </a>
-            </div>
+        sheet(
+            id: "company-detail",
+            open: company.is_some(),
+            title: "Companies Detail",
+            glyph: icons::BUILDING,
+            close: close.clone(),
+            close_label: "Close details",
+            width: "sm:w-[560px]",
             if let Some(company) = company {
                 <div class="min-h-0 flex-1 overflow-y-auto">
-                    detail_body(company: company)
+                    detail_body(company: company, profile: filters.href_with_profile(company.owner))
                 </div>
             } else {
                 <div class="flex-1"></div>
             }
-            <div class="border-line-strong flex h-[62px] shrink-0 items-center justify-between gap-2 border-t px-6">
+            <div class=(FOOTER)>
                 <a href="#" class=(format!("{} lead-style", button::link()))>"Need help? Ask us."</a>
                 <div class="flex items-center gap-2">
                     <a (link_attrs(cx, close.clone(), prefetch_mode(cx))) class=(button::subtle_sm())>"Cancel"</a>
@@ -82,12 +54,12 @@ pub async fn company_detail(
                     <a (link_attrs(cx, close, prefetch_mode(cx))) class=(button::primary_sm())>"Save Update"</a>
                 </div>
             </div>
-        </div>
+        )
     })
 }
 
 #[component]
-async fn detail_body(cx: &Cx, company: &'static Company) -> Result<impl View> {
+async fn detail_body(cx: &Cx, company: &'static Company, profile: String) -> Result<impl View> {
     let owner = owner(company.owner);
     let (email, phone) = owner_contact(owner.name);
     let health = pipeline_health(company);
@@ -122,15 +94,14 @@ async fn detail_body(cx: &Cx, company: &'static Company) -> Result<impl View> {
             title: "Account summary",
             window: false,
             <div class="lead-style flex flex-wrap items-center gap-x-4 gap-y-3">
-                // The Owner profile sheet (#8) wires this up.
-                <button
-                    type="button"
+                <a
+                    (link_attrs(cx, profile, prefetch_mode(cx)))
                     aria-label=(format!("Open {} profile", owner.name))
                     class=(format!("{} lead-style text-foreground hover:bg-white/6 -mx-1.5 gap-1.5 px-1.5 py-1 font-medium", button::BASE))
                 >
                     <img src=(owner.avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10">
                     (owner.name)
-                </button>
+                </a>
                 <span class="flex items-center gap-1">
                     icon(data: icons::MAIL_04, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
                     (email)
@@ -202,7 +173,7 @@ async fn detail_body(cx: &Cx, company: &'static Company) -> Result<impl View> {
 
 /// crmx's `DetailSection`: a padded block with a ruled bottom edge.
 #[component]
-async fn section(
+pub(super) async fn section(
     cx: &Cx,
     title: &'static str,
     window: bool,

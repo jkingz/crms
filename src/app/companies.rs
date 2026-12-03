@@ -92,6 +92,7 @@ pub async fn companies_table(
                             selected: &selected,
                             bit: 1u64 << i,
                             href: filters.href_with_company(company.id),
+                            profile: filters.href_with_profile(company.owner),
                             active: open == Some(company.id),
                         )
                     }
@@ -127,6 +128,8 @@ async fn company_row(
     selected: &Signal<u64>,
     bit: u64,
     href: String,
+    /// The Owner's profile.
+    profile: String,
     active: bool,
 ) -> Result<impl View> {
     let owner = owner(company.owner);
@@ -172,8 +175,8 @@ async fn company_row(
                 </span>
             </div>
             <div role="cell" class=(cell(2))>
-                <button
-                    type="button"
+                <a
+                    (link_attrs(cx, profile, prefetch_mode(cx)))
                     aria-label=(format!("Open {} profile", owner.name))
                     class="text-foreground hover:bg-white/6 relative z-10 -mx-1.5 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 py-1 leading-none font-normal whitespace-nowrap transition-[background-color,color] duration-150 ease-power3-out outline-none select-none"
                 >
@@ -183,7 +186,7 @@ async fn company_row(
                         class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10"
                     >
                     (owner.name)
-                </button>
+                </a>
             </div>
             <div role="cell" class=(cell(3))>(company.open_deals)</div>
             <div role="cell" class=(cell(4))>
@@ -194,7 +197,7 @@ async fn company_row(
             </div>
             <div role="cell" class=(cell(5))>
                 <span class="flex items-center gap-2">
-                    segment_bar(percent: company.win_probability)
+                    segment_bar(percent: company.win_probability, width: "w-[74px]")
                     <span class="w-[4ch] text-right">(company.win_probability) "%"</span>
                 </span>
             </div>
@@ -263,7 +266,7 @@ pub async fn tag_chip(cx: &Cx, tag: Tag, #[default] small: bool) -> Result<impl 
 
 /// crmx's `SegmentBar`: 17 cells, the filled ones coloured red, amber, then green by thirds.
 #[component]
-async fn segment_bar(cx: &Cx, percent: u8) -> Result<impl View> {
+pub(super) async fn segment_bar(cx: &Cx, percent: u8, width: &'static str) -> Result<impl View> {
     const CELLS: usize = 17;
     let filled = (f64::from(percent) / 100.0 * CELLS as f64).round() as usize;
     let (red, amber) = (filled / 3, filled.div_ceil(3));
@@ -273,7 +276,7 @@ async fn segment_bar(cx: &Cx, percent: u8) -> Result<impl View> {
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow=(percent)
-            class="flex h-[14px] w-[74px] items-center gap-[2px] overflow-hidden rounded-[2px] bg-white/8 px-[2px]"
+            class=(format!("{width} flex h-[14px] items-center gap-[2px] overflow-hidden rounded-[2px] bg-white/8 px-[2px]"))
         >
             for i in 0..CELLS {
                 <span class=(

@@ -135,6 +135,46 @@ pub fn owner(name: &str) -> &'static Owner {
     OWNERS.iter().find(|o| o.name == name).unwrap_or(&OWNERS[0])
 }
 
+/// An Owner or the Current User: `?profile=<name>`. An unknown name opens nothing.
+pub fn profile_by_name(name: &str) -> Option<&'static Owner> {
+    if name == CURRENT_USER.name {
+        return Some(&CURRENT_USER);
+    }
+    OWNERS.iter().find(|o| o.name == name)
+}
+
+/// crmx's roles: the Current User is Head of Sales, every third Owner a senior one.
+pub fn owner_role(name: &str) -> &'static str {
+    match OWNERS.iter().position(|o| o.name == name) {
+        None => "Head of Sales",
+        Some(i) if i % 3 == 0 => "Senior Account Executive",
+        Some(_) => "Account Executive",
+    }
+}
+
+/// The Companies on a profile, by Pipeline Value: the Owner's, or every one for the Current User.
+pub fn profile_accounts(name: &str) -> Vec<&'static Company> {
+    let mut rows: Vec<_> = COMPANIES
+        .iter()
+        .filter(|c| name == CURRENT_USER.name || c.owner == name)
+        .collect();
+    rows.sort_by_key(|c| std::cmp::Reverse(c.pipeline_value));
+    rows
+}
+
+/// Open Deals, Pipeline Value and average Win Probability (rounded) over `accounts`.
+pub fn profile_totals(accounts: &[&Company]) -> (u32, u64, u8) {
+    let deals = accounts.iter().map(|c| c.open_deals).sum();
+    let pipeline = accounts.iter().map(|c| c.pipeline_value).sum();
+    let win: u32 = accounts.iter().map(|c| u32::from(c.win_probability)).sum();
+    let avg = if accounts.is_empty() {
+        0
+    } else {
+        (f64::from(win) / accounts.len() as f64).round() as u8
+    };
+    (deals, pipeline, avg)
+}
+
 /// Splits Tags into the ones shown in a row and a count of the rest: at most two, within a
 /// 20-character budget, but always at least one (crmx's `splitTags`).
 pub fn split_tags(tags: &[Tag]) -> (&[Tag], usize) {
@@ -298,9 +338,18 @@ impl Filters {
 
     /// [`Filters::href`] with a Company Detail open.
     pub fn href_with_company(&self, id: &str) -> String {
+        self.href_with("company", id)
+    }
+
+    /// [`Filters::href`] with an Owner's profile open.
+    pub fn href_with_profile(&self, name: &str) -> String {
+        self.href_with("profile", name)
+    }
+
+    fn href_with(&self, key: &str, value: &str) -> String {
         let href = self.href();
         let sep = if href == "/" { '?' } else { '&' };
-        format!("{href}{sep}company={}", encode(id))
+        format!("{href}{sep}{key}={}", encode(value))
     }
 }
 
@@ -345,6 +394,12 @@ pub fn company_by_id(id: &str) -> Option<&'static Company> {
 
 /// crmx's made-up email and phone, derived from the Owner's place in [`OWNERS`].
 pub fn owner_contact(name: &str) -> (String, String) {
+    if name == CURRENT_USER.name {
+        return (
+            "jensen.ackles@crm.com".to_owned(),
+            "+1 (202) 184-5501".to_owned(),
+        );
+    }
     let i = OWNERS.iter().position(|o| o.name == name).unwrap_or(0);
     let email = format!("{}@crm.com", name.to_lowercase().replacen(' ', ".", 1));
     let phone = format!("+1 (202) {:03}-{:04}", 199 + i, (5520 + i * 37) % 10_000);
@@ -1027,6 +1082,34 @@ mod tests {
             ..Filters::default()
         };
         assert_eq!(f.href_with_company("apple"), "/?sort=name&company=apple");
+    }
+
+    #[test]
+    fn profile_matches_crmx() {
+        assert_eq!(
+            Filters::default().href_with_profile("Noah Lee"),
+            "/?profile=Noah%20Lee"
+        );
+        assert!(profile_by_name("nope").is_none());
+        assert_eq!(owner_role("Sarah Nguyen"), "Senior Account Executive");
+        assert_eq!(owner_role("James Taylor"), "Account Executive");
+        assert_eq!(owner_role(CURRENT_USER.name), "Head of Sales");
+        // The Current User's profile covers every Company, largest Pipeline Value first.
+        let all = profile_accounts(CURRENT_USER.name);
+        assert_eq!(all.len(), COMPANIES.len());
+        assert!(
+            all.windows(2)
+                .all(|w| w[0].pipeline_value >= w[1].pipeline_value)
+        );
+        let own = profile_accounts("Noah Lee");
+        assert!(!own.is_empty() && own.iter().all(|c| c.owner == "Noah Lee"));
+        assert_eq!(profile_totals(&[]), (0, 0, 0));
+        let (deals, pipeline, _) = profile_totals(&all);
+        assert_eq!(deals, COMPANIES.iter().map(|c| c.open_deals).sum::<u32>());
+        assert_eq!(
+            pipeline,
+            COMPANIES.iter().map(|c| c.pipeline_value).sum::<u64>()
+        );
     }
 
     #[test]
