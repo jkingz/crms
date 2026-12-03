@@ -9,9 +9,7 @@ use topcoat::{
 };
 
 use crate::{
-    features::companies::{
-        COMPANIES, Company, Tag, Tone, format_date, format_money, owner, split_tags,
-    },
+    features::companies::{Company, Tag, Tone, format_date, format_money, owner, split_tags},
     icons,
 };
 
@@ -38,11 +36,13 @@ const CALCULATIONS: [&str; 3] = ["Sum of pipeline", "Avg win probality", "Add Ca
 const CHECKBOX: &str = "group peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-(--checkbox) outline-none select-none transition-[color] duration-150 ease-power3-out hover:text-line-strong focus-visible:ring-2 focus-visible:ring-ring/60";
 
 #[component]
-pub async fn companies_table(cx: &Cx) -> Result<impl View> {
+pub async fn companies_table(cx: &Cx, rows: Vec<&'static Company>) -> Result<impl View> {
     // Selected rows as a bitmask: row i is bit i. Only read in the browser.
     // shortcut: holds at most 64 rows; switch to a list of ids when the table pages (M8).
     let selected = signal(cx, || 0u64);
-    let all = (1u64 << COMPANIES.len()) - 1;
+    let all = 1u64
+        .checked_shl(rows.len() as u32)
+        .map_or(u64::MAX, |b| b - 1);
     Ok(view! {
         <div class="border-border flex min-h-0 flex-1 flex-col border-t">
             <div class="min-h-0 flex-1 overflow-auto">
@@ -76,14 +76,21 @@ pub async fn companies_table(cx: &Cx) -> Result<impl View> {
                             </div>
                         }
                     </div>
-                    for (i, company) in COMPANIES.iter().enumerate() {
+                    for (i, company) in rows.iter().copied().enumerate() {
                         company_row(company: company, selected: &selected, bit: 1u64 << i)
+                    }
+                    if rows.is_empty() {
+                        <div role="row" class="col-span-full grid grid-cols-subgrid">
+                            <div role="cell" class="caption-style text-muted-foreground col-span-full flex h-[120px] items-center justify-center">
+                                "No companies match the current filters."
+                            </div>
+                        </div>
                     }
                 </div>
             </div>
             <div class="caption-style border-border bg-background grid shrink-0 grid-cols-2 gap-px border-b p-px sm:grid-cols-4">
                 <div class="outline-border flex items-center gap-2 p-3 outline-1">
-                    <span class="text-foreground">(COMPANIES.len())</span>
+                    <span class="text-foreground">(rows.len())</span>
                     <span class="text-muted-foreground">"Companies in view"</span>
                 </div>
                 for label in CALCULATIONS {

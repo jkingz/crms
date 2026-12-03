@@ -48,6 +48,10 @@ _Avoid_: Last activity, last touch
 **Trend**:
 A short series of recent activity counts for a Company, drawn as a sparkline.
 
+**Activity Window**:
+How recently a Company must have had activity to show in the table: 7, 30, 60 or 90 days (default 90). The toolbar labels it "Last Activity", as crmx does. Measured from a Company's own days-since-activity count, not its Last Interaction date.
+_Avoid_: Date range, recency filter
+
 ### Inbox
 
 **Notification**:
