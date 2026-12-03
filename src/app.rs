@@ -1,3 +1,4 @@
+mod companies;
 mod healthz;
 
 use topcoat::{
@@ -65,5 +66,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
 
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
-    Ok(view! { <main></main> })
+    Ok(view! {
+        <main class="flex h-dvh min-w-0 flex-col">companies::companies_table()</main>
+    })
 }
