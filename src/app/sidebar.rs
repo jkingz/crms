@@ -60,7 +60,7 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
             aria-label="Close navigation"
             :hidden=$(!open.get())
             @click=$(|_e| open.set(false))
-            class="fixed inset-0 z-40 cursor-default bg-black/60 lg:hidden"
+            class="fixed inset-0 z-40 cursor-default bg-black/60 backdrop-blur-[6px] lg:hidden"
         ></button>
         <aside
             :data-open=$(open.get())

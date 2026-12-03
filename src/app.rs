@@ -127,6 +127,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
         .filter(|_| company.is_none());
     // Whether the sidebar sheet is open below `lg`.
     let nav_open = signal(cx, || false);
+    let rows = filter_companies(&filters);
+    let count = rows.len();
     Ok(view! {
         <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
             sidebar::sidebar(open: &nav_open)
@@ -136,10 +138,10 @@ async fn home(cx: &Cx) -> Result<impl View> {
                     profile: filters.href_with_profile(CURRENT_USER.name),
                     filters: filters,
                 )
-                toolbar::toolbar(filters: filters)
+                toolbar::toolbar(filters: filters, count: count)
                 new_company::new_company(filters: filters)
                 companies::companies_table(
-                    rows: filter_companies(&filters),
+                    rows: rows,
                     filters: filters,
                     open: company.map(|c| c.id),
                 )
