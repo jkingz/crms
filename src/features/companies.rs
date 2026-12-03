@@ -1,5 +1,5 @@
-//! Companies, Owners and Tags, converted from crmx's built-in data (see GLOSSARY.md).
-//! Until M8 this is the only data source.
+//! Companies, Owners and Tags, converted from crmx's built-in data (see GLOSSARY.md). The
+//! built-in data is compiled in; Companies added with the form are stored in Postgres (ADR 0002).
 //!
 //! Cleaned to the glossary: every Company has exactly one Segment. crmx had five with
 //! none (United Airlines, Apple: Enterprise; Shopify, Zoom, HubSpot: Mid-Market, assigned
@@ -640,10 +640,13 @@ pub const LOGO_MAX_BYTES: usize = 2 * 1024 * 1024;
 /// The table's row selection is a 64-bit mask, so it holds 64 Companies at most.
 pub const MAX_COMPANIES: usize = 64;
 
-// shortcut: added Companies (and their logos) are leaked into `&'static` and lost on restart;
-// the database in M8 replaces this store.
-/// Companies added with the New Company form, newest first.
+// shortcut: added Companies are leaked into `&'static` (at most 64, so bounded) and cached in
+// this process, which is right only while one instance serves; query per request if it scales out.
+/// Companies added with the New Company form, newest first, as stored in Postgres (ADR 0002).
 static ADDED: RwLock<Vec<&'static Company>> = RwLock::new(Vec::new());
+
+/// Held across an add, so two at once can't take the same id or pass the 64-row cap.
+static ADDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Every Company: the added ones, newest first, then the built-in ones.
 pub fn companies() -> Vec<&'static Company> {
@@ -668,8 +671,123 @@ pub struct NewCompany {
 }
 
 /// Validates and stores a new Company. A blank name, a bad logo or a full table is refused
-/// with crmx's message; other values fall back to the form's defaults, as crmx does.
-pub fn add_company(input: NewCompany) -> Result<&'static Company, &'static str> {
+/// with crmx's message (the inner `Err`); other values fall back to the form's defaults, as
+/// crmx does. The outer `Err` is a database failure.
+pub async fn add_company(
+    input: NewCompany,
+) -> sqlx::Result<Result<&'static Company, &'static str>> {
+    let _adding = ADDING.lock().await;
+    let n = ADDED.read().unwrap_or_else(PoisonError::into_inner).len();
+    let slug = slugify(input.name.trim());
+    let id = format!(
+        "{}-{}",
+        if slug.is_empty() { "company" } else { &slug },
+        n + 1
+    );
+    // Before `build`, which leaks the logo's bytes.
+    if n + COMPANIES.len() >= MAX_COMPANIES {
+        return Ok(Err("The table is full."));
+    }
+    let company = match build(id, input) {
+        Ok(company) => company,
+        Err(message) => return Ok(Err(message)),
+    };
+    let [segment, stage] = company.tags else {
+        unreachable!("build gives a Segment and a Stage")
+    };
+    let (logo_type, logo) = match &company.logo {
+        Logo::Uploaded {
+            content_type,
+            bytes,
+        } => (Some(*content_type), Some(*bytes)),
+        _ => (None, None),
+    };
+    sqlx::query(
+        "insert into companies (id, name, segment, stage, owner, open_deals, pipeline_value, win_probability, interaction_date, interaction_type, logo_type, logo)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10, $11, $12)",
+    )
+    .bind(company.id)
+    .bind(company.name)
+    .bind(segment.label())
+    .bind(stage.label())
+    .bind(company.owner)
+    .bind(i32::try_from(company.open_deals).unwrap_or(i32::MAX))
+    .bind(i64::try_from(company.pipeline_value).unwrap_or(i64::MAX))
+    .bind(i16::from(company.win_probability))
+    .bind(company.last_interaction.date)
+    .bind(company.last_interaction.label)
+    .bind(logo_type)
+    .bind(logo)
+    .execute(crate::features::db::pool())
+    .await?;
+    let company: &'static Company = Box::leak(Box::new(company));
+    ADDED
+        .write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(0, company);
+    Ok(Ok(company))
+}
+
+/// Reads the stored Companies into memory, replacing what was there; [`crate::features::db::init`]
+/// calls it at startup. Stored rows pass through the same rules as the form, so they come back
+/// exactly as they were added.
+pub async fn load() -> sqlx::Result<()> {
+    let rows: Vec<StoredCompany> = sqlx::query_as(
+        "select id, name, segment, stage, owner, open_deals, pipeline_value, win_probability,
+                interaction_date::text as interaction_date, interaction_type, logo_type, logo
+         from companies order by created_at desc, id desc",
+    )
+    .fetch_all(crate::features::db::pool())
+    .await?;
+    let loaded = rows
+        .into_iter()
+        .filter_map(|r| {
+            let id = r.id.clone();
+            build(id, r.into())
+                .inspect_err(|e| eprintln!("skipping a stored Company: {e}"))
+                .ok()
+        })
+        .map(|c| &*Box::leak(Box::new(c)))
+        .collect();
+    *ADDED.write().unwrap_or_else(PoisonError::into_inner) = loaded;
+    Ok(())
+}
+
+#[derive(sqlx::FromRow)]
+struct StoredCompany {
+    id: String,
+    name: String,
+    segment: String,
+    stage: String,
+    owner: String,
+    open_deals: i32,
+    pipeline_value: i64,
+    win_probability: i16,
+    interaction_date: String,
+    interaction_type: String,
+    logo_type: Option<String>,
+    logo: Option<Vec<u8>>,
+}
+
+impl From<StoredCompany> for NewCompany {
+    fn from(r: StoredCompany) -> Self {
+        NewCompany {
+            name: r.name,
+            segment: r.segment,
+            stage: r.stage,
+            owner: r.owner,
+            pipeline_value: r.pipeline_value.to_string(),
+            open_deals: r.open_deals.to_string(),
+            win_probability: r.win_probability.to_string(),
+            interaction_date: r.interaction_date,
+            interaction_type: r.interaction_type,
+            logo: r.logo_type.zip(r.logo),
+        }
+    }
+}
+
+/// The New Company form's rules: values to a Company with this id, or crmx's message.
+fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
     let name = input.name.trim();
     if name.is_empty() {
         return Err("Enter a company name.");
@@ -715,18 +833,7 @@ pub fn add_company(input: NewCompany) -> Result<&'static Company, &'static str> 
         Some(day) if day <= today => (date.to_owned(), today - day),
         _ => (TODAY.to_owned(), 0),
     };
-
-    let mut added = ADDED.write().unwrap_or_else(PoisonError::into_inner);
-    if added.len() + COMPANIES.len() >= MAX_COMPANIES {
-        return Err("The table is full. Restart the server to clear added Companies.");
-    }
-    let slug = slugify(name);
-    let id = format!(
-        "{}-{}",
-        if slug.is_empty() { "company" } else { &slug },
-        added.len() + 1
-    );
-    let company: &'static Company = Box::leak(Box::new(Company {
+    Ok(Company {
         id: Box::leak(id.into_boxed_str()),
         name: Box::leak(name.to_owned().into_boxed_str()),
         logo,
@@ -749,9 +856,7 @@ pub fn add_company(input: NewCompany) -> Result<&'static Company, &'static str> 
                 .unwrap_or(INTERACTION_TYPES[0]),
         },
         activity_days: u16::try_from(days).unwrap_or(u16::MAX),
-    }));
-    added.insert(0, company);
-    Ok(company)
+    })
 }
 
 /// crmx's `slugify`: lower case, runs of spaces to `-`, other symbols dropped.
@@ -1304,13 +1409,17 @@ mod tests {
         assert_eq!(day_number("nope"), None);
     }
 
-    #[test]
-    fn add_company_validates_and_lists_first() {
+    // nextest runs each test in its own process, so the cache starts empty.
+    #[sqlx::test]
+    async fn add_company_validates_lists_first_and_survives_a_restart(pool: sqlx::PgPool) {
+        crate::features::db::init(pool).await.unwrap();
         assert_eq!(
             add_company(NewCompany {
                 name: "  ".into(),
                 ..NewCompany::default()
             })
+            .await
+            .unwrap()
             .err(),
             Some("Enter a company name.")
         );
@@ -1319,7 +1428,7 @@ mod tests {
             logo: Some(("text/html".into(), b"<script>".to_vec())),
             ..NewCompany::default()
         };
-        assert!(add_company(bad_logo).is_err());
+        assert!(add_company(bad_logo).await.unwrap().is_err());
 
         let acme = add_company(NewCompany {
             name: " Acme  Inc. ".into(),
@@ -1333,6 +1442,8 @@ mod tests {
             interaction_type: "Demo".into(),
             logo: Some(("image/png".into(), vec![1, 2, 3])),
         })
+        .await
+        .unwrap()
         .unwrap();
         assert_eq!((acme.id, acme.name), ("acme-inc-1", "Acme  Inc."));
         assert_eq!(
@@ -1367,6 +1478,8 @@ mod tests {
             interaction_date: "2030-01-01".into(),
             ..NewCompany::default()
         })
+        .await
+        .unwrap()
         .unwrap();
         assert_eq!(
             (later.last_interaction.date, later.activity_days),
@@ -1375,12 +1488,36 @@ mod tests {
         assert_eq!(later.owner, OWNERS[0].name);
         assert!(matches!(later.logo, Logo::None));
 
+        // A restart: memory is emptied, then reloaded from Postgres.
+        ADDED.write().unwrap().clear();
+        load().await.unwrap();
+        let ids: Vec<_> = companies().iter().take(3).map(|c| c.id).collect();
+        assert_eq!(ids, ["later-2", "acme-inc-1", COMPANIES[0].id]);
+        let acme = company_by_id("acme-inc-1").unwrap();
+        assert_eq!(
+            (
+                acme.pipeline_value,
+                acme.win_probability,
+                acme.activity_days
+            ),
+            (250_000, 100, 30)
+        );
+        assert!(matches!(
+            acme.logo,
+            Logo::Uploaded {
+                content_type: "image/png",
+                bytes: [1, 2, 3]
+            }
+        ));
+
         // The table holds 64 rows.
         while companies().len() < MAX_COMPANIES {
             add_company(NewCompany {
                 name: "Filler".into(),
                 ..NewCompany::default()
             })
+            .await
+            .unwrap()
             .unwrap();
         }
         assert!(
@@ -1388,6 +1525,8 @@ mod tests {
                 name: "One more".into(),
                 ..NewCompany::default()
             })
+            .await
+            .unwrap()
             .is_err()
         );
     }

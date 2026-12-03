@@ -2,4 +2,5 @@
 //! data and business rules, for the pages in `app` to use.
 
 pub mod companies;
+pub mod db;
 pub mod notifications;

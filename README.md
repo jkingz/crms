@@ -31,16 +31,18 @@ Details and "done when" criteria: [docs/implementation-plan.md](docs/implementat
 | Framework | Topcoat 0.12 (module routing, `view!` macro, reactive signals in the browser) |
 | Styling | Tailwind CSS v4 through Topcoat's `tailwind` feature; tokens copied from crmx |
 | Overlays | Native `<dialog>` and `popover`, animated with CSS |
-| Data | Built-in sample data held in memory (resets on restart) until M8 |
+| Data | Built-in sample data compiled in; added Companies and read Notifications in Neon Postgres via sqlx ([ADR 0002](docs/adr/0002-neon-postgres-stores-what-users-change.md)) |
 | Hosting | Docker on Render, deployed on every merge to `main` |
 
 ## Quick start
 
-Requires Rust stable (pinned by `rust-toolchain.toml`).
+Requires Rust stable (pinned by `rust-toolchain.toml`) and a Postgres server (any recent version; CI uses 17).
 
 ```sh
 cargo install topcoat-cli cargo-nextest
 git config core.hooksPath .githooks   # once per clone
+createdb crms                         # once; the app runs its migrations at startup
+export DATABASE_URL=postgres://localhost/crms
 topcoat dev                           # http://127.0.0.1:3000, rebuilds on save
 ```
 
@@ -52,8 +54,7 @@ The first build downloads the Tailwind CLI (version pinned by Topcoat).
 | --- | --- | --- |
 | `HOST` | `127.0.0.1` | Bind address (the Docker image sets `0.0.0.0`) |
 | `PORT` | `3000` | Listen port (the Docker image sets `10000`) |
-
-There are no secrets or database settings yet.
+| `DATABASE_URL` | none, required | Postgres connection string. Tests use it too: each `#[sqlx::test]` creates its own database on that server, so the user needs `CREATEDB`. On Render it's Neon's direct (non-pooled) connection string, set in the dashboard |
 
 ### Checks
 
@@ -74,6 +75,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest 
 | `src/app.rs`, `src/app/` | Routes: the router, layouts and pages (`/`, `/healthz`) |
 | `src/features.rs`, `src/features/` | Each feature's data and rules. Pages use features; features never import from `app` |
 | `src/icons.rs` | Hand-written SVG icons as `IconData` |
+| `migrations/` | SQL migrations, embedded in the binary and run at startup. A merged migration is never edited |
 | `styles.css` | Tailwind input and design tokens (from crmx's `app/globals.css`) |
 | `docs/` | Implementation plan, ADRs, issue-tracker conventions |
 | `GLOSSARY.md` | The domain vocabulary: Company, Segment, Stage, Owner and the rest |
@@ -82,10 +84,10 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest 
 
 ```sh
 docker build -t crms .
-docker run --rm -p 3000:10000 crms     # http://127.0.0.1:3000
+docker run --rm -p 3000:10000 -e DATABASE_URL=postgres://host.docker.internal/crms crms   # http://127.0.0.1:3000
 ```
 
-The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. `render.yaml` describes the Render service (health check `/healthz`, auto-deploy from `main`). Until M8 all data lives in memory, so every restart or free-plan sleep resets it.
+The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. `render.yaml` describes the Render service (health check `/healthz`, auto-deploy from `main`) with `DATABASE_URL` pointing at the Neon database; see ADR 0002.
 
 ## Contributing
 

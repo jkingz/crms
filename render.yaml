@@ -6,3 +6,7 @@ services:
     branch: main
     autoDeploy: true
     healthCheckPath: /healthz
+    envVars:
+      # Neon's direct connection string, set in the Render dashboard (ADR 0002).
+      - key: DATABASE_URL
+        sync: false

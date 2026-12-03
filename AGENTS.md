@@ -73,6 +73,8 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
 ```
 
+Tests need `DATABASE_URL` pointing at a Postgres server where the user can create databases (README §Configuration).
+
 ## Where things are decided
 
 - **Vocabulary:** [GLOSSARY.md](GLOSSARY.md). Use its terms in code, UI copy and docs; each term lists the words it replaces. When a concept is new or changes meaning, update the glossary before the code.

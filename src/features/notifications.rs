@@ -1,8 +1,10 @@
 //! Notifications to the Current User, converted from crmx's `data/notifications.ts`. The
 //! messages cover the five kinds (mention, Stage change, alert, update, invite); nothing
-//! renders by kind, so the kind isn't stored.
+//! renders by kind, so the kind isn't stored. Which are read is stored in Postgres (ADR 0002).
 
 use std::sync::atomic::{AtomicU64, Ordering};
+
+use crate::features::db::pool;
 
 pub struct Notification {
     /// An Owner name; alerts have none.
@@ -71,24 +73,54 @@ pub const NOTIFICATIONS: [Notification; 7] = [
 // The unread count is drawn as one sliding digit.
 const _: () = assert!(NOTIFICATIONS.len() < 10);
 
-// shortcut: read state is one bitmask in server memory, shared by every visitor and reset on
-// restart; the database in M8 replaces it.
-/// Bit i is set while `NOTIFICATIONS[i]` is unread. crmx starts with the first three unread.
-static UNREAD: AtomicU64 = AtomicU64::new(0b111);
+/// crmx starts with the first three unread.
+const FIRST_UNREAD: u64 = 0b111;
+
+// shortcut: read state is shared by every visitor (there is one Current User until sign-in) and
+// cached in this process, which is right only while one instance serves.
+/// Bit i is set while `NOTIFICATIONS[i]` is unread; [`load`] fills it from Postgres.
+static UNREAD: AtomicU64 = AtomicU64::new(FIRST_UNREAD);
 
 pub fn unread() -> u64 {
     UNREAD.load(Ordering::Relaxed)
 }
 
-/// Marks one read; an index past the list (user input) changes nothing.
-pub fn mark_read(index: usize) {
-    if index < NOTIFICATIONS.len() {
-        UNREAD.fetch_and(!(1 << index), Ordering::Relaxed);
-    }
+/// Reads which are read; [`crate::features::db::init`] calls it at startup.
+pub async fn load() -> sqlx::Result<()> {
+    let read: Vec<i16> = sqlx::query_scalar("select position from read_notifications")
+        .fetch_all(pool())
+        .await?;
+    let unread = read
+        .into_iter()
+        .filter_map(|p| u32::try_from(p).ok())
+        .fold(FIRST_UNREAD, |bits, p| {
+            bits & !1u64.checked_shl(p).unwrap_or(0)
+        });
+    UNREAD.store(unread, Ordering::Relaxed);
+    Ok(())
 }
 
-pub fn mark_all_read() {
+/// Marks one read; an index past the list (user input) changes nothing.
+pub async fn mark_read(index: usize) -> sqlx::Result<()> {
+    if index < NOTIFICATIONS.len() {
+        sqlx::query("insert into read_notifications values ($1) on conflict do nothing")
+            .bind(index as i16)
+            .execute(pool())
+            .await?;
+        UNREAD.fetch_and(!(1 << index), Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+pub async fn mark_all_read() -> sqlx::Result<()> {
+    sqlx::query(
+        "insert into read_notifications select generate_series(0, $1 - 1) on conflict do nothing",
+    )
+    .bind(NOTIFICATIONS.len() as i16)
+    .execute(pool())
+    .await?;
     UNREAD.store(0, Ordering::Relaxed);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -106,15 +138,22 @@ mod tests {
         }
     }
 
-    // One test, since the read state is a single static.
-    #[test]
-    fn marks_read() {
+    // One test, since the read state is a single static (nextest runs each test in its own process).
+    #[sqlx::test]
+    async fn marks_read_and_remembers_after_a_restart(pool: sqlx::PgPool) {
+        crate::features::db::init(pool).await.unwrap();
         assert_eq!(unread(), 0b111);
-        mark_read(1);
-        mark_read(64);
-        mark_read(usize::MAX);
+        mark_read(1).await.unwrap();
+        mark_read(64).await.unwrap();
+        mark_read(usize::MAX).await.unwrap();
         assert_eq!(unread(), 0b101);
-        mark_all_read();
+        // A restart: memory is reset, then reloaded.
+        UNREAD.store(FIRST_UNREAD, Ordering::Relaxed);
+        load().await.unwrap();
+        assert_eq!(unread(), 0b101);
+        mark_all_read().await.unwrap();
+        UNREAD.store(FIRST_UNREAD, Ordering::Relaxed);
+        load().await.unwrap();
         assert_eq!(unread(), 0);
     }
 }
