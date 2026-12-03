@@ -107,7 +107,10 @@ pub struct Interaction {
 }
 
 pub struct Company {
+    /// URL slug, crmx's id: `?company=<id>`.
+    pub id: &'static str,
     pub name: &'static str,
+    pub logo: Asset,
     /// In display order; exactly one is a Segment.
     pub tags: &'static [Tag],
     /// An [`Owner`] name.
@@ -292,6 +295,13 @@ impl Filters {
             format!("/?{}", pairs.join("&"))
         }
     }
+
+    /// [`Filters::href`] with a Company Detail open.
+    pub fn href_with_company(&self, id: &str) -> String {
+        let href = self.href();
+        let sep = if href == "/" { '?' } else { '&' };
+        format!("{href}{sep}company={}", encode(id))
+    }
 }
 
 /// Percent-encodes a query value (`Land & Expand` -> `Land%20%26%20Expand`).
@@ -327,6 +337,87 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
     }
     rows
 }
+
+/// The Company with this URL id, whatever the filters show (crmx opens hidden ones too).
+pub fn company_by_id(id: &str) -> Option<&'static Company> {
+    COMPANIES.iter().find(|c| c.id == id)
+}
+
+/// crmx's made-up email and phone, derived from the Owner's place in [`OWNERS`].
+pub fn owner_contact(name: &str) -> (String, String) {
+    let i = OWNERS.iter().position(|o| o.name == name).unwrap_or(0);
+    let email = format!("{}@crm.com", name.to_lowercase().replacen(' ', ".", 1));
+    let phone = format!("+1 (202) {:03}-{:04}", 199 + i, (5520 + i * 37) % 10_000);
+    (email, phone)
+}
+
+/// Pipeline Health: Discovery, Evaluation and Procurement percents (crmx's `companyHealth`).
+pub fn pipeline_health(company: &Company) -> [u8; 3] {
+    let p = f64::from(company.win_probability);
+    [0.372, 0.651, 0.372].map(|share| (p * share).round() as u8)
+}
+
+/// Activity counts derived from Open Deals (crmx's `companyActivity`).
+pub struct Activity {
+    pub total: u32,
+    pub touches: u32,
+    pub emails: u32,
+    pub meetings: u32,
+    pub calls: u32,
+}
+
+pub fn company_activity(company: &Company) -> Activity {
+    let deals = company.open_deals;
+    Activity {
+        total: deals * 15,
+        touches: deals * 4,
+        emails: deals + 4,
+        meetings: deals.div_ceil(2),
+        calls: deals + 1,
+    }
+}
+
+pub struct ScoreCard {
+    pub title: &'static str,
+    pub description: &'static str,
+    pub reviewer: &'static str,
+    pub reviewer_avatar: Asset,
+    pub updated: &'static str,
+    pub verdict: &'static str,
+    /// 0 to 5.
+    pub stars: usize,
+}
+
+/// crmx shows the same Score Cards for every Company.
+pub static SCORE_CARDS: [ScoreCard; 3] = [
+    ScoreCard {
+        title: "Business fit",
+        description: "Evaluates how well the company aligns with our ideal customer profile.",
+        reviewer: "Emma Green",
+        reviewer_avatar: asset!("../../assets/avatars/detail-2.png"),
+        updated: "Updated 2h ago",
+        verdict: "High potential SN",
+        stars: 4,
+    },
+    ScoreCard {
+        title: "Technical fit",
+        description: "Evaluates technical compatibility, security requirements, and integration readiness.",
+        reviewer: "Ricky Brown",
+        reviewer_avatar: asset!("../../assets/avatars/detail-3.png"),
+        updated: "Updated 2h ago",
+        verdict: "High potential SN",
+        stars: 4,
+    },
+    ScoreCard {
+        title: "Technical fit",
+        description: "Evaluates technical compatibility, security requirements, and integration readiness.",
+        reviewer: "Taylor Leroy",
+        reviewer_avatar: asset!("../../assets/avatars/detail-1.png"),
+        updated: "Updated 2h ago",
+        verdict: "High potential SN",
+        stars: 4,
+    },
+];
 
 /// `rows` as CSV with crmx's columns: CRLF line ends and a UTF-8 BOM so spreadsheets
 /// read accents correctly.
@@ -444,7 +535,9 @@ pub static OWNERS: [Owner; 18] = [
 
 pub static COMPANIES: [Company; 18] = [
     Company {
+        id: "lvmh",
         name: "LVMH",
+        logo: asset!("../../assets/logos/lvmh.svg"),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::Upsell),
@@ -463,7 +556,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 88,
     },
     Company {
+        id: "disney",
         name: "Disney",
+        logo: asset!("../../assets/logos/disney.svg"),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::NewLogo),
@@ -480,7 +575,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 87,
     },
     Company {
+        id: "paypal",
         name: "Paypal",
+        logo: asset!("../../assets/logos/paypal.svg"),
         tags: &[Tag::Segment(Segment::Enterprise)],
         owner: "Maria Keller",
         open_deals: 5,
@@ -494,7 +591,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 84,
     },
     Company {
+        id: "united-airlines",
         name: "United Airlines",
+        logo: asset!("../../assets/logos/united-airlines.svg"),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::Renewal),
@@ -511,7 +610,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 81,
     },
     Company {
+        id: "apple",
         name: "Apple",
+        logo: asset!("../../assets/logos/apple.svg"),
         tags: &[Tag::Segment(Segment::Enterprise), Tag::Stage(Stage::Pilot)],
         owner: "Alex Santos",
         open_deals: 6,
@@ -525,7 +626,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 83,
     },
     Company {
+        id: "microsoft",
         name: "Microsoft",
+        logo: asset!("../../assets/logos/microsoft.svg"),
         tags: &[
             Tag::Segment(Segment::Strategic),
             Tag::Stage(Stage::Expansion),
@@ -542,7 +645,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 79,
     },
     Company {
+        id: "airbnb",
         name: "Airbnb",
+        logo: asset!("../../assets/logos/airbnb.svg"),
         tags: &[
             Tag::Stage(Stage::Upsell),
             Tag::Stage(Stage::Expansion),
@@ -561,7 +666,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 78,
     },
     Company {
+        id: "intercom",
         name: "Intercom",
+        logo: asset!("../../assets/logos/intercom.svg"),
         tags: &[Tag::Segment(Segment::Enterprise)],
         owner: "Lina Wong",
         open_deals: 5,
@@ -575,7 +682,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 74,
     },
     Company {
+        id: "attio",
         name: "Attio",
+        logo: asset!("../../assets/logos/attio.svg"),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::Upsell),
@@ -594,7 +703,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 58,
     },
     Company {
+        id: "google",
         name: "Google",
+        logo: asset!("../../assets/logos/google.svg"),
         tags: &[
             Tag::Segment(Segment::Smb),
             Tag::Stage(Stage::Expansion),
@@ -612,7 +723,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 62,
     },
     Company {
+        id: "netflix",
         name: "Netflix",
+        logo: asset!("../../assets/logos/netflix.svg"),
         tags: &[Tag::Segment(Segment::MidMarket)],
         owner: "Ricky Brown",
         open_deals: 3,
@@ -626,7 +739,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 55,
     },
     Company {
+        id: "spotify",
         name: "Spotify",
+        logo: asset!("../../assets/logos/spotify.svg"),
         tags: &[
             Tag::Stage(Stage::LandAndExpand),
             Tag::Stage(Stage::Expansion),
@@ -644,7 +759,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 48,
     },
     Company {
+        id: "shopify",
         name: "Shopify",
+        logo: asset!("../../assets/logos/shopify.svg"),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::CoSell),
@@ -662,7 +779,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 40,
     },
     Company {
+        id: "zoom",
         name: "Zoom",
+        logo: asset!("../../assets/logos/zoom.svg"),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::Expansion),
@@ -681,7 +800,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 27,
     },
     Company {
+        id: "slack",
         name: "Slack",
+        logo: asset!("../../assets/logos/slack.svg"),
         tags: &[Tag::Segment(Segment::MidMarket), Tag::Stage(Stage::CoSell)],
         owner: "Ava Brooks",
         open_deals: 4,
@@ -695,7 +816,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 24,
     },
     Company {
+        id: "stripe",
         name: "Stripe",
+        logo: asset!("../../assets/logos/stripe.svg"),
         tags: &[
             Tag::Stage(Stage::Expansion),
             Tag::Segment(Segment::Smb),
@@ -714,7 +837,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 8,
     },
     Company {
+        id: "snowflake",
         name: "Snowflake",
+        logo: asset!("../../assets/logos/snowflake.svg"),
         tags: &[Tag::Segment(Segment::Enterprise)],
         owner: "Grace Miller",
         open_deals: 6,
@@ -728,7 +853,9 @@ pub static COMPANIES: [Company; 18] = [
         activity_days: 6,
     },
     Company {
+        id: "hubspot",
         name: "Hubspot",
+        logo: asset!("../../assets/logos/hubspot.svg"),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::Expansion),
@@ -887,5 +1014,46 @@ mod tests {
         assert!(lines[0].starts_with("\u{FEFF}Company,Segment & Stage,"));
         assert!(lines[1].starts_with("Stripe,"), "{}", lines[1]);
         assert!(lines[1].contains(",Noah Lee,"));
+    }
+
+    #[test]
+    fn href_with_company_keeps_filters() {
+        assert_eq!(
+            Filters::default().href_with_company("apple"),
+            "/?company=apple"
+        );
+        let f = Filters {
+            sort: SortKey::Name,
+            ..Filters::default()
+        };
+        assert_eq!(f.href_with_company("apple"), "/?sort=name&company=apple");
+    }
+
+    #[test]
+    fn company_by_id_finds_hidden_and_rejects_unknown() {
+        assert_eq!(
+            company_by_id("united-airlines").unwrap().name,
+            "United Airlines"
+        );
+        assert!(company_by_id("nope").is_none());
+    }
+
+    #[test]
+    fn detail_numbers_match_crmx() {
+        // crmx: OWNERS[15] and companyHealth/companyActivity on Apple (82%, 6 deals).
+        assert_eq!(
+            owner_contact("Noah Lee"),
+            (
+                "noah.lee@crm.com".to_owned(),
+                "+1 (202) 214-6075".to_owned()
+            )
+        );
+        let apple = company_by_id("apple").unwrap();
+        assert_eq!(pipeline_health(apple), [31, 53, 31]);
+        let a = company_activity(apple);
+        assert_eq!(
+            (a.total, a.touches, a.emails, a.meetings, a.calls),
+            (90, 24, 10, 3, 7)
+        );
     }
 }
