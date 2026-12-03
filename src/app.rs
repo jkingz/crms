@@ -3,10 +3,14 @@ mod companies;
 mod detail;
 mod header;
 mod healthz;
+mod profile;
+mod sheet;
 mod sidebar;
 mod toolbar;
 
-use crate::features::companies::{Filters, companies_csv, company_by_id, filter_companies};
+use crate::features::companies::{
+    CURRENT_USER, Filters, companies_csv, company_by_id, filter_companies, profile_by_name,
+};
 use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt, asset},
@@ -71,7 +75,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
             // Esc closes an open sheet through its close link, so it navigates like a click.
             <body
                 class="relative z-0 font-sans antialiased"
-                onkeydown="if (event.key === 'Escape') document.querySelector('[role=dialog]:not([inert]) #company-detail-close')?.click()"
+                onkeydown="if (event.key === 'Escape') document.querySelector('[role=dialog]:not([inert]) [data-close]')?.click()"
             >
                 (slot)
             </body>
@@ -86,8 +90,9 @@ struct HomeQuery {
     owner: Option<String>,
     stage: Option<String>,
     window: Option<String>,
-    /// Only the page reads this: the open Company Detail.
+    /// Only the page reads these: the open Company Detail or Owner profile.
     company: Option<String>,
+    profile: Option<String>,
 }
 
 fn filters(cx: &Cx) -> Result<Filters> {
@@ -104,17 +109,24 @@ fn filters(cx: &Cx) -> Result<Filters> {
 async fn home(cx: &Cx) -> Result<impl View> {
     let filters = filters(cx)?;
     // An unknown id opens nothing, like an unknown filter value.
-    let company = query_params::<HomeQuery>(cx)?
-        .company
+    let q = query_params::<HomeQuery>(cx)?;
+    let company = q.company.as_deref().and_then(company_by_id);
+    // One sheet at a time: the app's links never carry both, and a hand-made URL shows the Company.
+    let profile = q
+        .profile
         .as_deref()
-        .and_then(company_by_id);
+        .and_then(profile_by_name)
+        .filter(|_| company.is_none());
     // Whether the sidebar sheet is open below `lg`.
     let nav_open = signal(cx, || false);
     Ok(view! {
-        <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
+        <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
             sidebar::sidebar(open: &nav_open)
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
-                header::companies_header(nav_open: &nav_open)
+                header::companies_header(
+                    nav_open: &nav_open,
+                    profile: filters.href_with_profile(CURRENT_USER.name),
+                )
                 toolbar::toolbar(filters: filters)
                 companies::companies_table(
                     rows: filter_companies(&filters),
@@ -123,7 +135,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
                 )
             </section>
         </main>
-        detail::company_detail(company: company, close: filters.href())
+        detail::company_detail(company: company, filters: filters)
+        profile::owner_profile(person: profile, filters: filters)
     })
 }
 

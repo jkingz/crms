@@ -59,6 +59,10 @@ _Avoid_: Rating, review
 The sheet that slides in over the table with one Company's account summary, Pipeline Health, activity and Score Cards. Opened by `?company=<id>`.
 _Avoid_: Drawer, side panel, modal
 
+**Owner Profile**:
+The sheet with one Owner's contact details, pipeline totals and Companies, opened by `?profile=<name>` from the Owner column, the Company Detail or the Current User. For the Current User it covers every Company. Only one of it and the Company Detail is open at a time.
+_Avoid_: User page, account page
+
 **Activity Window**:
 How recently a Company must have had activity to show in the table: 7, 30, 60 or 90 days (default 90). The toolbar labels it "Last Activity", as crmx does. Measured from a Company's own days-since-activity count, not its Last Interaction date.
 _Avoid_: Date range, recency filter

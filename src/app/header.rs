@@ -4,7 +4,7 @@ use topcoat::{
     Result,
     context::Cx,
     icon::icon,
-    runtime::Signal,
+    runtime::{Signal, link_attrs, prefetch_mode},
     view::{View, attributes, component, view},
 };
 
@@ -14,7 +14,12 @@ use crate::{app::button, features::companies::CURRENT_USER, icons};
 const TABS: [&str; 3] = ["Companies", "Deals", "Forecast"];
 
 #[component]
-pub async fn companies_header(cx: &Cx, nav_open: &Signal<bool>) -> Result<impl View> {
+pub async fn companies_header(
+    cx: &Cx,
+    nav_open: &Signal<bool>,
+    /// The Current User's profile.
+    profile: String,
+) -> Result<impl View> {
     Ok(view! {
         <header class="shrink-0">
             <div class="flex items-center justify-between gap-2 px-4 py-[14px]">
@@ -47,8 +52,8 @@ pub async fn companies_header(cx: &Cx, nav_open: &Signal<bool>) -> Result<impl V
                     <button type="button" aria-label="Notifications" class=(button::secondary_icon())>
                         icon(data: icons::BELL, attrs: attributes! { aria-hidden="true" class="size-3.5" })
                     </button>
-                    <button
-                        type="button"
+                    <a
+                        (link_attrs(cx, profile, prefetch_mode(cx)))
                         aria-label=(format!("Open profile for {}", CURRENT_USER.name))
                         class=(format!("{} caption-style h-[30px] gap-1.5 py-[5px] pr-[7px] pl-[5px] font-normal", button::secondary()))
                     >
@@ -58,7 +63,7 @@ pub async fn companies_header(cx: &Cx, nav_open: &Signal<bool>) -> Result<impl V
                             class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10"
                         >
                         <span class="hidden sm:inline">(CURRENT_USER.name)</span>
-                    </button>
+                    </a>
                 </div>
             </div>
 
