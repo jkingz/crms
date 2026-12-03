@@ -5,13 +5,16 @@ mod healthz;
 mod sidebar;
 mod toolbar;
 
-use crate::features::companies::{Filters, filter_companies};
+use crate::features::companies::{Filters, companies_csv, filter_companies};
 use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt, asset},
     context::Cx,
     font::{Font, font},
-    router::{Router, RouterBuilderDiscoverExt, Slot, layout, module_router, page, query_params},
+    router::{
+        Router, RouterBuilderDiscoverExt, Slot, layout, module_router, page, query_params,
+        response::IntoResponse, route,
+    },
     runtime::{RuntimeLayer, signal},
     tailwind,
     view::{View, view},
@@ -78,15 +81,19 @@ struct HomeQuery {
     window: Option<String>,
 }
 
-#[page]
-async fn home(cx: &Cx) -> Result<impl View> {
+fn filters(cx: &Cx) -> Result<Filters> {
     let q = query_params::<HomeQuery>(cx)?;
-    let filters = Filters::parse(
+    Ok(Filters::parse(
         q.sort.as_deref(),
         q.owner.as_deref(),
         q.stage.as_deref(),
         q.window.as_deref(),
-    );
+    ))
+}
+
+#[page]
+async fn home(cx: &Cx) -> Result<impl View> {
+    let filters = filters(cx)?;
     // Whether the sidebar sheet is open below `lg`.
     let nav_open = signal(cx, || false);
     Ok(view! {
@@ -99,4 +106,20 @@ async fn home(cx: &Cx) -> Result<impl View> {
             </section>
         </main>
     })
+}
+
+/// The rows the table shows for the same query string, as a CSV download.
+#[route(GET "/companies.csv")]
+async fn export_csv(cx: &Cx) -> Result<impl IntoResponse> {
+    let csv = companies_csv(&filter_companies(&filters(cx)?));
+    Ok((
+        [
+            ("content-type", "text/csv; charset=utf-8"),
+            (
+                "content-disposition",
+                "attachment; filename=\"companies.csv\"",
+            ),
+        ],
+        csv,
+    ))
 }

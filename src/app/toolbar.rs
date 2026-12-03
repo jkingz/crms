@@ -49,11 +49,11 @@ pub async fn toolbar(cx: &Cx, filters: Filters) -> Result<impl View> {
                 }
             </div>
             <div class="flex shrink-0 items-center gap-1">
-                // CSV export (#6) and the new-company dialog (#9) wire these up.
-                <button type="button" class=(button::secondary_sm())>
+                <a href=(format!("/companies.csv{}", f.href().trim_start_matches('/'))) download="companies.csv" class=(button::secondary_sm())>
                     icon(data: icons::SHARE, attrs: attributes! { aria-hidden="true" class="size-3" })
                     "Export"
-                </button>
+                </a>
+                // The new-company dialog (#9) wires this up.
                 <button type="button" class=(button::primary_sm())>
                     icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
                     "New Company"
