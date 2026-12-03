@@ -328,6 +328,45 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
     rows
 }
 
+/// `rows` as CSV with crmx's columns: CRLF line ends and a UTF-8 BOM so spreadsheets
+/// read accents correctly.
+pub fn companies_csv(rows: &[&Company]) -> String {
+    let mut out = String::from(
+        "\u{FEFF}Company,Segment & Stage,Account Owner,Open Deals,Pipeline Value,Win Probability (%),Last Interaction Date,Last Interaction",
+    );
+    for c in rows {
+        let tags: Vec<_> = c.tags.iter().map(|t| t.label()).collect();
+        let cells = [
+            c.name.to_owned(),
+            tags.join("; "),
+            c.owner.to_owned(),
+            c.open_deals.to_string(),
+            c.pipeline_value.to_string(),
+            c.win_probability.to_string(),
+            c.last_interaction.date.to_owned(),
+            c.last_interaction.label.to_owned(),
+        ];
+        let cells: Vec<_> = cells.iter().map(|v| csv_cell(v)).collect();
+        out.push_str("\r\n");
+        out.push_str(&cells.join(","));
+    }
+    out
+}
+
+/// Quotes a cell when needed, and defuses spreadsheet formulas (a leading `=+-@`).
+fn csv_cell(value: &str) -> String {
+    let value = if value.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+        format!("'{value}")
+    } else {
+        value.to_owned()
+    };
+    if value.contains([',', '"', '\r', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
+    } else {
+        value
+    }
+}
+
 pub static OWNERS: [Owner; 18] = [
     Owner {
         name: "Sarah Nguyen",
@@ -824,5 +863,29 @@ mod tests {
             f.href(),
             "/?owner=Noah%20Lee&stage=Land%20%26%20Expand&window=7"
         );
+    }
+
+    #[test]
+    fn csv_escapes_commas_quotes_line_breaks_and_formulas() {
+        assert_eq!(csv_cell("Acme"), "Acme");
+        assert_eq!(csv_cell("a,b"), "\"a,b\"");
+        assert_eq!(csv_cell("say \"hi\""), "\"say \"\"hi\"\"\"");
+        assert_eq!(csv_cell("one\ntwo"), "\"one\ntwo\"");
+        assert_eq!(csv_cell("=SUM(A1)"), "'=SUM(A1)");
+        assert_eq!(csv_cell("-1,2"), "\"'-1,2\"");
+    }
+
+    #[test]
+    fn csv_has_header_and_one_line_per_row() {
+        let rows = filter_companies(&Filters {
+            owner: Some("Noah Lee"),
+            ..Filters::default()
+        });
+        let csv = companies_csv(&rows);
+        let lines: Vec<_> = csv.split("\r\n").collect();
+        assert_eq!(lines.len(), 2);
+        assert!(lines[0].starts_with("\u{FEFF}Company,Segment & Stage,"));
+        assert!(lines[1].starts_with("Stripe,"), "{}", lines[1]);
+        assert!(lines[1].contains(",Noah Lee,"));
     }
 }
