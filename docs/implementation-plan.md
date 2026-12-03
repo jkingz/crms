@@ -55,7 +55,7 @@ CRMS rebuilds crmx (`../crmx`) in Rust on Topcoat 0.12. Only crmx's look comes a
 
 ### M5 — Command palette
 
-- Cmd/Ctrl+K opens a `<dialog>`; a signal filters the in-page list of Company names; Enter opens the detail sheet.
+- Cmd/Ctrl+K opens a `<dialog>`; a small script filters the in-page list of Company names (the runtime's expressions have no lowercase or key handling); Enter opens the detail sheet.
 
 ### M6 — Notifications
 
