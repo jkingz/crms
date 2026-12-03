@@ -40,10 +40,12 @@ pub async fn companies_header(
                 </div>
 
                 <div class="flex shrink-0 items-center gap-2">
-                    // The command palette (#10) and notifications popover (#11) wire these up.
+                    // The notifications popover (#11) wires up the bell.
                     <button
                         type="button"
                         aria-label="Search"
+                        commandfor="command-palette"
+                        command="show-modal"
                         aria-keyshortcuts="Meta+K Control+K"
                         class=(button::secondary_icon())
                     >

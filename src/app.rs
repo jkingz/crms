@@ -1,4 +1,5 @@
 mod button;
+mod command_palette;
 mod companies;
 mod detail;
 mod header;
@@ -142,6 +143,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
                 )
             </section>
         </main>
+        // Outside `main`, so an open sheet making `main` inert leaves the palette usable.
+        command_palette::command_palette(filters: filters)
         detail::company_detail(company: company, filters: filters)
         profile::owner_profile(person: profile, filters: filters)
     })
