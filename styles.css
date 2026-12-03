@@ -115,6 +115,9 @@
   --faint: #454545;
   --soft: #a4a4a4;
   --chip: #cfcfcf;
+  /* crmx's CountBadge edge. */
+  --count-border: #414141;
+  --count-edge: #0e0e0e;
   --icon: #d0d4dd;
   --success: #22c55e;
   --warning: #fbbf24;

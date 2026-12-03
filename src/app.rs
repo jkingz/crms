@@ -5,6 +5,7 @@ mod detail;
 mod header;
 mod healthz;
 mod new_company;
+mod notifications;
 mod profile;
 mod sheet;
 mod sidebar;
@@ -133,6 +134,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
                 header::companies_header(
                     nav_open: &nav_open,
                     profile: filters.href_with_profile(CURRENT_USER.name),
+                    filters: filters,
                 )
                 toolbar::toolbar(filters: filters)
                 new_company::new_company(filters: filters)
