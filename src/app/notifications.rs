@@ -1,6 +1,6 @@
 //! The notifications popover, laid out like crmx's `components/companies/header/notifications`.
 //! A native `popover` anchored to the bell. Signals hold the unread bits and count, so marking
-//! read updates the dots and count in place; a procedure records it in server memory.
+//! read updates the dots and count in place; a procedure stores it.
 
 use topcoat::{
     Result,
@@ -26,13 +26,13 @@ const TAB: &str = "group caption-style text-subtle hover:text-soft focus-visible
 
 #[procedure]
 async fn mark_notification_read(cx: &Cx, index: usize) -> Result<()> {
-    mark_read(index);
+    mark_read(index).await?;
     Ok(())
 }
 
 #[procedure]
 async fn mark_all_notifications_read(cx: &Cx) -> Result<()> {
-    mark_all_read();
+    mark_all_read().await?;
     Ok(())
 }
 

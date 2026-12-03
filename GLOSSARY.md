@@ -60,7 +60,7 @@ The sheet that slides in over the table with one Company's account summary, Pipe
 _Avoid_: Drawer, side panel, modal
 
 **New Company**:
-The dialog that adds a Company: logo, name, Segment, Stage, Owner, Pipeline Value, Open Deals, Win Probability and Last Interaction. Added Companies and their uploaded logos live in server memory until M8 and are lost on restart.
+The dialog that adds a Company: logo, name, Segment, Stage, Owner, Pipeline Value, Open Deals, Win Probability and Last Interaction. Added Companies and their uploaded logos are stored in Postgres.
 _Avoid_: Create form, add dialog
 
 **Owner Profile**:

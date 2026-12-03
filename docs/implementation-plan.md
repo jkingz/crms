@@ -9,8 +9,8 @@ CRMS rebuilds crmx (`../crmx`) in Rust on Topcoat 0.12. Only crmx's look comes a
 - **Icons:** crmx's SVGs under `public/assets/images` become `IconData` constants in `src/icons.rs` (`currentColor` where crmx styled them with CSS); images (avatars, logos, detail pictures) are `asset!`s.
 - **Overlays:** the browser's `<dialog>` and `popover`, opened by Topcoat signals, animated with CSS (`@starting-style`, `transition-behavior: allow-discrete`) on crmx's easing curves. No JS UI or animation library.
 - **Animation:** all CSS, including `SlidingNumber` (a column of digits a signal slides). Rive/Lottie runtimes only when a real file needs one.
-- **Data until M8:** the Companies, Owners and Notifications from crmx's `data/*.ts`, converted to Rust and cleaned to the glossary (one Segment, zero or more Stages). Changes (new Companies, uploaded logos, read Notifications) live in server memory and are lost on restart.
-- **Deploy:** Docker on Render, deploying every merge to `main` from M0. In-memory data resets on each restart until M8.
+- **Data until M8:** the Companies, Owners and Notifications from crmx's `data/*.ts`, converted to Rust and cleaned to the glossary (one Segment, zero or more Stages). Changes (new Companies, uploaded logos, read Notifications) are stored in Neon Postgres from M8 (ADR 0002).
+- **Deploy:** Docker on Render, deploying every merge to `main` from M0. The database is Neon Postgres, reached through `DATABASE_URL`.
 - **Done when (every UI milestone):** the Checks chain in AGENTS.md is green, and screenshots of crmx and CRMS side by side at 1440 and 390 wide match by eye.
 
 ## Milestones
@@ -69,7 +69,7 @@ CRMS rebuilds crmx (`../crmx`) in Rust on Topcoat 0.12. Only crmx's look comes a
 
 ### M8 — Database and sign-in
 
-- Choose Render Postgres or Neon; schema for Companies, Owners, Notifications, users and sessions; replace the in-memory store behind the same functions the pages call.
+- Neon Postgres (ADR 0002): store added Companies and read Notifications behind the same functions the pages call; users and sessions come with sign-in.
 - Email and password sign-in. Decide who sees which Companies (today: the Current User sees all).
 
 **Done when:** data survives a restart and a signed-out visitor is sent to sign in.

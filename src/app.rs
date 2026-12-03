@@ -184,7 +184,7 @@ async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
             _ => {}
         }
     }
-    add_company(input).map_err(bad_request)?;
+    add_company(input).await?.map_err(bad_request)?;
     Ok(see_other(filters(cx)?.href()))
 }
 
