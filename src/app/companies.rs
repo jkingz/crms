@@ -4,12 +4,14 @@ use topcoat::{
     Result,
     context::Cx,
     icon::icon,
-    runtime::{Signal, signal},
+    runtime::{Signal, link_attrs, prefetch_mode, signal},
     view::{View, attributes, component, view},
 };
 
 use crate::{
-    features::companies::{Company, Tag, Tone, format_date, format_money, owner, split_tags},
+    features::companies::{
+        Company, Filters, Tag, Tone, format_date, format_money, owner, split_tags,
+    },
     icons,
 };
 
@@ -33,10 +35,18 @@ const TREND_BRIGHT: [bool; 14] = [
 
 const CALCULATIONS: [&str; 3] = ["Sum of pipeline", "Avg win probality", "Add Calculation"];
 
+const ACTION: &str = "text-foreground hover:bg-white/6 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 transition-[background-color,color] duration-150 ease-power3-out outline-none select-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring/60";
+
 const CHECKBOX: &str = "group peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-(--checkbox) outline-none select-none transition-[color] duration-150 ease-power3-out hover:text-line-strong focus-visible:ring-2 focus-visible:ring-ring/60";
 
 #[component]
-pub async fn companies_table(cx: &Cx, rows: Vec<&'static Company>) -> Result<impl View> {
+pub async fn companies_table(
+    cx: &Cx,
+    rows: Vec<&'static Company>,
+    filters: Filters,
+    /// The Company whose detail sheet is open.
+    open: Option<&'static str>,
+) -> Result<impl View> {
     // Selected rows as a bitmask: row i is bit i. Only read in the browser.
     // shortcut: holds at most 64 rows; switch to a list of ids when the table pages (M8).
     let selected = signal(cx, || 0u64);
@@ -77,7 +87,13 @@ pub async fn companies_table(cx: &Cx, rows: Vec<&'static Company>) -> Result<imp
                         }
                     </div>
                     for (i, company) in rows.iter().copied().enumerate() {
-                        company_row(company: company, selected: &selected, bit: 1u64 << i)
+                        company_row(
+                            company: company,
+                            selected: &selected,
+                            bit: 1u64 << i,
+                            href: filters.href_with_company(company.id),
+                            active: open == Some(company.id),
+                        )
                     }
                     if rows.is_empty() {
                         <div role="row" class="col-span-full grid grid-cols-subgrid">
@@ -110,8 +126,11 @@ async fn company_row(
     company: &'static Company,
     selected: &Signal<u64>,
     bit: u64,
+    href: String,
+    active: bool,
 ) -> Result<impl View> {
     let owner = owner(company.owner);
+    let open = link_attrs(cx, href, prefetch_mode(cx));
     let (shown, hidden) = split_tags(company.tags);
     let cell = |i: usize| {
         format!(
@@ -122,8 +141,8 @@ async fn company_row(
     Ok(view! {
         <div
             role="row"
-            :data-active=$(selected.get() / bit % 2u64 == 1u64)
-            class="border-border hover:bg-card/60 data-active:border-card data-active:bg-card col-span-full grid cursor-pointer grid-cols-subgrid border-b transition-colors duration-150 ease-power3-out"
+            :data-active=$(if active { true } else { selected.get() / bit % 2u64 == 1u64 })
+            class="border-border hover:bg-card/60 relative data-active:border-card data-active:bg-card col-span-full grid cursor-pointer grid-cols-subgrid border-b transition-colors duration-150 ease-power3-out"
         >
             <div role="cell" class=(cell(0))>
                 <span class="flex items-center gap-5">
@@ -133,7 +152,7 @@ async fn company_row(
                         aria-label=(format!("Select {}", company.name))
                         :aria-checked=$(if selected.get() / bit % 2u64 == 1u64 { "true" } else { "false" })
                         @click=$(|_e| if selected.get() / bit % 2u64 == 1u64 { selected.set(selected.get() - bit) } else { selected.set(selected.get() + bit) })
-                        class=(CHECKBOX)
+                        class=(format!("{CHECKBOX} relative z-10"))
                     >
                         checkbox_icons()
                     </button>
@@ -156,12 +175,12 @@ async fn company_row(
                 <button
                     type="button"
                     aria-label=(format!("Open {} profile", owner.name))
-                    class="text-foreground hover:bg-white/6 -mx-1.5 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 py-1 leading-none font-normal whitespace-nowrap transition-[background-color,color] duration-150 ease-power3-out outline-none select-none"
+                    class="text-foreground hover:bg-white/6 relative z-10 -mx-1.5 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 py-1 leading-none font-normal whitespace-nowrap transition-[background-color,color] duration-150 ease-power3-out outline-none select-none"
                 >
                     <img
                         src=(owner.avatar)
                         alt=""
-                        class="size-5 shrink-0 rounded-full bg-[#f2f2f2] outline-1 -outline-offset-1 outline-white/10"
+                        class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10"
                     >
                     (owner.name)
                 </button>
@@ -180,14 +199,7 @@ async fn company_row(
                 </span>
             </div>
             <div role="cell" class=(cell(6))>
-                <span aria-hidden="true" class="flex h-[14px] items-end gap-px">
-                    for (i, value) in company.trend.iter().enumerate() {
-                        <span
-                            class=(if TREND_BRIGHT[i] { "bg-trend w-1 shrink-0 rounded-[1px]" } else { "bg-trend-muted w-1 shrink-0 rounded-[1px]" })
-                            style=(format!("height:{}px", (*value).clamp(1, 14)))
-                        ></span>
-                    }
-                </span>
+                sparkline(values: company.trend, class: "h-[14px]")
             </div>
             <div role="cell" class=(cell(7))>
                 <span class="flex items-center gap-1">
@@ -198,13 +210,14 @@ async fn company_row(
                 </span>
             </div>
             <div role="cell" class=(cell(8))>
-                <button
-                    type="button"
+                // Stretched over the row, so clicking anywhere but the checkbox or Owner opens it.
+                <a
+                    (open)
                     aria-label=(format!("Open {} details", company.name))
-                    class="text-foreground hover:bg-white/6 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 transition-[background-color,color] duration-150 ease-power3-out outline-none select-none"
+                    class=(format!("{ACTION} {}", if active { "bg-white/6" } else { "" }))
                 >
                     icon(data: icons::DOTS_HORIZONTAL, attrs: attributes! { class="size-3" })
-                </button>
+                </a>
             </div>
         </div>
     })
@@ -220,8 +233,9 @@ async fn checkbox_icons(cx: &Cx) -> Result<impl View> {
     })
 }
 
+/// crmx's `Tag`; `small` is its `size="sm"`.
 #[component]
-async fn tag_chip(cx: &Cx, tag: Tag) -> Result<impl View> {
+pub async fn tag_chip(cx: &Cx, tag: Tag, #[default] small: bool) -> Result<impl View> {
     // Whole class strings, so Tailwind's scan of this file finds every tone.
     let tone = match tag.tone() {
         Tone::Blue => "border-(--tag-blue-border) bg-(--tag-blue-bg) text-(--tag-blue-text)",
@@ -241,7 +255,7 @@ async fn tag_chip(cx: &Cx, tag: Tag) -> Result<impl View> {
         }
     };
     Ok(view! {
-        <span class=(format!("inline-flex h-[22px] shrink-0 items-center justify-center rounded-full border px-2 text-[14px] leading-none whitespace-nowrap {tone}"))>
+        <span class=(format!("inline-flex h-[22px] shrink-0 items-center justify-center rounded-full border {} text-[14px] leading-none whitespace-nowrap {tone}", if small { "px-1.5" } else { "px-2" }))>
             (tag.label())
         </span>
     })
@@ -268,6 +282,21 @@ async fn segment_bar(cx: &Cx, percent: u8) -> Result<impl View> {
                     else if i < red + amber { "bg-warning h-[10px] min-w-px flex-1 rounded-[1px]" }
                     else { "bg-success h-[10px] min-w-px flex-1 rounded-[1px]" }
                 )></span>
+            }
+        </span>
+    })
+}
+
+/// crmx's `Sparkline`: one bar per value, 1 to 14px tall. `class` sets the box height.
+#[component]
+pub async fn sparkline(cx: &Cx, values: [u8; 14], class: &'static str) -> Result<impl View> {
+    Ok(view! {
+        <span aria-hidden="true" class=(format!("flex items-end gap-px {class}"))>
+            for (i, value) in values.iter().enumerate() {
+                <span
+                    class=(if TREND_BRIGHT[i] { "bg-trend w-1 shrink-0 rounded-[1px]" } else { "bg-trend-muted w-1 shrink-0 rounded-[1px]" })
+                    style=(format!("height:{}px", (*value).clamp(1, 14)))
+                ></span>
             }
         </span>
     })

@@ -51,3 +51,22 @@ pub fn primary_sm() -> String {
 pub fn ghost_sm() -> String {
     format!("{BASE} text-subtle hover:bg-white/6 hover:text-foreground p-[9px] text-[12px]")
 }
+
+/// `variant="subtle" size="sm"`.
+pub fn subtle_sm() -> String {
+    format!(
+        "{BASE} bg-border text-foreground shadow-[0px_0px_0px_1px_var(--muted-hover)] hover:bg-muted p-[9px] text-[12px]"
+    )
+}
+
+/// `variant="ghost" size="icon-sm"`.
+pub fn ghost_icon_sm() -> String {
+    format!("{BASE} text-subtle hover:bg-white/6 hover:text-foreground size-6 p-0")
+}
+
+/// `variant="link" size="none"`.
+pub fn link() -> String {
+    format!(
+        "{BASE} rounded-none text-foreground underline decoration-from-font underline-offset-2 hover:text-soft p-0"
+    )
+}

@@ -1,11 +1,12 @@
 mod button;
 mod companies;
+mod detail;
 mod header;
 mod healthz;
 mod sidebar;
 mod toolbar;
 
-use crate::features::companies::{Filters, companies_csv, filter_companies};
+use crate::features::companies::{Filters, companies_csv, company_by_id, filter_companies};
 use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt, asset},
@@ -67,7 +68,13 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
-            <body class="relative z-0 font-sans antialiased">(slot)</body>
+            // Esc closes an open sheet through its close link, so it navigates like a click.
+            <body
+                class="relative z-0 font-sans antialiased"
+                onkeydown="if (event.key === 'Escape') document.querySelector('[role=dialog]:not([inert]) #company-detail-close')?.click()"
+            >
+                (slot)
+            </body>
         </html>
     })
 }
@@ -79,6 +86,8 @@ struct HomeQuery {
     owner: Option<String>,
     stage: Option<String>,
     window: Option<String>,
+    /// Only the page reads this: the open Company Detail.
+    company: Option<String>,
 }
 
 fn filters(cx: &Cx) -> Result<Filters> {
@@ -94,17 +103,27 @@ fn filters(cx: &Cx) -> Result<Filters> {
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
     let filters = filters(cx)?;
+    // An unknown id opens nothing, like an unknown filter value.
+    let company = query_params::<HomeQuery>(cx)?
+        .company
+        .as_deref()
+        .and_then(company_by_id);
     // Whether the sidebar sheet is open below `lg`.
     let nav_open = signal(cx, || false);
     Ok(view! {
-        <main class="flex h-dvh max-w-full overflow-hidden">
+        <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
             sidebar::sidebar(open: &nav_open)
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(nav_open: &nav_open)
                 toolbar::toolbar(filters: filters)
-                companies::companies_table(rows: filter_companies(&filters))
+                companies::companies_table(
+                    rows: filter_companies(&filters),
+                    filters: filters,
+                    open: company.map(|c| c.id),
+                )
             </section>
         </main>
+        detail::company_detail(company: company, close: filters.href())
     })
 }
 

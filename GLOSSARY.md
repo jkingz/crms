@@ -48,6 +48,17 @@ _Avoid_: Last activity, last touch
 **Trend**:
 A short series of recent activity counts for a Company, drawn as a sparkline.
 
+**Pipeline Health**:
+A Company's Win Probability split across the deal phases Discovery, Evaluation and Procurement, each shown as a percent bar.
+
+**Score Card**:
+A reviewer's rating of a Company on one dimension (such as business or technical fit): a short verdict and zero to five stars.
+_Avoid_: Rating, review
+
+**Company Detail**:
+The sheet that slides in over the table with one Company's account summary, Pipeline Health, activity and Score Cards. Opened by `?company=<id>`.
+_Avoid_: Drawer, side panel, modal
+
 **Activity Window**:
 How recently a Company must have had activity to show in the table: 7, 30, 60 or 90 days (default 90). The toolbar labels it "Last Activity", as crmx does. Measured from a Company's own days-since-activity count, not its Last Interaction date.
 _Avoid_: Date range, recency filter
