@@ -53,8 +53,7 @@ pub async fn toolbar(cx: &Cx, filters: Filters) -> Result<impl View> {
                     icon(data: icons::SHARE, attrs: attributes! { aria-hidden="true" class="size-3" })
                     "Export"
                 </a>
-                // The new-company dialog (#9) wires this up.
-                <button type="button" class=(button::primary_sm())>
+                <button type="button" commandfor="new-company" command="show-modal" class=(button::primary_sm())>
                     icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
                     "New Company"
                 </button>

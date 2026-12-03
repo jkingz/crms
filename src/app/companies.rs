@@ -10,7 +10,7 @@ use topcoat::{
 
 use crate::{
     features::companies::{
-        Company, Filters, Tag, Tone, format_date, format_money, owner, split_tags,
+        Company, Filters, Logo, Tag, Tone, format_date, format_money, owner, split_tags,
     },
     icons,
 };
@@ -287,6 +287,26 @@ pub(super) async fn segment_bar(cx: &Cx, percent: u8, width: &'static str) -> Re
                 )></span>
             }
         </span>
+    })
+}
+
+/// A Company's logo: its file, its upload, or its initial.
+#[component]
+pub async fn company_logo(
+    cx: &Cx,
+    company: &'static Company,
+    alt: String,
+    /// The image's size classes.
+    class: &'static str,
+) -> Result<impl View> {
+    Ok(view! {
+        if let Logo::Asset(file) = &company.logo {
+            <img src=(*file) alt=(alt) class=(format!("{class} object-contain"))>
+        } else if let Logo::Uploaded { .. } = company.logo {
+            <img src=(format!("/logos/{}", company.id)) alt=(alt) class=(format!("{class} object-contain"))>
+        } else {
+            <span class="caption-style text-soft">(company.name.chars().next().unwrap_or_default().to_uppercase().to_string())</span>
+        }
     })
 }
 

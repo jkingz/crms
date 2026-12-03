@@ -59,6 +59,10 @@ _Avoid_: Rating, review
 The sheet that slides in over the table with one Company's account summary, Pipeline Health, activity and Score Cards. Opened by `?company=<id>`.
 _Avoid_: Drawer, side panel, modal
 
+**New Company**:
+The dialog that adds a Company: logo, name, Segment, Stage, Owner, Pipeline Value, Open Deals, Win Probability and Last Interaction. Added Companies and their uploaded logos live in server memory until M8 and are lost on restart.
+_Avoid_: Create form, add dialog
+
 **Owner Profile**:
 The sheet with one Owner's contact details, pipeline totals and Companies, opened by `?profile=<name>` from the Owner column, the Company Detail or the Current User. For the Current User it covers every Company. Only one of it and the Company Detail is open at a time.
 _Avoid_: User page, account page

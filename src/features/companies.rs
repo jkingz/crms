@@ -6,6 +6,8 @@
 //! by size) and three with two (Intercom, Snowflake: Mid-Market dropped; Google: Enterprise
 //! dropped, so the first listed is kept).
 
+use std::sync::{PoisonError, RwLock};
+
 use topcoat::asset::{Asset, asset};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -106,11 +108,22 @@ pub struct Interaction {
     pub label: &'static str,
 }
 
+/// A Company's logo: a built-in file, one uploaded with the New Company form (served from
+/// `/logos/{id}`), or none (its initial is shown).
+pub enum Logo {
+    Asset(Asset),
+    Uploaded {
+        content_type: &'static str,
+        bytes: &'static [u8],
+    },
+    None,
+}
+
 pub struct Company {
     /// URL slug, crmx's id: `?company=<id>`.
     pub id: &'static str,
     pub name: &'static str,
-    pub logo: Asset,
+    pub logo: Logo,
     /// In display order; exactly one is a Segment.
     pub tags: &'static [Tag],
     /// An [`Owner`] name.
@@ -154,8 +167,8 @@ pub fn owner_role(name: &str) -> &'static str {
 
 /// The Companies on a profile, by Pipeline Value: the Owner's, or every one for the Current User.
 pub fn profile_accounts(name: &str) -> Vec<&'static Company> {
-    let mut rows: Vec<_> = COMPANIES
-        .iter()
+    let mut rows: Vec<_> = companies()
+        .into_iter()
         .filter(|c| name == CURRENT_USER.name || c.owner == name)
         .collect();
     rows.sort_by_key(|c| std::cmp::Reverse(c.pipeline_value));
@@ -368,8 +381,8 @@ fn encode(value: &str) -> String {
 
 /// The Companies the table shows for `filters`, in order (crmx's `filterCompanies`).
 pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
-    let mut rows: Vec<_> = COMPANIES
-        .iter()
+    let mut rows: Vec<_> = companies()
+        .into_iter()
         .filter(|c| filters.owner.is_none_or(|o| c.owner == o))
         .filter(|c| filters.stage.is_none_or(|t| c.tags.contains(&t)))
         .filter(|c| c.activity_days <= filters.window)
@@ -389,7 +402,7 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
 
 /// The Company with this URL id, whatever the filters show (crmx opens hidden ones too).
 pub fn company_by_id(id: &str) -> Option<&'static Company> {
-    COMPANIES.iter().find(|c| c.id == id)
+    companies().into_iter().find(|c| c.id == id)
 }
 
 /// crmx's made-up email and phone, derived from the Owner's place in [`OWNERS`].
@@ -588,11 +601,183 @@ pub static OWNERS: [Owner; 18] = [
     },
 ];
 
+/// crmx's fixed "today": a new Company's days since activity is measured from it.
+pub const TODAY: &str = "2026-09-14";
+
+/// The Last Interaction kinds the New Company form offers (crmx's `INTERACTION_TYPES`).
+pub const INTERACTION_TYPES: [&str; 12] = [
+    "Discovery",
+    "Demo",
+    "Pricing",
+    "Security",
+    "Legal",
+    "Product",
+    "Pilot",
+    "Exec",
+    "QBR Call",
+    "Partner",
+    "Renewal",
+    "Expansion",
+];
+
+/// The image types and size a logo upload may have (crmx's `LogoUpload`).
+pub const LOGO_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+pub const LOGO_MAX_BYTES: usize = 2 * 1024 * 1024;
+
+/// The table's row selection is a 64-bit mask, so it holds 64 Companies at most.
+pub const MAX_COMPANIES: usize = 64;
+
+// shortcut: added Companies (and their logos) are leaked into `&'static` and lost on restart;
+// the database in M8 replaces this store.
+/// Companies added with the New Company form, newest first.
+static ADDED: RwLock<Vec<&'static Company>> = RwLock::new(Vec::new());
+
+/// Every Company: the added ones, newest first, then the built-in ones.
+pub fn companies() -> Vec<&'static Company> {
+    let added = ADDED.read().unwrap_or_else(PoisonError::into_inner);
+    added.iter().copied().chain(COMPANIES.iter()).collect()
+}
+
+/// The New Company form's raw values. They are user input: [`add_company`] validates them.
+#[derive(Default)]
+pub struct NewCompany {
+    pub name: String,
+    pub segment: String,
+    pub stage: String,
+    pub owner: String,
+    pub pipeline_value: String,
+    pub open_deals: String,
+    pub win_probability: String,
+    pub interaction_date: String,
+    pub interaction_type: String,
+    /// Content type and bytes, when a file was chosen.
+    pub logo: Option<(String, Vec<u8>)>,
+}
+
+/// Validates and stores a new Company. A blank name, a bad logo or a full table is refused
+/// with crmx's message; other values fall back to the form's defaults, as crmx does.
+pub fn add_company(input: NewCompany) -> Result<&'static Company, &'static str> {
+    let name = input.name.trim();
+    if name.is_empty() {
+        return Err("Enter a company name.");
+    }
+    if name.chars().count() > 80 {
+        return Err("Keep the company name under 80 characters.");
+    }
+    let logo = match input.logo {
+        None => Logo::None,
+        Some((content_type, bytes)) => {
+            let content_type = LOGO_TYPES
+                .into_iter()
+                .find(|t| *t == content_type)
+                .ok_or("Use a PNG, JPG, WebP or SVG image.")?;
+            if bytes.len() > LOGO_MAX_BYTES {
+                return Err("Keep the image under 2 MB.");
+            }
+            Logo::Uploaded {
+                content_type,
+                bytes: Box::leak(bytes.into_boxed_slice()),
+            }
+        }
+    };
+    let pick = |value: &str, default: Tag, segment: bool| {
+        Tag::ALL
+            .into_iter()
+            .find(|t| matches!(t, Tag::Segment(_)) == segment && t.label() == value)
+            .unwrap_or(default)
+    };
+    let segment = pick(&input.segment, Tag::Segment(Segment::Enterprise), true);
+    let stage = pick(&input.stage, Tag::Stage(Stage::NewLogo), false);
+    let whole = |value: &str| {
+        value
+            .trim()
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite())
+            .map_or(0, |v| v.max(0.0).round() as u64)
+    };
+    let today = day_number(TODAY).expect("TODAY is a valid date");
+    let date = input.interaction_date.trim();
+    let (date, days) = match day_number(date) {
+        Some(day) if day <= today => (date.to_owned(), today - day),
+        _ => (TODAY.to_owned(), 0),
+    };
+
+    let mut added = ADDED.write().unwrap_or_else(PoisonError::into_inner);
+    if added.len() + COMPANIES.len() >= MAX_COMPANIES {
+        return Err("The table is full. Restart the server to clear added Companies.");
+    }
+    let slug = slugify(name);
+    let id = format!(
+        "{}-{}",
+        if slug.is_empty() { "company" } else { &slug },
+        added.len() + 1
+    );
+    let company: &'static Company = Box::leak(Box::new(Company {
+        id: Box::leak(id.into_boxed_str()),
+        name: Box::leak(name.to_owned().into_boxed_str()),
+        logo,
+        tags: Box::leak(Box::new([segment, stage])),
+        owner: owner(&input.owner).name,
+        open_deals: u32::try_from(whole(&input.open_deals)).unwrap_or(u32::MAX),
+        pipeline_value: whole(&input.pipeline_value),
+        win_probability: input
+            .win_probability
+            .trim()
+            .parse::<u8>()
+            .map_or(50, |v| v.min(100)),
+        // crmx's `DEFAULT_TREND`.
+        trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
+        last_interaction: Interaction {
+            date: Box::leak(date.into_boxed_str()),
+            label: INTERACTION_TYPES
+                .into_iter()
+                .find(|t| *t == input.interaction_type)
+                .unwrap_or(INTERACTION_TYPES[0]),
+        },
+        activity_days: u16::try_from(days).unwrap_or(u16::MAX),
+    }));
+    added.insert(0, company);
+    Ok(company)
+}
+
+/// crmx's `slugify`: lower case, runs of spaces to `-`, other symbols dropped.
+fn slugify(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.trim().to_lowercase().chars() {
+        if c.is_alphanumeric() || c == '_' {
+            out.push(c);
+        } else if (c.is_whitespace() || c == '-') && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_end_matches('-').to_owned()
+}
+
+/// Days since 1970-01-01 for a `YYYY-MM-DD` date (Howard Hinnant's `days_from_civil`).
+fn day_number(iso: &str) -> Option<i64> {
+    let b = iso.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return None;
+    }
+    let y: i64 = iso[0..4].parse().ok()?;
+    let m: i64 = iso[5..7].parse().ok()?;
+    let d: i64 = iso[8..10].parse().ok()?;
+    if !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+        return None;
+    }
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let doy = (153 * ((m + 9) % 12) + 2) / 5 + d - 1;
+    Some(era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468)
+}
+
 pub static COMPANIES: [Company; 18] = [
     Company {
         id: "lvmh",
         name: "LVMH",
-        logo: asset!("../../assets/logos/lvmh.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/lvmh.svg")),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::Upsell),
@@ -613,7 +798,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "disney",
         name: "Disney",
-        logo: asset!("../../assets/logos/disney.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/disney.svg")),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::NewLogo),
@@ -632,7 +817,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "paypal",
         name: "Paypal",
-        logo: asset!("../../assets/logos/paypal.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/paypal.svg")),
         tags: &[Tag::Segment(Segment::Enterprise)],
         owner: "Maria Keller",
         open_deals: 5,
@@ -648,7 +833,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "united-airlines",
         name: "United Airlines",
-        logo: asset!("../../assets/logos/united-airlines.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/united-airlines.svg")),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::Renewal),
@@ -667,7 +852,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "apple",
         name: "Apple",
-        logo: asset!("../../assets/logos/apple.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/apple.svg")),
         tags: &[Tag::Segment(Segment::Enterprise), Tag::Stage(Stage::Pilot)],
         owner: "Alex Santos",
         open_deals: 6,
@@ -683,7 +868,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "microsoft",
         name: "Microsoft",
-        logo: asset!("../../assets/logos/microsoft.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/microsoft.svg")),
         tags: &[
             Tag::Segment(Segment::Strategic),
             Tag::Stage(Stage::Expansion),
@@ -702,7 +887,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "airbnb",
         name: "Airbnb",
-        logo: asset!("../../assets/logos/airbnb.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/airbnb.svg")),
         tags: &[
             Tag::Stage(Stage::Upsell),
             Tag::Stage(Stage::Expansion),
@@ -723,7 +908,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "intercom",
         name: "Intercom",
-        logo: asset!("../../assets/logos/intercom.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/intercom.svg")),
         tags: &[Tag::Segment(Segment::Enterprise)],
         owner: "Lina Wong",
         open_deals: 5,
@@ -739,7 +924,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "attio",
         name: "Attio",
-        logo: asset!("../../assets/logos/attio.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/attio.svg")),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::Upsell),
@@ -760,7 +945,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "google",
         name: "Google",
-        logo: asset!("../../assets/logos/google.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/google.svg")),
         tags: &[
             Tag::Segment(Segment::Smb),
             Tag::Stage(Stage::Expansion),
@@ -780,7 +965,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "netflix",
         name: "Netflix",
-        logo: asset!("../../assets/logos/netflix.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/netflix.svg")),
         tags: &[Tag::Segment(Segment::MidMarket)],
         owner: "Ricky Brown",
         open_deals: 3,
@@ -796,7 +981,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "spotify",
         name: "Spotify",
-        logo: asset!("../../assets/logos/spotify.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/spotify.svg")),
         tags: &[
             Tag::Stage(Stage::LandAndExpand),
             Tag::Stage(Stage::Expansion),
@@ -816,7 +1001,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "shopify",
         name: "Shopify",
-        logo: asset!("../../assets/logos/shopify.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/shopify.svg")),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::CoSell),
@@ -836,7 +1021,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "zoom",
         name: "Zoom",
-        logo: asset!("../../assets/logos/zoom.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/zoom.svg")),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::Expansion),
@@ -857,7 +1042,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "slack",
         name: "Slack",
-        logo: asset!("../../assets/logos/slack.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/slack.svg")),
         tags: &[Tag::Segment(Segment::MidMarket), Tag::Stage(Stage::CoSell)],
         owner: "Ava Brooks",
         open_deals: 4,
@@ -873,7 +1058,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "stripe",
         name: "Stripe",
-        logo: asset!("../../assets/logos/stripe.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/stripe.svg")),
         tags: &[
             Tag::Stage(Stage::Expansion),
             Tag::Segment(Segment::Smb),
@@ -894,7 +1079,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "snowflake",
         name: "Snowflake",
-        logo: asset!("../../assets/logos/snowflake.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/snowflake.svg")),
         tags: &[Tag::Segment(Segment::Enterprise)],
         owner: "Grace Miller",
         open_deals: 6,
@@ -910,7 +1095,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "hubspot",
         name: "Hubspot",
-        logo: asset!("../../assets/logos/hubspot.svg"),
+        logo: Logo::Asset(asset!("../../assets/logos/hubspot.svg")),
         tags: &[
             Tag::Segment(Segment::MidMarket),
             Tag::Stage(Stage::Expansion),
@@ -1082,6 +1267,109 @@ mod tests {
             ..Filters::default()
         };
         assert_eq!(f.href_with_company("apple"), "/?sort=name&company=apple");
+    }
+
+    #[test]
+    fn day_number_counts_days() {
+        assert_eq!(day_number("1970-01-01"), Some(0));
+        assert_eq!(
+            day_number("2026-09-14").unwrap() - day_number("2026-08-15").unwrap(),
+            30
+        );
+        assert_eq!(
+            day_number("2024-03-01").unwrap() - day_number("2024-02-28").unwrap(),
+            2
+        );
+        assert_eq!(day_number("2026-13-01"), None);
+        assert_eq!(day_number("nope"), None);
+    }
+
+    #[test]
+    fn add_company_validates_and_lists_first() {
+        assert_eq!(
+            add_company(NewCompany {
+                name: "  ".into(),
+                ..NewCompany::default()
+            })
+            .err(),
+            Some("Enter a company name.")
+        );
+        let bad_logo = NewCompany {
+            name: "Acme".into(),
+            logo: Some(("text/html".into(), b"<script>".to_vec())),
+            ..NewCompany::default()
+        };
+        assert!(add_company(bad_logo).is_err());
+
+        let acme = add_company(NewCompany {
+            name: " Acme  Inc. ".into(),
+            segment: "SMB".into(),
+            stage: "Nope".into(),
+            owner: "Noah Lee".into(),
+            pipeline_value: "250000.4".into(),
+            open_deals: "-3".into(),
+            win_probability: "250".into(),
+            interaction_date: "2026-08-15".into(),
+            interaction_type: "Demo".into(),
+            logo: Some(("image/png".into(), vec![1, 2, 3])),
+        })
+        .unwrap();
+        assert_eq!((acme.id, acme.name), ("acme-inc-1", "Acme  Inc."));
+        assert_eq!(
+            acme.tags,
+            [Tag::Segment(Segment::Smb), Tag::Stage(Stage::NewLogo)]
+        );
+        assert_eq!(acme.owner, "Noah Lee");
+        assert_eq!(
+            (acme.pipeline_value, acme.open_deals, acme.win_probability),
+            (250_000, 0, 100)
+        );
+        assert_eq!(
+            (acme.last_interaction.label, acme.activity_days),
+            ("Demo", 30)
+        );
+        assert!(matches!(
+            acme.logo,
+            Logo::Uploaded {
+                content_type: "image/png",
+                ..
+            }
+        ));
+        assert_eq!(companies()[0].id, "acme-inc-1");
+        assert_eq!(
+            company_by_id("acme-inc-1").map(|c| c.name),
+            Some("Acme  Inc.")
+        );
+
+        // A future date falls back to today.
+        let later = add_company(NewCompany {
+            name: "Later".into(),
+            interaction_date: "2030-01-01".into(),
+            ..NewCompany::default()
+        })
+        .unwrap();
+        assert_eq!(
+            (later.last_interaction.date, later.activity_days),
+            (TODAY, 0)
+        );
+        assert_eq!(later.owner, OWNERS[0].name);
+        assert!(matches!(later.logo, Logo::None));
+
+        // The table holds 64 rows.
+        while companies().len() < MAX_COMPANIES {
+            add_company(NewCompany {
+                name: "Filler".into(),
+                ..NewCompany::default()
+            })
+            .unwrap();
+        }
+        assert!(
+            add_company(NewCompany {
+                name: "One more".into(),
+                ..NewCompany::default()
+            })
+            .is_err()
+        );
     }
 
     #[test]

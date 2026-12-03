@@ -5,7 +5,7 @@ edition = "2024"
 
 [dependencies]
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread"] }
-topcoat = { version = "0.12.1", default-features = false, features = ["asset", "discover", "font", "icon", "router", "runtime", "serve", "tailwind", "view"] }
+topcoat = { version = "0.12.1", default-features = false, features = ["asset", "discover", "font", "icon", "multipart", "router", "runtime", "serve", "tailwind", "view"] }
 
 [build-dependencies]
 topcoat = { version = "0.12.1", default-features = false, features = ["tailwind"] }

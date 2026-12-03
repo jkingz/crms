@@ -11,7 +11,7 @@ use topcoat::{
 use crate::{
     app::{
         button,
-        companies::segment_bar,
+        companies::{company_logo, segment_bar},
         detail::section,
         sheet::{FOOTER, sheet},
     },
@@ -145,7 +145,7 @@ async fn profile_body(
                                 class=(format!("{} w-full justify-start gap-3 rounded-lg p-2 text-left text-[14px] font-normal whitespace-normal text-foreground hover:bg-white/4", button::BASE))
                             >
                                 <span class="bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[0px_0px_0px_1px_var(--border)]">
-                                    <img src=(company.logo) alt="" class="size-4 object-contain">
+                                    company_logo(company: company, alt: String::new(), class: "size-4")
                                 </span>
                                 <span class="flex min-w-0 flex-1 flex-col gap-1">
                                     <span class="truncate">(company.name)</span>
