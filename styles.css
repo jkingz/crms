@@ -124,6 +124,12 @@
   --track: #3a3a3a;
   --status: #16c89e;
   --sidebar-width: 254px;
+  /* crmx writes these inline in its button, badge and checkbox classes. */
+  --muted-hover: #333333;
+  --badge-border: #414141;
+  --checkbox: #323232;
+  --edge: #0e0e0e;
+  --avatar-bg: #f2f2f2;
   --tag-blue-bg: #1d2b3e;
   --tag-blue-border: #23354c;
   --tag-blue-text: #bfdbfe;

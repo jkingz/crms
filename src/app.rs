@@ -1,5 +1,8 @@
+mod button;
 mod companies;
+mod header;
 mod healthz;
+mod sidebar;
 
 use topcoat::{
     Result,
@@ -7,7 +10,7 @@ use topcoat::{
     context::Cx,
     font::{Font, font},
     router::{Router, RouterBuilderDiscoverExt, Slot, layout, module_router, page},
-    runtime::RuntimeLayer,
+    runtime::{RuntimeLayer, signal},
     tailwind,
     view::{View, view},
 };
@@ -66,7 +69,15 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
 
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
+    // Whether the sidebar sheet is open below `lg`.
+    let nav_open = signal(cx, || false);
     Ok(view! {
-        <main class="flex h-dvh min-w-0 flex-col">companies::companies_table()</main>
+        <main class="flex h-dvh max-w-full overflow-hidden">
+            sidebar::sidebar(open: &nav_open)
+            <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
+                header::companies_header(nav_open: &nav_open)
+                companies::companies_table()
+            </section>
+        </main>
     })
 }

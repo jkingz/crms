@@ -4,6 +4,7 @@ use topcoat::{
     Result,
     context::Cx,
     icon::icon,
+    runtime::{Signal, signal},
     view::{View, attributes, component, view},
 };
 
@@ -32,8 +33,16 @@ const TREND_BRIGHT: [bool; 14] = [
     false, true, true, false, true, true, false, true, false, true, false, true, true, false,
 ];
 
+const CALCULATIONS: [&str; 3] = ["Sum of pipeline", "Avg win probality", "Add Calculation"];
+
+const CHECKBOX: &str = "group peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-(--checkbox) outline-none select-none transition-[color] duration-150 ease-power3-out hover:text-line-strong focus-visible:ring-2 focus-visible:ring-ring/60";
+
 #[component]
 pub async fn companies_table(cx: &Cx) -> Result<impl View> {
+    // Selected rows as a bitmask: row i is bit i. Only read in the browser.
+    // shortcut: holds at most 64 rows; switch to a list of ids when the table pages (M8).
+    let selected = signal(cx, || 0u64);
+    let all = (1u64 << COMPANIES.len()) - 1;
     Ok(view! {
         <div class="border-border flex min-h-0 flex-1 flex-col border-t">
             <div class="min-h-0 flex-1 overflow-auto">
@@ -42,26 +51,59 @@ pub async fn companies_table(cx: &Cx) -> Result<impl View> {
                     class="grid w-full min-w-max grid-cols-[repeat(9,max-content)] justify-between text-[14px] leading-none"
                 >
                     <div role="row" class="border-border col-span-full grid grid-cols-subgrid border-b">
-                        for (label, align) in COLUMNS {
+                        for (i, (label, align)) in COLUMNS.into_iter().enumerate() {
                             <div
                                 role="columnheader"
                                 class=(format!("caption-style text-subtle flex h-[38px] items-center px-3 font-normal whitespace-nowrap {align}"))
                             >
-                                (label)
+                                if i == 0 {
+                                    <span class="flex items-center gap-5">
+                                        <button
+                                            type="button"
+                                            role="checkbox"
+                                            aria-label="Select all companies"
+                                            :aria-checked=$(if selected.get() == 0u64 { "false" } else if selected.get() == all { "true" } else { "mixed" })
+                                            @click=$(|_e| selected.set(if selected.get() == all { 0u64 } else { all }))
+                                            class=(CHECKBOX)
+                                        >
+                                            checkbox_icons()
+                                        </button>
+                                        (label)
+                                    </span>
+                                } else {
+                                    (label)
+                                }
                             </div>
                         }
                     </div>
-                    for company in COMPANIES.iter() {
-                        company_row(company: company)
+                    for (i, company) in COMPANIES.iter().enumerate() {
+                        company_row(company: company, selected: &selected, bit: 1u64 << i)
                     }
                 </div>
+            </div>
+            <div class="caption-style border-border bg-background grid shrink-0 grid-cols-2 gap-px border-b p-px sm:grid-cols-4">
+                <div class="outline-border flex items-center gap-2 p-3 outline-1">
+                    <span class="text-foreground">(COMPANIES.len())</span>
+                    <span class="text-muted-foreground">"Companies in view"</span>
+                </div>
+                for label in CALCULATIONS {
+                    <div class="text-muted-foreground outline-border flex items-center gap-2 p-3 outline-1">
+                        icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="text-muted-foreground size-3" })
+                        (label)
+                    </div>
+                }
             </div>
         </div>
     })
 }
 
 #[component]
-async fn company_row(cx: &Cx, company: &'static Company) -> Result<impl View> {
+async fn company_row(
+    cx: &Cx,
+    company: &'static Company,
+    selected: &Signal<u64>,
+    bit: u64,
+) -> Result<impl View> {
     let owner = owner(company.owner);
     let (shown, hidden) = split_tags(company.tags);
     let cell = |i: usize| {
@@ -73,9 +115,24 @@ async fn company_row(cx: &Cx, company: &'static Company) -> Result<impl View> {
     Ok(view! {
         <div
             role="row"
-            class="border-border hover:bg-card/60 col-span-full grid cursor-pointer grid-cols-subgrid border-b transition-colors duration-150 ease-power3-out"
+            :data-active=$(selected.get() / bit % 2u64 == 1u64)
+            class="border-border hover:bg-card/60 data-active:border-card data-active:bg-card col-span-full grid cursor-pointer grid-cols-subgrid border-b transition-colors duration-150 ease-power3-out"
         >
-            <div role="cell" class=(cell(0))>(company.name)</div>
+            <div role="cell" class=(cell(0))>
+                <span class="flex items-center gap-5">
+                    <button
+                        type="button"
+                        role="checkbox"
+                        aria-label=(format!("Select {}", company.name))
+                        :aria-checked=$(if selected.get() / bit % 2u64 == 1u64 { "true" } else { "false" })
+                        @click=$(|_e| if selected.get() / bit % 2u64 == 1u64 { selected.set(selected.get() - bit) } else { selected.set(selected.get() + bit) })
+                        class=(CHECKBOX)
+                    >
+                        checkbox_icons()
+                    </button>
+                    (company.name)
+                </span>
+            </div>
             <div role="cell" class=(cell(1))>
                 <span class="flex items-center gap-[3px]">
                     for tag in shown.iter().copied() {
@@ -143,6 +200,16 @@ async fn company_row(cx: &Cx, company: &'static Company) -> Result<impl View> {
                 </button>
             </div>
         </div>
+    })
+}
+
+/// crmx's checkbox faces, switched by the parent button's `aria-checked`.
+#[component]
+async fn checkbox_icons(cx: &Cx) -> Result<impl View> {
+    Ok(view! {
+        icon(data: icons::SQUARE, attrs: attributes! { aria-hidden="true" class="size-4 group-aria-checked:hidden group-aria-[checked=mixed]:hidden" })
+        icon(data: icons::CHECK_SQUARE, attrs: attributes! { aria-hidden="true" class="hidden size-4 group-aria-checked:block" })
+        icon(data: icons::MINUS_SQUARE, attrs: attributes! { aria-hidden="true" class="hidden size-4 group-aria-[checked=mixed]:block" })
     })
 }
 

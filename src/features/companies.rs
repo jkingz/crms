@@ -105,6 +105,12 @@ pub struct Company {
     pub last_interaction: Interaction,
 }
 
+/// The Current User; not one of the Owners. Same picture as crmx's `jensen.png`.
+pub static CURRENT_USER: Owner = Owner {
+    name: "Jensen Ackles",
+    avatar: asset!("../../assets/avatars/avatar-1.png"),
+};
+
 pub fn owner(name: &str) -> &'static Owner {
     OWNERS.iter().find(|o| o.name == name).unwrap_or(&OWNERS[0])
 }
