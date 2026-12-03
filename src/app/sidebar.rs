@@ -9,7 +9,7 @@ use topcoat::{
     view::{View, attributes, component, view},
 };
 
-use crate::{app::button, features::companies::COMPANIES, icons};
+use crate::{app::button, features::companies::companies, icons};
 
 /// crmx counts 223 Companies beyond its built-in ones.
 const BASE_COMPANY_COUNT: usize = 223;
@@ -80,7 +80,7 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
                         nav_item(
                             data: icons::BUILDING,
                             label: "Companies",
-                            count: Some(BASE_COMPANY_COUNT + COMPANIES.len()),
+                            count: Some(BASE_COMPANY_COUNT + companies().len()),
                             active: true,
                             quiet: false,
                         )

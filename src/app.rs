@@ -3,13 +3,15 @@ mod companies;
 mod detail;
 mod header;
 mod healthz;
+mod new_company;
 mod profile;
 mod sheet;
 mod sidebar;
 mod toolbar;
 
 use crate::features::companies::{
-    CURRENT_USER, Filters, companies_csv, company_by_id, filter_companies, profile_by_name,
+    CURRENT_USER, Filters, Logo, NewCompany, add_company, companies_csv, company_by_id,
+    filter_companies, profile_by_name,
 };
 use topcoat::{
     Result,
@@ -17,8 +19,12 @@ use topcoat::{
     context::Cx,
     font::{Font, font},
     router::{
-        Router, RouterBuilderDiscoverExt, Slot, layout, module_router, page, query_params,
-        response::IntoResponse, route,
+        BodyLimit, Router, RouterBuilderDiscoverExt, Slot,
+        content::multipart::Multipart,
+        error::{SeeOther, bad_request, not_found, see_other},
+        layout, module_router, page, path_param, query_params,
+        response::IntoResponse,
+        route,
     },
     runtime::{RuntimeLayer, signal},
     tailwind,
@@ -128,6 +134,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
                     profile: filters.href_with_profile(CURRENT_USER.name),
                 )
                 toolbar::toolbar(filters: filters)
+                new_company::new_company(filters: filters)
                 companies::companies_table(
                     rows: filter_companies(&filters),
                     filters: filters,
@@ -138,6 +145,65 @@ async fn home(cx: &Cx) -> Result<impl View> {
         detail::company_detail(company: company, filters: filters)
         profile::owner_profile(person: profile, filters: filters)
     })
+}
+
+/// Adds a Company from the New Company form, then shows the table with the same filters.
+/// The form already checks the name and logo; this refuses what slips past it with a 400.
+#[route(POST "/companies", with(BodyLimit::max(3 * 1024 * 1024)))]
+async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
+    let mut input = NewCompany::default();
+    while let Some(field) = form.next_field().await? {
+        let name = field.name().unwrap_or_default().to_owned();
+        if name == "logo" {
+            let content_type = field.content_type().unwrap_or_default().to_owned();
+            let bytes = field.bytes().await?;
+            // No file chosen still sends an empty part.
+            if !bytes.is_empty() {
+                input.logo = Some((content_type, bytes.to_vec()));
+            }
+            continue;
+        }
+        let value = field.text().await?;
+        match name.as_str() {
+            "name" => input.name = value,
+            "segment" => input.segment = value,
+            "stage" => input.stage = value,
+            "owner" => input.owner = value,
+            "pipeline" => input.pipeline_value = value,
+            "deals" => input.open_deals = value,
+            "win" => input.win_probability = value,
+            "date" => input.interaction_date = value,
+            "type" => input.interaction_type = value,
+            _ => {}
+        }
+    }
+    add_company(input).map_err(bad_request)?;
+    Ok(see_other(filters(cx)?.href()))
+}
+
+path_param!(id);
+
+/// An uploaded logo. Sandboxed so an SVG opened on its own can't run script on this origin.
+#[route(GET "/logos/{id}")]
+async fn logo(cx: &Cx) -> Result<impl IntoResponse> {
+    let Some(Logo::Uploaded {
+        content_type,
+        bytes,
+    }) = company_by_id(id(cx)).map(|c| &c.logo)
+    else {
+        return Err(not_found().into());
+    };
+    Ok((
+        [
+            ("content-type", *content_type),
+            ("x-content-type-options", "nosniff"),
+            (
+                "content-security-policy",
+                "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+            ),
+        ],
+        bytes.to_vec(),
+    ))
 }
 
 /// The rows the table shows for the same query string, as a CSV download.

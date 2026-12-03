@@ -11,7 +11,7 @@ use topcoat::{
 use crate::{
     app::{
         button,
-        companies::{sparkline, tag_chip},
+        companies::{company_logo, sparkline, tag_chip},
         sheet::{FOOTER, sheet},
     },
     features::companies::{
@@ -78,7 +78,7 @@ async fn detail_body(cx: &Cx, company: &'static Company, profile: String) -> Res
     Ok(view! {
         <div class="flex items-start gap-3 p-5 shadow-[inset_0_-1px_0_var(--line-strong)]">
             <span class="bg-muted flex size-[50px] shrink-0 items-center justify-center rounded-[12.5px] shadow-[0px_6.25px_6.25px_0px_rgba(15,15,15,0.24),0px_0px_0px_1.563px_var(--border)]">
-                <img src=(company.logo) alt=(format!("{} logo", company.name)) class="size-8 object-contain">
+                company_logo(company: company, alt: format!("{} logo", company.name), class: "size-8")
             </span>
             <div class="flex min-w-0 flex-col gap-3">
                 <h2 class="truncate">(company.name)</h2>
