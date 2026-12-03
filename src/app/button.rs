@@ -1,6 +1,6 @@
 //! crmx's `Button` variants as class strings. Join a base, a variant and a size.
 
-pub const BASE: &str = "inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium leading-none outline-none select-none transition-[background-color,color,box-shadow] duration-150 ease-power3-out focus-visible:ring-2 focus-visible:ring-ring/60";
+pub const BASE: &str = "inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full font-medium leading-none outline-none select-none transition-[background-color,color,box-shadow] duration-150 ease-power3-out focus-visible:ring-2 focus-visible:ring-ring/60";
 
 const RAISED: &str = "shadow-[0px_0px_0px_1px_rgba(0,0,0,0.4),inset_0px_1px_0px_0px_rgba(255,255,255,0.1),inset_0px_0px_0px_1px_rgba(255,255,255,0.06)]";
 
@@ -17,7 +17,7 @@ pub fn secondary() -> String {
 /// `variant="muted" size="md"`.
 pub fn muted_md() -> String {
     format!(
-        "{BASE} {RAISED} bg-muted text-foreground hover:bg-(--muted-hover) p-2 text-[14px] leading-none"
+        "{BASE} {RAISED} bg-muted text-foreground hover:bg-(--muted-hover) gap-1.5 p-2 text-[14px] leading-none"
     )
 }
 
@@ -31,4 +31,23 @@ pub fn nav(active: bool, quiet: bool) -> String {
         "h-[30px] text-sidebar-foreground hover:text-foreground".to_owned()
     };
     format!("{BASE} group w-full justify-start rounded-lg gap-1.5 px-2 py-0 text-[14px] {state}")
+}
+
+/// `variant="secondary" size="sm"`.
+pub fn secondary_sm() -> String {
+    format!(
+        "{BASE} {RAISED} bg-secondary text-secondary-foreground hover:bg-muted gap-1.5 p-[9px] text-[12px]"
+    )
+}
+
+/// `variant="primary" size="sm"`.
+pub fn primary_sm() -> String {
+    format!(
+        "{BASE} bg-primary text-primary-foreground hover:bg-(--primary-hover) shadow-[0px_4px_4px_0px_rgba(42,42,42,0.32),0px_0px_0px_1px_var(--edge),inset_0px_4px_6px_0px_rgba(255,255,255,0.2),inset_0px_0px_0px_1px_rgba(255,255,255,0.15),inset_0px_-8px_14px_0px_rgba(0,0,0,0.15)] gap-1.5 p-[9px] text-[12px]"
+    )
+}
+
+/// `variant="ghost" size="sm"`.
+pub fn ghost_sm() -> String {
+    format!("{BASE} text-subtle hover:bg-white/6 hover:text-foreground p-[9px] text-[12px]")
 }

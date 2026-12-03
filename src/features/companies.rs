@@ -49,6 +49,21 @@ pub enum Tone {
 }
 
 impl Tag {
+    /// Segments, then Stages, in crmx's order; the Stage filter offers all of them.
+    pub const ALL: [Tag; 11] = [
+        Tag::Segment(Segment::Enterprise),
+        Tag::Segment(Segment::MidMarket),
+        Tag::Segment(Segment::Smb),
+        Tag::Segment(Segment::Strategic),
+        Tag::Stage(Stage::NewLogo),
+        Tag::Stage(Stage::Upsell),
+        Tag::Stage(Stage::Expansion),
+        Tag::Stage(Stage::Renewal),
+        Tag::Stage(Stage::Pilot),
+        Tag::Stage(Stage::CoSell),
+        Tag::Stage(Stage::LandAndExpand),
+    ];
+
     pub fn label(self) -> &'static str {
         match self {
             Tag::Segment(Segment::Enterprise) => "Enterprise",
@@ -103,6 +118,8 @@ pub struct Company {
     pub win_probability: u8,
     pub trend: [u8; 14],
     pub last_interaction: Interaction,
+    /// Days since the last activity, compared with the Activity Window.
+    pub activity_days: u16,
 }
 
 /// The Current User; not one of the Owners. Same picture as crmx's `jensen.png`.
@@ -156,6 +173,159 @@ pub fn format_date(iso: &str) -> String {
         .map(|p| p.parse::<usize>().unwrap_or(1));
     let (month, day) = (parts.next().unwrap_or(1), parts.next().unwrap_or(1));
     format!("{} {}", MONTHS[month.clamp(1, 12) - 1], day)
+}
+
+/// The five ways crmx sorts the table. Numbers and dates sort high to low, names A to Z.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SortKey {
+    #[default]
+    PipelineValue,
+    WinProbability,
+    OpenDeals,
+    LastInteraction,
+    Name,
+}
+
+impl SortKey {
+    pub const ALL: [SortKey; 5] = [
+        SortKey::PipelineValue,
+        SortKey::WinProbability,
+        SortKey::OpenDeals,
+        SortKey::LastInteraction,
+        SortKey::Name,
+    ];
+
+    /// The value in `?sort=`.
+    pub fn slug(self) -> &'static str {
+        match self {
+            SortKey::PipelineValue => "pipeline",
+            SortKey::WinProbability => "win",
+            SortKey::OpenDeals => "deals",
+            SortKey::LastInteraction => "last",
+            SortKey::Name => "name",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            SortKey::PipelineValue => "Pipeline Value",
+            SortKey::WinProbability => "Win Probability",
+            SortKey::OpenDeals => "Open Deals",
+            SortKey::LastInteraction => "Last Interaction",
+            SortKey::Name => "Company Name",
+        }
+    }
+}
+
+/// The Activity Windows the toolbar offers, in days.
+pub const ACTIVITY_WINDOWS: [u16; 4] = [7, 30, 60, 90];
+
+/// The table's sort and filters: the page state in the query string (ADR 0001).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Filters {
+    pub sort: SortKey,
+    /// An Owner's name; `None` is all Owners.
+    pub owner: Option<&'static str>,
+    /// A Segment or Stage; `None` is any.
+    pub stage: Option<Tag>,
+    /// The Activity Window in days.
+    pub window: u16,
+}
+
+impl Default for Filters {
+    fn default() -> Self {
+        Filters {
+            sort: SortKey::default(),
+            owner: None,
+            stage: None,
+            window: 90,
+        }
+    }
+}
+
+impl Filters {
+    /// Reads the query values. They are user input: anything unknown falls back to its default.
+    pub fn parse(
+        sort: Option<&str>,
+        owner: Option<&str>,
+        stage: Option<&str>,
+        window: Option<&str>,
+    ) -> Self {
+        let default = Filters::default();
+        Filters {
+            sort: SortKey::ALL
+                .into_iter()
+                .find(|k| Some(k.slug()) == sort)
+                .unwrap_or(default.sort),
+            owner: OWNERS.iter().map(|o| o.name).find(|n| Some(*n) == owner),
+            stage: Tag::ALL.into_iter().find(|t| Some(t.label()) == stage),
+            window: ACTIVITY_WINDOWS
+                .into_iter()
+                .find(|w| window.and_then(|v| v.parse().ok()) == Some(*w))
+                .unwrap_or(default.window),
+        }
+    }
+
+    pub fn is_default(&self) -> bool {
+        *self == Filters::default()
+    }
+
+    /// The page URL for these filters, leaving out defaults: `/?sort=name&window=30`.
+    pub fn href(&self) -> String {
+        let default = Filters::default();
+        let mut pairs = Vec::new();
+        if self.sort != default.sort {
+            pairs.push(format!("sort={}", self.sort.slug()));
+        }
+        if let Some(owner) = self.owner {
+            pairs.push(format!("owner={}", encode(owner)));
+        }
+        if let Some(stage) = self.stage {
+            pairs.push(format!("stage={}", encode(stage.label())));
+        }
+        if self.window != default.window {
+            pairs.push(format!("window={}", self.window));
+        }
+        if pairs.is_empty() {
+            "/".to_owned()
+        } else {
+            format!("/?{}", pairs.join("&"))
+        }
+    }
+}
+
+/// Percent-encodes a query value (`Land & Expand` -> `Land%20%26%20Expand`).
+fn encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
+}
+
+/// The Companies the table shows for `filters`, in order (crmx's `filterCompanies`).
+pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
+    let mut rows: Vec<_> = COMPANIES
+        .iter()
+        .filter(|c| filters.owner.is_none_or(|o| c.owner == o))
+        .filter(|c| filters.stage.is_none_or(|t| c.tags.contains(&t)))
+        .filter(|c| c.activity_days <= filters.window)
+        .collect();
+    // Stable, like crmx's: ties keep the built-in order.
+    match filters.sort {
+        SortKey::PipelineValue => rows.sort_by_key(|c| std::cmp::Reverse(c.pipeline_value)),
+        SortKey::WinProbability => rows.sort_by_key(|c| std::cmp::Reverse(c.win_probability)),
+        SortKey::OpenDeals => rows.sort_by_key(|c| std::cmp::Reverse(c.open_deals)),
+        SortKey::LastInteraction => {
+            rows.sort_by_key(|c| std::cmp::Reverse(c.last_interaction.date))
+        }
+        SortKey::Name => rows.sort_by_key(|c| c.name),
+    }
+    rows
 }
 
 pub static OWNERS: [Owner; 18] = [
@@ -251,6 +421,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-02-21",
             label: "QBR Call",
         },
+        activity_days: 88,
     },
     Company {
         name: "Disney",
@@ -267,6 +438,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-02-22",
             label: "Demo",
         },
+        activity_days: 87,
     },
     Company {
         name: "Paypal",
@@ -280,6 +452,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-03-12",
             label: "Security",
         },
+        activity_days: 84,
     },
     Company {
         name: "United Airlines",
@@ -296,6 +469,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-03-17",
             label: "Legal",
         },
+        activity_days: 81,
     },
     Company {
         name: "Apple",
@@ -309,6 +483,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-03-12",
             label: "Exec",
         },
+        activity_days: 83,
     },
     Company {
         name: "Microsoft",
@@ -325,6 +500,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-03-15",
             label: "Pilot",
         },
+        activity_days: 79,
     },
     Company {
         name: "Airbnb",
@@ -343,6 +519,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-03-18",
             label: "Pricing",
         },
+        activity_days: 78,
     },
     Company {
         name: "Intercom",
@@ -356,6 +533,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-03-28",
             label: "Product",
         },
+        activity_days: 74,
     },
     Company {
         name: "Attio",
@@ -374,6 +552,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-06-14",
             label: "Pricing",
         },
+        activity_days: 58,
     },
     Company {
         name: "Google",
@@ -391,6 +570,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-06-07",
             label: "Renewal",
         },
+        activity_days: 62,
     },
     Company {
         name: "Netflix",
@@ -404,6 +584,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-06-18",
             label: "Pilot",
         },
+        activity_days: 55,
     },
     Company {
         name: "Spotify",
@@ -421,6 +602,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-07-01",
             label: "Expansion",
         },
+        activity_days: 48,
     },
     Company {
         name: "Shopify",
@@ -438,6 +620,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-07-18",
             label: "Renewal",
         },
+        activity_days: 40,
     },
     Company {
         name: "Zoom",
@@ -456,6 +639,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-08-08",
             label: "Partner",
         },
+        activity_days: 27,
     },
     Company {
         name: "Slack",
@@ -469,6 +653,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-08-12",
             label: "Discovery",
         },
+        activity_days: 24,
     },
     Company {
         name: "Stripe",
@@ -487,6 +672,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-09-09",
             label: "Demo",
         },
+        activity_days: 8,
     },
     Company {
         name: "Snowflake",
@@ -500,6 +686,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-09-11",
             label: "Pricing",
         },
+        activity_days: 6,
     },
     Company {
         name: "Hubspot",
@@ -519,6 +706,7 @@ pub static COMPANIES: [Company; 18] = [
             date: "2026-09-18",
             label: "QBR Call",
         },
+        activity_days: 2,
     },
 ];
 
@@ -557,5 +745,84 @@ mod tests {
         // LVMH: Enterprise, Upsell, Expansion, Renewal
         let (shown, hidden) = split_tags(COMPANIES[0].tags);
         assert_eq!((shown.len(), hidden), (2, 2));
+    }
+
+    fn names(filters: Filters) -> Vec<&'static str> {
+        filter_companies(&filters).iter().map(|c| c.name).collect()
+    }
+
+    #[test]
+    fn default_shows_every_company_by_pipeline_value() {
+        let rows = names(Filters::default());
+        assert_eq!(rows.len(), 18);
+        assert_eq!(&rows[..3], ["Apple", "Snowflake", "Stripe"]);
+    }
+
+    #[test]
+    fn sorts() {
+        let by = |sort| {
+            names(Filters {
+                sort,
+                ..Filters::default()
+            })
+        };
+        assert_eq!(by(SortKey::Name)[..3], ["Airbnb", "Apple", "Attio"]);
+        assert_eq!(by(SortKey::WinProbability)[0], "Microsoft"); // 86%
+        assert_eq!(by(SortKey::OpenDeals)[0], "Shopify"); // 9 deals
+        assert_eq!(by(SortKey::LastInteraction)[0], "Hubspot"); // Sept 18
+    }
+
+    #[test]
+    fn filters_by_owner_and_stage() {
+        let rows = names(Filters {
+            owner: Some("Noah Lee"),
+            ..Filters::default()
+        });
+        assert_eq!(rows, ["Stripe"]);
+        // A Segment is offered in the Stage filter too.
+        let smb = names(Filters {
+            stage: Some(Tag::Segment(Segment::Smb)),
+            ..Filters::default()
+        });
+        assert!(smb.contains(&"Google") && smb.len() < 18);
+    }
+
+    #[test]
+    fn activity_window_is_inclusive() {
+        let within = |window| {
+            names(Filters {
+                window,
+                ..Filters::default()
+            })
+        };
+        assert_eq!(within(7), ["Snowflake", "Hubspot"]); // 6 and 2 days
+        assert_eq!(within(30).len(), 5); // + Zoom 27, Slack 24, Stripe 8
+        assert_eq!(within(90).len(), 18); // LVMH at 88
+    }
+
+    #[test]
+    fn parse_falls_back_on_unknown_values() {
+        let f = Filters::parse(
+            Some("name"),
+            Some("Noah Lee"),
+            Some("Land & Expand"),
+            Some("30"),
+        );
+        assert_eq!(f.sort, SortKey::Name);
+        assert_eq!(f.owner, Some("Noah Lee"));
+        assert_eq!(f.stage, Some(Tag::Stage(Stage::LandAndExpand)));
+        assert_eq!(f.window, 30);
+        let junk = Filters::parse(Some("price"), Some("Nobody"), Some("x"), Some("45"));
+        assert!(junk.is_default());
+    }
+
+    #[test]
+    fn href_round_trips_and_omits_defaults() {
+        assert_eq!(Filters::default().href(), "/");
+        let f = Filters::parse(None, Some("Noah Lee"), Some("Land & Expand"), Some("7"));
+        assert_eq!(
+            f.href(),
+            "/?owner=Noah%20Lee&stage=Land%20%26%20Expand&window=7"
+        );
     }
 }
