@@ -59,6 +59,10 @@ pub fn subtle_sm() -> String {
     )
 }
 
+/// `variant="item" size="none"`. Not built on [`BASE`]: its alignment, weight and wrapping
+/// replace BASE's, and without crmx's class merging both would apply.
+pub const ITEM: &str = "inline-flex w-full shrink-0 cursor-pointer items-start justify-start gap-3 rounded-lg p-0 text-left font-normal leading-none whitespace-normal text-foreground outline-none select-none transition-[background-color,color,box-shadow] duration-150 ease-power3-out hover:bg-white/4 focus-visible:ring-2 focus-visible:ring-ring/60";
+
 /// `variant="ghost" size="icon-sm"`.
 pub fn ghost_icon_sm() -> String {
     format!("{BASE} text-subtle hover:bg-white/6 hover:text-foreground size-6 p-0")

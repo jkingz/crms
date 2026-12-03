@@ -8,7 +8,11 @@ use topcoat::{
     view::{View, attributes, component, view},
 };
 
-use crate::{app::button, features::companies::CURRENT_USER, icons};
+use crate::{
+    app::{button, notifications::notifications},
+    features::companies::{CURRENT_USER, Filters},
+    icons,
+};
 
 // shortcut: the tabs are static with Companies selected; crmx's other tabs show no content either.
 const TABS: [&str; 3] = ["Companies", "Deals", "Forecast"];
@@ -19,6 +23,7 @@ pub async fn companies_header(
     nav_open: &Signal<bool>,
     /// The Current User's profile.
     profile: String,
+    filters: Filters,
 ) -> Result<impl View> {
     Ok(view! {
         <header class="shrink-0">
@@ -40,7 +45,6 @@ pub async fn companies_header(
                 </div>
 
                 <div class="flex shrink-0 items-center gap-2">
-                    // The notifications popover (#11) wires up the bell.
                     <button
                         type="button"
                         aria-label="Search"
@@ -51,9 +55,7 @@ pub async fn companies_header(
                     >
                         icon(data: icons::SEARCH, attrs: attributes! { aria-hidden="true" class="size-3.5" })
                     </button>
-                    <button type="button" aria-label="Notifications" class=(button::secondary_icon())>
-                        icon(data: icons::BELL, attrs: attributes! { aria-hidden="true" class="size-3.5" })
-                    </button>
+                    notifications(filters: filters)
                     <a
                         (link_attrs(cx, profile, prefetch_mode(cx)))
                         aria-label=(format!("Open profile for {}", CURRENT_USER.name))
