@@ -67,10 +67,16 @@ pub async fn toolbar(
                 }
             </div>
             <div class="flex shrink-0 items-center gap-1">
-                <a href=(format!("/companies.csv{}", f.href().trim_start_matches('/'))) download="companies.csv" class=(button::secondary_sm())>
-                    icon(data: icons::SHARE, attrs: attributes! { aria-hidden="true" class="size-3" })
-                    "Export"
-                </a>
+                // Ticked rows add enabled `id` inputs to this form (`form="export"`), so it exports only them.
+                <form id="export" method="get" action="/companies.csv" class="contents">
+                    for (name, value) in f.pairs() {
+                        <input type="hidden" name=(name) value=(value) />
+                    }
+                    <button type="submit" class=(button::secondary_sm())>
+                        icon(data: icons::SHARE, attrs: attributes! { aria-hidden="true" class="size-3" })
+                        "Export"
+                    </button>
+                </form>
                 if demo {
                     <a href="/sign-up" class=(button::primary_sm())>
                         icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
