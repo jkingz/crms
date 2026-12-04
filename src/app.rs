@@ -114,6 +114,7 @@ struct HomeQuery {
     owner: Option<String>,
     stage: Option<String>,
     window: Option<String>,
+    team: Option<String>,
     /// Only the page reads these: the open Company Detail or Owner profile.
     company: Option<String>,
     profile: Option<String>,
@@ -126,6 +127,7 @@ fn filters(cx: &Cx) -> Result<Filters> {
         q.owner.as_deref(),
         q.stage.as_deref(),
         q.window.as_deref(),
+        q.team.as_deref(),
     ))
 }
 
@@ -156,7 +158,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
     let count = rows.len();
     Ok(view! {
         <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open)
+            sidebar::sidebar(open: &nav_open, filters: filters)
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     nav_open: &nav_open,
@@ -397,7 +399,7 @@ mod tests {
     #[sqlx::test]
     async fn companies_api_returns_the_table_rows_for_the_same_query(db: sqlx::PgPool) {
         use crate::features::companies::{
-            ACTIVITY_WINDOWS, Filters, SortKey, Tag, filter_companies,
+            ACTIVITY_WINDOWS, Filters, SortKey, Tag, Team, filter_companies,
         };
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
@@ -413,7 +415,11 @@ mod tests {
                 ..Filters::default()
             })
             .collect();
-        cases.push(Filters::parse(None, Some("Noah Lee"), None, None));
+        cases.push(Filters::parse(None, Some("Noah Lee"), None, None, None));
+        cases.extend(Team::ALL.into_iter().map(|team| Filters {
+            team: Some(team),
+            ..Filters::default()
+        }));
         cases.extend(Tag::ALL.into_iter().map(|stage| Filters {
             stage: Some(stage),
             ..Filters::default()

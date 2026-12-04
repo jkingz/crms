@@ -14,13 +14,6 @@ pub fn secondary() -> String {
     format!("{BASE} {RAISED} bg-secondary text-secondary-foreground hover:bg-muted p-0")
 }
 
-/// `variant="muted" size="md"`.
-pub fn muted_md() -> String {
-    format!(
-        "{BASE} {RAISED} bg-muted text-foreground hover:bg-(--muted-hover) gap-1.5 p-2 text-[14px] leading-none"
-    )
-}
-
 /// `variant="nav" size="md"`; `active` is the current page.
 pub fn nav(active: bool, quiet: bool) -> String {
     let state = if active {
