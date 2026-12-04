@@ -1,3 +1,4 @@
+mod api;
 mod auth;
 mod button;
 mod command_palette;
@@ -384,6 +385,55 @@ mod tests {
                 "{me}"
             );
             assert!(!html.contains(other), "{me}");
+        }
+    }
+
+    #[sqlx::test]
+    async fn companies_api_returns_the_table_rows_for_the_same_query(db: sqlx::PgPool) {
+        use crate::features::companies::{
+            ACTIVITY_WINDOWS, Filters, SortKey, Tag, filter_companies,
+        };
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+
+        let res = app.handle(request("GET", "/api/v1/companies")).await;
+        assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+
+        let session = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let mut cases: Vec<Filters> = SortKey::ALL
+            .into_iter()
+            .map(|sort| Filters {
+                sort,
+                ..Filters::default()
+            })
+            .collect();
+        cases.push(Filters::parse(None, Some("Noah Lee"), None, None));
+        cases.extend(Tag::ALL.into_iter().map(|stage| Filters {
+            stage: Some(stage),
+            ..Filters::default()
+        }));
+        cases.extend(ACTIVITY_WINDOWS.into_iter().map(|window| Filters {
+            window,
+            ..Filters::default()
+        }));
+        for filters in cases {
+            // The page's own query string, pointed at the API.
+            let path = filters.href().replacen('/', "/api/v1/companies", 1);
+            let res = app.handle(with(request("GET", &path), &session)).await;
+            assert_eq!(res.status(), StatusCode::OK, "{path}");
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let rows: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
+            let ids: Vec<_> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+            let want: Vec<_> = filter_companies(&filters).iter().map(|c| c.id).collect();
+            assert_eq!(ids, want, "{path}");
         }
     }
 
