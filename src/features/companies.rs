@@ -377,7 +377,7 @@ impl Filters {
 }
 
 /// Percent-encodes a query value (`Land & Expand` -> `Land%20%26%20Expand`).
-fn encode(value: &str) -> String {
+pub fn encode(value: &str) -> String {
     value
         .bytes()
         .map(|b| match b {
