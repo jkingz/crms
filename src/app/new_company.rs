@@ -25,7 +25,7 @@ const INPUT: &str = "flex h-9 w-full min-w-0 rounded-lg border border-line-stron
 pub const SELECT: &str = "flex h-9 w-full min-w-0 cursor-pointer appearance-none items-center rounded-lg border border-line-strong bg-secondary pr-8 pl-3 text-[14px] leading-none text-foreground outline-none transition-[border-color] duration-150 ease-power3-out focus-visible:border-ring";
 
 /// A slider on a native range input; the script sets `--win` as it moves.
-const RANGE: &str = "h-5 w-full cursor-pointer appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--soft)_var(--win),var(--track)_var(--win))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:cursor-grab [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-foreground [&::-webkit-slider-thumb]:shadow-[0px_2px_6px_0px_rgba(0,0,0,0.5),0px_0px_0px_1px_rgba(0,0,0,0.4)] focus-visible:[&::-webkit-slider-thumb]:shadow-[0px_2px_6px_0px_rgba(0,0,0,0.5),0px_0px_0px_4px_rgba(255,255,255,0.12)] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-[linear-gradient(to_right,var(--soft)_var(--win),var(--track)_var(--win))] [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-foreground";
+const RANGE: &str = "h-5 w-full cursor-pointer appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--soft)_var(--win),var(--track)_var(--win))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:cursor-grab [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-foreground [&::-webkit-slider-thumb]:shadow-[0px_2px_6px_0px_rgba(0,0,0,0.5),0px_0px_0px_1px_var(--raised-edge)] focus-visible:[&::-webkit-slider-thumb]:shadow-[0px_2px_6px_0px_rgba(0,0,0,0.5),0px_0px_0px_4px_rgba(255,255,255,0.12)] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-[linear-gradient(to_right,var(--soft)_var(--win),var(--track)_var(--win))] [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-foreground";
 
 const WIN_CELLS: usize = 40;
 const WIN_DEFAULT: usize = 50;
@@ -97,7 +97,7 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
                         ondragover="event.preventDefault(); this.dataset.dragging = ''"
                         ondragleave="delete this.dataset.dragging"
                         ondrop="crmsLogoDrop(event, this)"
-                        class="group/logo data-dragging:border-line-strong flex items-center gap-4 rounded-xl border border-dashed border-transparent transition-[border-color,background-color] duration-150 ease-power3-out data-dragging:bg-white/3"
+                        class="group/logo data-dragging:border-line-strong flex items-center gap-4 rounded-xl border border-dashed border-transparent transition-[border-color,background-color] duration-150 ease-power3-out data-dragging:bg-ink/3"
                     >
                         <span class="bg-muted flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-[14px] shadow-[0px_6px_6px_0px_rgba(15,15,15,0.24),0px_0px_0px_1.5px_var(--border)]">
                             <img alt="Company logo preview" class="hidden size-9 object-contain group-data-has-logo/logo:block">
@@ -193,9 +193,9 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
                                 oninput="crmsWin(this)"
                                 class=(RANGE)
                             >
-                            <span aria-hidden="true" class="flex h-3 w-full items-center gap-[2px] overflow-hidden rounded-[2px] border border-white/4 bg-white/8 px-px">
+                            <span aria-hidden="true" class="flex h-3 w-full items-center gap-[2px] overflow-hidden rounded-[2px] border border-ink/4 bg-ink/8 px-px">
                                 for i in 0..WIN_CELLS {
-                                    <span data-cell=(cell(i)) class="h-2 min-w-px flex-1 rounded-[1px] data-[cell=off]:bg-white/8 data-[cell=red]:bg-danger data-[cell=amber]:bg-warning data-[cell=green]:bg-success"></span>
+                                    <span data-cell=(cell(i)) class="h-2 min-w-px flex-1 rounded-[1px] data-[cell=off]:bg-ink/8 data-[cell=red]:bg-danger data-[cell=amber]:bg-warning data-[cell=green]:bg-success"></span>
                                 }
                             </span>
                         </div>
@@ -208,7 +208,7 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
                         field(
                             label: "Date",
                             id: "company-interaction-date",
-                            <input id="company-interaction-date" name="date" type="date" max=(TODAY) value=(TODAY) class=(format!("{INPUT} tabular-nums [color-scheme:dark]"))>
+                            <input id="company-interaction-date" name="date" type="date" max=(TODAY) value=(TODAY) class=(format!("{INPUT} tabular-nums"))>
                         )
                         field(
                             label: "Type",

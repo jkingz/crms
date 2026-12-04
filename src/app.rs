@@ -9,6 +9,7 @@ mod notifications;
 mod profile;
 mod sheet;
 mod sidebar;
+mod theme;
 mod toolbar;
 mod welcome;
 
@@ -20,6 +21,7 @@ use topcoat::{
     Result,
     asset::{AssetBundle, RouterBuilderAssetExt, asset},
     context::Cx,
+    cookie::CookieLayer,
     font::{Font, font},
     router::{
         BodyLimit, Router, RouterBuilderDiscoverExt, Slot,
@@ -61,6 +63,7 @@ pub fn router() -> Router {
     module_router!()
         .discover()
         .assets(AssetBundle::load().unwrap())
+        .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
         .build()
@@ -70,7 +73,7 @@ pub fn router() -> Router {
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
         <!DOCTYPE html>
-        <html lang="en">
+        <html lang="en" class=(theme::html_class(cx))>
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">

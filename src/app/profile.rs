@@ -142,7 +142,7 @@ async fn profile_body(
                             <a
                                 (link_attrs(cx, filters.href_with_company(company.id), prefetch_mode(cx)))
                                 aria-label=(format!("Open {} details", company.name))
-                                class=(format!("{} w-full justify-start gap-3 rounded-lg p-2 text-left text-[14px] font-normal whitespace-normal text-foreground hover:bg-white/4", button::BASE))
+                                class=(format!("{} w-full justify-start gap-3 rounded-lg p-2 text-left text-[14px] font-normal whitespace-normal text-foreground hover:bg-ink/4", button::BASE))
                             >
                                 <span class="bg-muted flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[0px_0px_0px_1px_var(--border)]">
                                     company_logo(company: company, alt: String::new(), class: "size-4")

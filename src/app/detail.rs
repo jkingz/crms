@@ -97,9 +97,9 @@ async fn detail_body(cx: &Cx, company: &'static Company, profile: String) -> Res
                 <a
                     (link_attrs(cx, profile, prefetch_mode(cx)))
                     aria-label=(format!("Open {} profile", owner.name))
-                    class=(format!("{} lead-style text-foreground hover:bg-white/6 -mx-1.5 gap-1.5 px-1.5 py-1 font-medium", button::BASE))
+                    class=(format!("{} lead-style text-foreground hover:bg-ink/6 -mx-1.5 gap-1.5 px-1.5 py-1 font-medium", button::BASE))
                 >
-                    <img src=(owner.avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10">
+                    <img src=(owner.avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
                     (owner.name)
                 </a>
                 <span class="flex items-center gap-1">
@@ -217,10 +217,10 @@ async fn health_bar(cx: &Cx, percent: u8, tone: &'static str) -> Result<impl Vie
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow=(percent)
-            class="flex h-3 w-full items-center gap-[2px] overflow-hidden rounded-[2px] border border-white/4 bg-white/8 px-px"
+            class="flex h-3 w-full items-center gap-[2px] overflow-hidden rounded-[2px] border border-ink/4 bg-ink/8 px-px"
         >
             for i in 0..CELLS {
-                <span class=(format!("h-2 min-w-px flex-1 rounded-[1px] {}", if i < filled { tone } else { "bg-white/8" }))></span>
+                <span class=(format!("h-2 min-w-px flex-1 rounded-[1px] {}", if i < filled { tone } else { "bg-ink/8" }))></span>
             }
         </span>
     })
@@ -237,7 +237,7 @@ async fn score_card(cx: &Cx, card: &'static ScoreCard) -> Result<impl View> {
             <div class="caption-style flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                     <span class="flex items-center gap-1">
-                        <img src=(card.reviewer_avatar) alt="" class="size-3 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10">
+                        <img src=(card.reviewer_avatar) alt="" class="size-3 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
                         (card.reviewer)
                     </span>
                     <span class="text-soft flex items-center gap-1">
@@ -250,7 +250,7 @@ async fn score_card(cx: &Cx, card: &'static ScoreCard) -> Result<impl View> {
                     <span
                         role="img"
                         aria-label=(format!("{} out of 5 stars", card.stars))
-                        class="text-line-strong flex items-center gap-px rounded-full border border-white/4 bg-white/6 px-[3px] py-[2px]"
+                        class="text-line-strong flex items-center gap-px rounded-full border border-ink/4 bg-ink/6 px-[3px] py-[2px]"
                     >
                         for i in 0..5 {
                             if i < card.stars {

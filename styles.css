@@ -1,8 +1,6 @@
 @import "tailwindcss";
 @import "./vendor/tw-animate.css";
 
-@custom-variant dark (&:is(.dark *));
-
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -45,6 +43,7 @@
   --color-trend-muted: var(--trend-muted);
   --color-track: var(--track);
   --color-status: var(--status);
+  --color-ink: var(--ink);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -58,7 +57,7 @@
 }
 
 @theme static {
-  --shadow-overlay: 0px 16px 40px 0px rgba(0, 0, 0, 0.5), 0px 0px 0px 1px #0e0e0e;
+  --shadow-overlay: 0px 16px 40px 0px var(--overlay-shadow), 0px 0px 0px 1px var(--edge);
 
   --ease-power1-in: cubic-bezier(0.11, 0, 0.5, 0);
   --ease-power1-out: cubic-bezier(0.5, 1, 0.89, 1);
@@ -80,98 +79,112 @@
 }
 
 :root {
-  color-scheme: dark;
+  /* Each colour is light-dark(light, dark): the theme follows color-scheme, set below. */
+  color-scheme: light dark;
   --font-geist: "Geist", ui-sans-serif, system-ui, sans-serif;
   --font-inter-display: "InterDisplay", ui-sans-serif, system-ui, sans-serif;
   --radius: 0.5rem;
-  --background: #161616;
-  --foreground: #f9fbff;
-  --card: #1b1d20;
-  --card-foreground: #f9fbff;
-  --popover: #161616;
-  --popover-foreground: #f9fbff;
-  --primary: #4124fb;
-  --primary-foreground: #f9fbff;
-  --secondary: #1e1e1e;
-  --secondary-foreground: #f9fbff;
-  --muted: #2a2a2a;
-  --muted-foreground: #7f7f7f;
-  --accent: #2a2a2a;
-  --accent-foreground: #f9fbff;
-  --destructive: #f97373;
-  --border: #232323;
-  --input: #393939;
-  --ring: #676767;
-  --sidebar: #171717;
-  --sidebar-foreground: #7f7f7f;
-  --sidebar-primary: #2a2a2a;
-  --sidebar-primary-foreground: #f9fbff;
-  --sidebar-accent: #181818;
-  --sidebar-accent-foreground: #f9fbff;
-  --sidebar-border: #232323;
-  --sidebar-ring: #676767;
-  --line-strong: #393939;
-  --subtle: #676767;
-  --faint: #454545;
-  --soft: #a4a4a4;
-  --chip: #cfcfcf;
+  --background: light-dark(#ffffff, #161616);
+  --foreground: light-dark(#16181d, #f9fbff);
+  --card: light-dark(#f7f8fa, #1b1d20);
+  --card-foreground: light-dark(#16181d, #f9fbff);
+  --popover: light-dark(#ffffff, #161616);
+  --popover-foreground: light-dark(#16181d, #f9fbff);
+  --primary: light-dark(#4124fb, #4124fb);
+  --primary-foreground: light-dark(#ffffff, #f9fbff);
+  --secondary: light-dark(#f4f4f5, #1e1e1e);
+  --secondary-foreground: light-dark(#16181d, #f9fbff);
+  --muted: light-dark(#ececee, #2a2a2a);
+  --muted-foreground: light-dark(#66666d, #878787);
+  --accent: light-dark(#ececee, #2a2a2a);
+  --accent-foreground: light-dark(#16181d, #f9fbff);
+  --destructive: light-dark(#d12f2f, #f97373);
+  --border: light-dark(#e8e8ea, #232323);
+  --input: light-dark(#d4d4d8, #393939);
+  --ring: light-dark(#a1a1aa, #676767);
+  --sidebar: light-dark(#fafafa, #171717);
+  --sidebar-foreground: light-dark(#66666d, #878787);
+  --sidebar-primary: light-dark(#ececee, #2a2a2a);
+  --sidebar-primary-foreground: light-dark(#16181d, #f9fbff);
+  --sidebar-accent: light-dark(#f4f4f5, #181818);
+  --sidebar-accent-foreground: light-dark(#16181d, #f9fbff);
+  --sidebar-border: light-dark(#e8e8ea, #232323);
+  --sidebar-ring: light-dark(#a1a1aa, #676767);
+  --line-strong: light-dark(#d4d4d8, #393939);
+  --subtle: light-dark(#6b6b72, #858585);
+  --faint: light-dark(#a1a1aa, #454545);
+  --soft: light-dark(#52525b, #a4a4a4);
+  --chip: light-dark(#3f3f46, #cfcfcf);
   /* Count badge edge. */
-  --count-border: #414141;
-  --count-edge: #0e0e0e;
-  --icon: #d0d4dd;
-  --success: #22c55e;
-  --warning: #fbbf24;
-  --danger: #f97373;
-  --trend: #00b562;
-  --trend-muted: #395e4d;
-  --track: #3a3a3a;
-  --status: #16c89e;
+  --count-border: light-dark(#d4d4d8, #414141);
+  --count-edge: light-dark(#e4e4e7, #0e0e0e);
+  --icon: light-dark(#52525b, #d0d4dd);
+  --success: light-dark(#15803d, #22c55e);
+  --warning: light-dark(#b45309, #fbbf24);
+  --danger: light-dark(#d12f2f, #f97373);
+  --trend: light-dark(#059669, #00b562);
+  --trend-muted: light-dark(#a7d7c2, #395e4d);
+  --track: light-dark(#e4e4e7, #3a3a3a);
+  --status: light-dark(#0d9488, #16c89e);
   --sidebar-width: 254px;
   /* Button, badge and checkbox details. */
-  --muted-hover: #333333;
-  --badge-border: #414141;
-  --checkbox: #323232;
-  --edge: #0e0e0e;
-  --card-hover: #252525;
-  --avatar-bg: #f2f2f2;
-  --primary-hover: #4b30ff;
-  --chevron: #898b8d;
-  --tag-blue-bg: #1d2b3e;
-  --tag-blue-border: #23354c;
-  --tag-blue-text: #bfdbfe;
-  --tag-purple-bg: #231f3a;
-  --tag-purple-border: #4b437b;
-  --tag-purple-text: #b7aee9;
-  --tag-green-bg: #1f3a2d;
-  --tag-green-border: #275137;
-  --tag-green-text: #b1ebc5;
-  --tag-moss-bg: #23451d;
-  --tag-moss-border: #2e5029;
-  --tag-moss-text: #b1ebc5;
-  --tag-red-bg: #3e1d1e;
-  --tag-red-border: #4c2324;
-  --tag-red-text: #febfc6;
-  --tag-orange-bg: #3e291d;
-  --tag-orange-border: #764d35;
-  --tag-orange-text: #eeb390;
-  --tag-amber-bg: #31221b;
-  --tag-amber-border: #6c4830;
-  --tag-amber-text: #fed7aa;
-  --tag-teal-bg: #102a27;
-  --tag-teal-border: #3b6149;
-  --tag-teal-text: #22c55e;
-  --tag-yellow-bg: #33301a;
-  --tag-yellow-border: #5a5228;
-  --tag-yellow-text: #fde68a;
-  --tag-neutral-bg: #2a2a2a;
-  --tag-neutral-border: #363636;
-  --tag-neutral-text: #cfcfcf;
+  --muted-hover: light-dark(#e4e4e7, #333333);
+  --badge-border: light-dark(#d4d4d8, #414141);
+  --checkbox: light-dark(#c4c4cc, #323232);
+  --edge: light-dark(#d4d4d8, #0e0e0e);
+  --card-hover: light-dark(#f0f0f2, #252525);
+  --avatar-bg: light-dark(#f2f2f2, #f2f2f2);
+  --primary-hover: light-dark(#5a40ff, #4b30ff);
+  /* Overlay tint for hover and separators: black on light, white on dark. */
+  --ink: light-dark(#000000, #ffffff);
+  /* The 1px outline and shadow of raised buttons and overlays. */
+  --raised-edge: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.4));
+  --overlay-shadow: light-dark(rgba(0, 0, 0, 0.12), rgba(0, 0, 0, 0.5));
+  --chevron: light-dark(#8a8a90, #898b8d);
+  --tag-blue-bg: light-dark(#eff6ff, #1d2b3e);
+  --tag-blue-border: light-dark(#bfdbfe, #23354c);
+  --tag-blue-text: light-dark(#1d4ed8, #bfdbfe);
+  --tag-purple-bg: light-dark(#f5f3ff, #231f3a);
+  --tag-purple-border: light-dark(#ddd6fe, #4b437b);
+  --tag-purple-text: light-dark(#6d28d9, #b7aee9);
+  --tag-green-bg: light-dark(#f0fdf4, #1f3a2d);
+  --tag-green-border: light-dark(#bbf7d0, #275137);
+  --tag-green-text: light-dark(#15803d, #b1ebc5);
+  --tag-moss-bg: light-dark(#f7fee7, #23451d);
+  --tag-moss-border: light-dark(#d9f99d, #2e5029);
+  --tag-moss-text: light-dark(#3f6212, #b1ebc5);
+  --tag-red-bg: light-dark(#fef2f2, #3e1d1e);
+  --tag-red-border: light-dark(#fecaca, #4c2324);
+  --tag-red-text: light-dark(#b91c1c, #febfc6);
+  --tag-orange-bg: light-dark(#fff7ed, #3e291d);
+  --tag-orange-border: light-dark(#fed7aa, #764d35);
+  --tag-orange-text: light-dark(#c2410c, #eeb390);
+  --tag-amber-bg: light-dark(#fffbeb, #31221b);
+  --tag-amber-border: light-dark(#fde68a, #6c4830);
+  --tag-amber-text: light-dark(#b45309, #fed7aa);
+  --tag-teal-bg: light-dark(#f0fdfa, #102a27);
+  --tag-teal-border: light-dark(#99f6e4, #3b6149);
+  --tag-teal-text: light-dark(#0f766e, #22c55e);
+  --tag-yellow-bg: light-dark(#fefce8, #33301a);
+  --tag-yellow-border: light-dark(#fef08a, #5a5228);
+  --tag-yellow-text: light-dark(#a16207, #fde68a);
+  --tag-neutral-bg: light-dark(#f4f4f5, #2a2a2a);
+  --tag-neutral-border: light-dark(#e4e4e7, #363636);
+  --tag-neutral-text: light-dark(#3f3f46, #cfcfcf);
   --max-width-global: 76.25rem;
   --padding-global: 1rem;
   --padding-section-sm: 1.5rem;
   --padding-section-md: 2rem;
   --padding-section-lg: 2.75rem;
   --padding-section-page: 6rem;
+}
+
+/* An explicit pick (the theme cookie) wins over the system setting. */
+:root.light {
+  color-scheme: light;
+}
+:root.dark {
+  color-scheme: dark;
 }
 
 @variant sm {
@@ -206,7 +219,7 @@
   * {
     @apply border-border outline-ring/50;
     scrollbar-width: thin;
-    scrollbar-color: rgb(255 255 255 / 0.2) transparent;
+    scrollbar-color: color-mix(in srgb, var(--ink) 20%, transparent) transparent;
   }
   body {
     @apply bg-background text-foreground font-normal;
@@ -281,6 +294,15 @@ select:autofill {
 }
 
 @layer components {
+  /* White logo artwork (Logo::Mono), darkened wherever the light theme applies. */
+  :root.light .logo-mono {
+    filter: invert(1);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not(.dark) .logo-mono {
+      filter: invert(1);
+    }
+  }
 }
 
 html[data-sidebar-resizing],

@@ -1,8 +1,13 @@
 # Design
 
-CRMS's look: a dark, dense, quiet tool UI. Neutral greys, one violet primary, colour reserved for Tags, status and trends. Every value below lives in `styles.css`; use the Tailwind classes it generates and never a raw hex outside it.
+CRMS's look: a dense, quiet tool UI in light and dark. Neutral greys, one violet primary, colour reserved for Tags, status and trends. Every value below lives in `styles.css`; use the Tailwind classes it generates and never a raw hex outside it.
 
 ## Colour
+
+Every colour token is `light-dark(<light>, <dark>)`; the hex values below are the dark ones. The theme follows the system setting until the user picks one with the header switch; the pick is the `theme` cookie, and the server puts `light` or `dark` on `<html>` so the first paint is right. Text tokens meet WCAG AA (4.5:1) on every surface they sit on, in both themes.
+
+- For hover tints and hairlines use `ink` with an opacity (`bg-ink/6`), never `white/…` or `black/…`: it is black in light and white in dark.
+- White logo artwork is `Logo::Mono`; it is inverted in light mode.
 
 | Role | Tokens | Use |
 | --- | --- | --- |
