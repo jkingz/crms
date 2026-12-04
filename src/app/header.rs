@@ -9,7 +9,7 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, notifications::notifications},
+    app::{button, notifications::notifications, theme::theme_toggle},
     features::companies::{CURRENT_USER, Filters},
     icons,
 };
@@ -45,6 +45,7 @@ pub async fn companies_header(
                 </div>
 
                 <div class="flex shrink-0 items-center gap-2">
+                    theme_toggle()
                     <button
                         type="button"
                         aria-label="Search"
@@ -64,7 +65,7 @@ pub async fn companies_header(
                         <img
                             src=(CURRENT_USER.avatar)
                             alt=""
-                            class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10"
+                            class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10"
                         >
                         <span class="hidden sm:inline">(CURRENT_USER.name)</span>
                     </a>

@@ -10,7 +10,7 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, companies::companies_table},
+    app::{button, companies::companies_table, theme::theme_toggle},
     features::companies::{Filters, filter_companies},
     icons,
 };
@@ -47,6 +47,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                     <span class="lead-style font-medium">"CRMS"</span>
                 </a>
                 <nav aria-label="Account" class="flex items-center gap-1">
+                    theme_toggle()
                     <a href="/sign-in" class=(button::ghost_sm())>"Sign in"</a>
                     <a href="/sign-up" class=(button::primary_sm())>"Sign up"</a>
                 </nav>

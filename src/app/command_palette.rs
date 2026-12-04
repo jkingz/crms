@@ -29,11 +29,11 @@ const HEADERS: [(&str, &str); 6] = [
 ];
 
 /// One result row; the script moves `aria-selected`.
-const ITEM: &str = "text-soft aria-selected:text-foreground aria-selected:bg-white/6 relative flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-[14px] leading-none transition-colors duration-150 ease-power3-out outline-none select-none";
+const ITEM: &str = "text-soft aria-selected:text-foreground aria-selected:bg-ink/6 relative flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-[14px] leading-none transition-colors duration-150 ease-power3-out outline-none select-none";
 
 const KBD: &str = "caption-style border-line-strong bg-muted text-soft inline-flex h-5 min-w-5 items-center justify-center rounded-md border px-1.5 font-sans";
 
-const TILE: &str = "bg-muted flex size-6 shrink-0 items-center justify-center rounded-md shadow-[0px_0px_0px_1px_#232323]";
+const TILE: &str = "bg-muted flex size-6 shrink-0 items-center justify-center rounded-md shadow-[0px_0px_0px_1px_var(--border)]";
 
 #[component]
 pub async fn command_palette(cx: &Cx, filters: Filters) -> Result<impl View> {
@@ -167,7 +167,7 @@ async fn command_row(
                 }
             </span>
             <span class="text-soft hidden min-w-0 items-center gap-1.5 md:flex">
-                <img src=(owner.avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10">
+                <img src=(owner.avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
                 <span class="truncate">(owner.name)</span>
             </span>
             <span class="flex items-center justify-end gap-1 tabular-nums">
@@ -181,7 +181,7 @@ async fn command_row(
             <span class="text-soft hidden min-w-0 items-center gap-1 lg:flex">
                 icon(data: icons::CALENDAR, attrs: attributes! { aria-hidden="true" class="size-3.5 shrink-0" })
                 <span class="shrink-0 tabular-nums">(format_date(company.last_interaction.date))</span>
-                <span aria-hidden="true" class="mx-[3px] h-2 w-px shrink-0 bg-white/15"></span>
+                <span aria-hidden="true" class="mx-[3px] h-2 w-px shrink-0 bg-ink/15"></span>
                 <span class="truncate">(company.last_interaction.label)</span>
             </span>
         </a>

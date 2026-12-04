@@ -107,6 +107,8 @@ pub struct Interaction {
 /// `/logos/{id}`), or none (its initial is shown).
 pub enum Logo {
     Asset(Asset),
+    /// White artwork, darkened in light mode so it stays visible.
+    Mono(Asset),
     Uploaded {
         content_type: &'static str,
         bytes: &'static [u8],
@@ -890,7 +892,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "lvmh",
         name: "LVMH",
-        logo: Logo::Asset(asset!("../../assets/logos/lvmh.svg")),
+        logo: Logo::Mono(asset!("../../assets/logos/lvmh.svg")),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::Upsell),
@@ -911,7 +913,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "disney",
         name: "Disney",
-        logo: Logo::Asset(asset!("../../assets/logos/disney.svg")),
+        logo: Logo::Mono(asset!("../../assets/logos/disney.svg")),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::NewLogo),
@@ -946,7 +948,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "united-airlines",
         name: "United Airlines",
-        logo: Logo::Asset(asset!("../../assets/logos/united-airlines.svg")),
+        logo: Logo::Mono(asset!("../../assets/logos/united-airlines.svg")),
         tags: &[
             Tag::Segment(Segment::Enterprise),
             Tag::Stage(Stage::Renewal),
@@ -965,7 +967,7 @@ pub static COMPANIES: [Company; 18] = [
     Company {
         id: "apple",
         name: "Apple",
-        logo: Logo::Asset(asset!("../../assets/logos/apple.svg")),
+        logo: Logo::Mono(asset!("../../assets/logos/apple.svg")),
         tags: &[Tag::Segment(Segment::Enterprise), Tag::Stage(Stage::Pilot)],
         owner: "Alex Santos",
         open_deals: 6,

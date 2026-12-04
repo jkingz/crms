@@ -35,7 +35,7 @@ const TREND_BRIGHT: [bool; 14] = [
 
 const CALCULATIONS: [&str; 3] = ["Sum of pipeline", "Avg win probality", "Add Calculation"];
 
-const ACTION: &str = "text-foreground hover:bg-white/6 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 transition-[background-color,color] duration-150 ease-power3-out outline-none select-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring/60";
+const ACTION: &str = "text-foreground hover:bg-ink/6 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 transition-[background-color,color] duration-150 ease-power3-out outline-none select-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring/60";
 
 const CHECKBOX: &str = "group peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-(--checkbox) outline-none select-none transition-[color] duration-150 ease-power3-out hover:text-line-strong focus-visible:ring-2 focus-visible:ring-ring/60";
 
@@ -178,12 +178,12 @@ async fn company_row(
                 <a
                     (link_attrs(cx, profile, prefetch_mode(cx)))
                     aria-label=(format!("Open {} profile", owner.name))
-                    class="text-foreground hover:bg-white/6 relative z-10 -mx-1.5 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 py-1 leading-none font-normal whitespace-nowrap transition-[background-color,color] duration-150 ease-power3-out outline-none select-none"
+                    class="text-foreground hover:bg-ink/6 relative z-10 -mx-1.5 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 py-1 leading-none font-normal whitespace-nowrap transition-[background-color,color] duration-150 ease-power3-out outline-none select-none"
                 >
                     <img
                         src=(owner.avatar)
                         alt=""
-                        class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10"
+                        class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10"
                     >
                     (owner.name)
                 </a>
@@ -208,7 +208,7 @@ async fn company_row(
                 <span class="flex items-center gap-1">
                     icon(data: icons::CALENDAR, attrs: attributes! { class="text-foreground size-3.5 shrink-0" })
                     <span class="tabular-nums">(format_date(company.last_interaction.date))</span>
-                    <span aria-hidden="true" class="mx-[3px] h-2 w-px bg-white/15"></span>
+                    <span aria-hidden="true" class="mx-[3px] h-2 w-px bg-ink/15"></span>
                     (company.last_interaction.label)
                 </span>
             </div>
@@ -217,7 +217,7 @@ async fn company_row(
                 <a
                     (open)
                     aria-label=(format!("Open {} details", company.name))
-                    class=(format!("{ACTION} {}", if active { "bg-white/6" } else { "" }))
+                    class=(format!("{ACTION} {}", if active { "bg-ink/6" } else { "" }))
                 >
                     icon(data: icons::DOTS_HORIZONTAL, attrs: attributes! { class="size-3" })
                 </a>
@@ -276,7 +276,7 @@ pub(super) async fn segment_bar(cx: &Cx, percent: u8, width: &'static str) -> Re
             aria-valuemin="0"
             aria-valuemax="100"
             aria-valuenow=(percent)
-            class=(format!("{width} flex h-[14px] items-center gap-[2px] overflow-hidden rounded-[2px] bg-white/8 px-[2px]"))
+            class=(format!("{width} flex h-[14px] items-center gap-[2px] overflow-hidden rounded-[2px] bg-ink/8 px-[2px]"))
         >
             for i in 0..CELLS {
                 <span class=(
@@ -302,6 +302,8 @@ pub async fn company_logo(
     Ok(view! {
         if let Logo::Asset(file) = &company.logo {
             <img src=(*file) alt=(alt) class=(format!("{class} object-contain"))>
+        } else if let Logo::Mono(file) = &company.logo {
+            <img src=(*file) alt=(alt) class=(format!("{class} logo-mono object-contain"))>
         } else if let Logo::Uploaded { .. } = company.logo {
             <img src=(format!("/logos/{}", company.id)) alt=(alt) class=(format!("{class} object-contain"))>
         } else {

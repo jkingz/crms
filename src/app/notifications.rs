@@ -127,7 +127,7 @@ pub async fn notifications(cx: &Cx, filters: Filters) -> Result<impl View> {
                 </ul>
             </div>
             <div :hidden=$(if only_unread.get() { count.get() != 0usize } else { true }) class="flex flex-col items-center gap-2 px-6 py-12 text-center">
-                <span class="bg-muted flex size-10 items-center justify-center rounded-full shadow-[0px_0px_0px_1px_#232323]">
+                <span class="bg-muted flex size-10 items-center justify-center rounded-full shadow-[0px_0px_0px_1px_var(--border)]">
                     icon(data: icons::BELL, attrs: attributes! { aria-hidden="true" class="text-soft size-4" })
                 </span>
                 <span class="lead-style mt-1 block font-medium">"You’re all caught up"</span>
@@ -164,18 +164,18 @@ async fn notification_item(
                     }
                 })
                 onclick="this.closest('[popover]').hidePopover()"
-                class=(format!("{} data-unread:bg-white/2 data-unread:hover:bg-white/5 p-3", button::ITEM))
+                class=(format!("{} data-unread:bg-ink/2 data-unread:hover:bg-ink/5 p-3", button::ITEM))
             >
                 <span class="relative mt-px shrink-0">
                     if let Some(actor) = actor {
-                        <img src=(actor.avatar) alt="" class="size-8 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-white/10">
+                        <img src=(actor.avatar) alt="" class="size-8 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
                         if let Some(company) = company {
-                            <span class="bg-muted ring-popover absolute -right-1 -bottom-1 flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[5px] shadow-[0px_0px_0px_1px_#232323] ring-2">
+                            <span class="bg-muted ring-popover absolute -right-1 -bottom-1 flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[5px] shadow-[0px_0px_0px_1px_var(--border)] ring-2">
                                 company_logo(company: company, alt: String::new(), class: "size-[60%]")
                             </span>
                         }
                     } else if let Some(company) = company {
-                        <span class="bg-muted flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-[0px_0px_0px_1px_#232323]">
+                        <span class="bg-muted flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-[0px_0px_0px_1px_var(--border)]">
                             company_logo(company: company, alt: String::new(), class: "size-[60%]")
                         </span>
                     }
@@ -188,7 +188,7 @@ async fn notification_item(
                         (notification.message)
                     </span>
                     if let Some(quote) = notification.quote {
-                        <span class="p-style border-line-strong text-soft block rounded-lg border bg-white/3 px-3 py-2">(quote)</span>
+                        <span class="p-style border-line-strong text-soft block rounded-lg border bg-ink/3 px-3 py-2">(quote)</span>
                     }
                     <span class="caption-style text-subtle flex items-center gap-1.5">
                         (notification.time)

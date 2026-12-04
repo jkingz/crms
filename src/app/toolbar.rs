@@ -92,7 +92,7 @@ async fn filter_menu(
             class=(format!("{} h-[30px] overflow-hidden text-[12px] [&:has(+:popover-open)]:bg-muted [&:has(+:popover-open)_svg]:rotate-180", button::secondary()))
         >
             <span class="text-subtle px-[9px] font-normal">(label)</span>
-            <span aria-hidden="true" class="h-full w-px bg-white/8"></span>
+            <span aria-hidden="true" class="h-full w-px bg-ink/8"></span>
             <span class="flex items-center gap-1.5 px-[9px]">
                 (current)
                 icon(data: icons::CHEVRON_DOWN, attrs: attributes! { aria-hidden="true" class="size-3 text-(--chevron) transition-transform duration-200 ease-power3-out" })
@@ -110,7 +110,7 @@ async fn filter_menu(
                     <a
                         href=(href)
                         aria-current=(selected.then_some("true"))
-                        class="caption-style text-soft hover:text-foreground aria-[current=true]:text-foreground relative flex cursor-pointer items-center gap-2 rounded-md py-2 pr-2 pl-6 transition-colors duration-150 ease-power3-out outline-none select-none hover:bg-white/6 focus-visible:bg-white/6"
+                        class="caption-style text-soft hover:text-foreground aria-[current=true]:text-foreground relative flex cursor-pointer items-center gap-2 rounded-md py-2 pr-2 pl-6 transition-colors duration-150 ease-power3-out outline-none select-none hover:bg-ink/6 focus-visible:bg-ink/6"
                     >
                         if selected {
                             <span class="absolute left-2 flex size-2 items-center justify-center">

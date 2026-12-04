@@ -2,7 +2,7 @@
 
 pub const BASE: &str = "inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full font-medium leading-none outline-none select-none transition-[background-color,color,box-shadow] duration-150 ease-power3-out focus-visible:ring-2 focus-visible:ring-ring/60";
 
-const RAISED: &str = "shadow-[0px_0px_0px_1px_rgba(0,0,0,0.4),inset_0px_1px_0px_0px_rgba(255,255,255,0.1),inset_0px_0px_0px_1px_rgba(255,255,255,0.06)]";
+const RAISED: &str = "shadow-[0px_0px_0px_1px_var(--raised-edge),inset_0px_1px_0px_0px_rgba(255,255,255,0.1),inset_0px_0px_0px_1px_rgba(255,255,255,0.06)]";
 
 /// `variant="secondary" size="icon"`.
 pub fn secondary_icon() -> String {
@@ -49,7 +49,7 @@ pub fn primary_sm() -> String {
 
 /// `variant="ghost" size="sm"`.
 pub fn ghost_sm() -> String {
-    format!("{BASE} text-subtle hover:bg-white/6 hover:text-foreground p-[9px] text-[12px]")
+    format!("{BASE} text-subtle hover:bg-ink/6 hover:text-foreground p-[9px] text-[12px]")
 }
 
 /// `variant="subtle" size="sm"`.
@@ -61,11 +61,11 @@ pub fn subtle_sm() -> String {
 
 /// `variant="item" size="none"`. Not built on [`BASE`]: its alignment, weight and wrapping
 /// replace BASE's, and Tailwind would apply both without class merging.
-pub const ITEM: &str = "inline-flex w-full shrink-0 cursor-pointer items-start justify-start gap-3 rounded-lg p-0 text-left font-normal leading-none whitespace-normal text-foreground outline-none select-none transition-[background-color,color,box-shadow] duration-150 ease-power3-out hover:bg-white/4 focus-visible:ring-2 focus-visible:ring-ring/60";
+pub const ITEM: &str = "inline-flex w-full shrink-0 cursor-pointer items-start justify-start gap-3 rounded-lg p-0 text-left font-normal leading-none whitespace-normal text-foreground outline-none select-none transition-[background-color,color,box-shadow] duration-150 ease-power3-out hover:bg-ink/4 focus-visible:ring-2 focus-visible:ring-ring/60";
 
 /// `variant="ghost" size="icon-sm"`.
 pub fn ghost_icon_sm() -> String {
-    format!("{BASE} text-subtle hover:bg-white/6 hover:text-foreground size-6 p-0")
+    format!("{BASE} text-subtle hover:bg-ink/6 hover:text-foreground size-6 p-0")
 }
 
 /// `variant="link" size="none"`.
