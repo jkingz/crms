@@ -3,5 +3,6 @@
 
 pub mod companies;
 pub mod db;
+pub mod deals;
 pub mod notifications;
 pub mod users;

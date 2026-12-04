@@ -28,8 +28,9 @@ pub async fn company_detail(
     cx: &Cx,
     company: Option<&'static Company>,
     filters: Filters,
+    /// The page under the sheet, with its filters.
+    close: String,
 ) -> Result<impl View> {
-    let close = filters.href();
     Ok(view! {
         sheet(
             id: "company-detail",

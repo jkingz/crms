@@ -11,19 +11,20 @@ use topcoat::{
 
 use crate::{
     app::button,
-    features::companies::{Filters, Team, companies},
+    features::{
+        companies::{Filters, Team, companies},
+        deals::open_deal_count,
+    },
     icons,
 };
 
 /// The demo counts 223 Companies beyond its built-in ones.
 const BASE_COMPANY_COUNT: usize = 223;
 
-// (icon, label, count) for each section's nav items.
-type Item = (IconData, &'static str, Option<usize>);
-
-// shortcut: these have no page yet; each becomes a link in its own ticket (#61, #62, #63, #65).
-const MAIN: [Item; 4] = [
-    (icons::CLIPBOARD, "Deals Board", None),
+// shortcut: a `None` page has none yet; each becomes a link in its own ticket (#62, #63, #65).
+/// (icon, label, page) for each main nav item; the label doubles as the page's title.
+const MAIN: [(IconData, &str, Option<&str>); 4] = [
+    (icons::CLIPBOARD, "Deals Board", Some("/deals")),
     (icons::BAR_CHART, "Forecast", None),
     (icons::LIST, "Activities", None),
     (icons::BOOK_CLOSED, "Contacts", None),
@@ -34,7 +35,14 @@ const TEAM_ICONS: [IconData; 3] = [icons::TARGET_05, icons::TARGET_03, icons::US
 
 // shortcut: Esc doesn't close the sheet; add it with the mobile pass (#12).
 #[component]
-pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<impl View> {
+pub async fn sidebar(
+    cx: &Cx,
+    open: &Signal<bool>,
+    filters: Filters,
+    /// The current page's title, to mark its item.
+    current: &'static str,
+) -> Result<impl View> {
+    let on_companies = current == "Companies";
     Ok(view! {
         <button
             type="button"
@@ -63,11 +71,11 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<i
                             label: "Companies",
                             count: Some(BASE_COMPANY_COUNT + companies().len()),
                             href: Some("/".to_owned()),
-                            active: filters.team.is_none(),
+                            active: on_companies && filters.team.is_none(),
                             quiet: false,
                         )
-                        for (data, label, count) in MAIN {
-                            nav_item(data: data, label: label, count: count, href: None, active: false, quiet: false)
+                        for (data, label, href) in MAIN {
+                            nav_item(data: data, label: label, count: (label == "Deals Board").then(open_deal_count), href: href.map(str::to_owned), active: current == label, quiet: false)
                         }
                     </ul>
                 </div>
@@ -80,7 +88,7 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<i
                                 label: team.label(),
                                 count: None,
                                 href: Some(Filters { team: Some(team), ..Filters::default() }.href()),
-                                active: filters.team == Some(team),
+                                active: on_companies && filters.team == Some(team),
                                 quiet: false,
                             )
                         }

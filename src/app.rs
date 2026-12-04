@@ -3,6 +3,7 @@ mod auth;
 mod button;
 mod command_palette;
 mod companies;
+mod deals;
 mod demo;
 mod detail;
 mod gate;
@@ -160,13 +161,15 @@ async fn home(cx: &Cx) -> Result<impl View> {
     let count = rows.len();
     Ok(view! {
         <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open, filters: filters)
+            sidebar::sidebar(open: &nav_open, filters: filters, current: "Companies")
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     nav_open: &nav_open,
                     profile: filters.href_with_profile(&user.name),
                     user: user.clone(),
                     filters: filters,
+                    title: "Companies",
+                    tab: 0,
                 )
                 toolbar::toolbar(filters: filters, count: count, demo: user.is_demo())
                 if !user.is_demo() {
@@ -181,7 +184,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
         </main>
         // Outside `main`, so an open sheet making `main` inert leaves the palette usable.
         command_palette::command_palette(filters: filters, demo: user.is_demo())
-        detail::company_detail(company: company, filters: filters)
+        detail::company_detail(company: company, filters: filters, close: filters.href())
         profile::owner_profile(person: profile, filters: filters)
     })
 }
