@@ -557,6 +557,86 @@ mod tests {
         );
     }
 
+    #[sqlx::test]
+    async fn api_serves_detail_owner_and_notifications_and_persists_reads(db: sqlx::PgPool) {
+        use crate::features::notifications::{NOTIFICATIONS, load, unread};
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let token = api_token(&app).await;
+        let get = |path: &str| bearer(request("GET", path), &token);
+        let post = |path: &str| bearer(request("POST", path), &token);
+
+        // Every endpoint needs the token.
+        for (method, path) in [
+            ("GET", "/api/v1/companies/apple"),
+            ("GET", "/api/v1/owners/Noah%20Lee"),
+            ("GET", "/api/v1/notifications"),
+            ("POST", "/api/v1/notifications/0/read"),
+            ("POST", "/api/v1/notifications/read"),
+        ] {
+            let res = app.handle(request(method, path)).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{method} {path}");
+        }
+
+        let apple = json(app.handle(get("/api/v1/companies/apple")).await).await;
+        assert_eq!(apple["name"], "Apple");
+        assert!(
+            apple["owner"]["email"]
+                .as_str()
+                .unwrap()
+                .ends_with("@crm.com")
+        );
+        assert_eq!(apple["score_cards"].as_array().unwrap().len(), 3);
+        assert!(apple["pipeline_health"]["evaluation"].as_u64().unwrap() > 0);
+        assert!(apple["activity"]["total"].as_u64().unwrap() > 0);
+
+        let noah = json(app.handle(get("/api/v1/owners/Noah%20Lee")).await).await;
+        let accounts = noah["accounts"].as_array().unwrap();
+        assert_eq!(noah["name"], "Noah Lee");
+        assert_eq!(noah["totals"]["accounts"], accounts.len());
+        assert!(!accounts.is_empty() && accounts.iter().all(|a| a["owner"] == "Noah Lee"));
+
+        for path in ["/api/v1/companies/nope", "/api/v1/owners/Nobody"] {
+            assert_eq!(
+                app.handle(get(path)).await.status(),
+                StatusCode::NOT_FOUND,
+                "{path}"
+            );
+        }
+
+        let list = json(app.handle(get("/api/v1/notifications")).await).await;
+        let list = list.as_array().unwrap();
+        assert_eq!(list.len(), NOTIFICATIONS.len());
+        assert_eq!(list[0]["unread"], true);
+        assert_eq!(list[0]["company_name"], "Microsoft");
+
+        assert_eq!(
+            app.handle(post("/api/v1/notifications/0/read"))
+                .await
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            app.handle(post("/api/v1/notifications/99/read"))
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let list = json(app.handle(get("/api/v1/notifications")).await).await;
+        assert_eq!(list[0]["unread"], false);
+        assert_eq!(list[1]["unread"], true);
+
+        // Reads persist: reloading from Postgres keeps them.
+        assert_eq!(
+            app.handle(post("/api/v1/notifications/read"))
+                .await
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        load().await.unwrap();
+        assert_eq!(unread(), 0);
+    }
+
     /// Signs in Ana through `/api/v1/auth`, signing her up first if needed, and returns the token.
     async fn api_token(app: &topcoat::router::Router) -> String {
         let _ = crate::features::users::sign_up("Ana", "ana@example.com", "correct horse").await;
