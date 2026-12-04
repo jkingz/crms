@@ -74,7 +74,55 @@ CRMS is a sales CRM in Rust on Topcoat 0.12. Its look is described in [design.md
 
 **Done when:** data survives a restart and a signed-out visitor is sent to sign in.
 
+## Sidebar pages
+
+Every sidebar item either opens a page or is removed. New pages use read-only, compiled-in demo data, sit behind sign-in, keep their filters in the URL (ADR 0001), open the Company Detail sheet on `?company=`, and follow the Companies table's 390-wide patterns (Deals Board columns scroll sideways). Demo dates are stored as days ago, so they never go stale. No `/api/v1` routes until mobile resumes. Terms: Deal, Phase, Deals Board, Forecast, Contact, Activity, Team (GLOSSARY.md).
+
+### M14 — Sidebar and table
+
+- Remove Email Sequences, Invite teammates and Help.
+- Each Owner on one Team; a Team item opens `/` with `?team=`, which combines with the Owner filter.
+- Segment filter.
+- Export selected: with rows ticked, Export downloads only those (`/companies.csv?id=a&id=b`); otherwise every filtered row.
+- Unit tests: Team and Segment filters, `id` selection in the CSV.
+
+**Done when:** every remaining sidebar item is a link or a page in a later milestone, and each new filter and Export selected give the expected rows.
+
+### M15 — Deals Board
+
+- Demo Deals per Company: its Open Deals count in open Phases, plus about one Won or Lost. A test checks each built-in Company's open Deals match its Open Deals and Pipeline Value.
+- `/deals`: one column per Phase, cards with logo, Deal name, value and Owner; Owner and Segment filters.
+- Deals Board badge = count of open Deals.
+
+**Done when:** the Deals add up to the table's figures, and the board matches design.md at 1440 and 390 wide.
+
+### M16 — Forecast
+
+- `/forecast?quarter=`: one row per Owner plus a total; Open, Weighted, Won for Deals closing that quarter; table only.
+- Unit tests: quarter bucketing and weighted sums.
+
+**Done when:** the totals match the Deals for each quarter.
+
+### M17 — Contacts
+
+- Demo Contacts, 1–3 per Company.
+- `/contacts`: Name, Title, Company, Email, Phone; Owner and Segment filters. No search, CSV or editing.
+- Contacts badge = Contact count; Forecast and Activities lose their badges.
+
+**Done when:** the table and filters work at 1440 and 390 wide.
+
+### M18 — Activities
+
+- Demo Activities (Call, Email, Meeting, Note), 3–6 per Company.
+- Last Interaction and the Activity Window count come from a Company's newest Activity; Companies added with New Company keep what was entered.
+- `/activities`: feed, newest first; Owner, type and Activity Window filters.
+- Unit tests: deriving Last Interaction, the filters.
+
+**Done when:** the Companies table shows the same rows and Last Interactions as before for the built-in data, and the feed works at 1440 and 390 wide.
+
 ## Mobile (Exact)
+
+Paused until the web app is done (issues labelled `deferred`).
 
 Native iOS and Android app built with [Exact](https://github.com/expo/exact) (pre-1.0, MIT; not Expo/React Native). App name "CRMS", bundle ID `pro.jkingz.crms` on both stores. Look comes from the design tokens ([design.md](design.md)). v1 is read-mostly: sign-in, Companies list with filters, company detail, Owner profile, Notifications. Create-company, CSV and the command palette stay web-only. No push and no over-the-air updates in v1 (`deploy.store.ios` = `"0"`). One Render service serves web and `/api/v1`. App lives in `mobile/` (decided after S0). Versions come from git tags (`EXACT_VERSION`); `EXACT_BUILD_NUMBER` is a counter raised on every upload. Builds run locally first; store uploads are manual.
 
