@@ -1,0 +1,82 @@
+//! `/sign-in`: email and password open a session, then the page the visitor asked for (#44).
+
+use serde::Deserialize;
+use topcoat::{
+    Result,
+    context::Cx,
+    router::{content::Form, error::see_other, page, query_params},
+    view::{View, component, view},
+};
+
+use crate::{
+    app::{
+        auth::{self, auth_card, field},
+        gate,
+        new_company::INPUT,
+    },
+    features::users,
+};
+
+#[query_params(error = bad_request)]
+struct SignInQuery {
+    /// Where to go after signing in; checked by [`auth::safe_next`].
+    next: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct SignInForm {
+    email: String,
+    password: String,
+    next: Option<String>,
+}
+
+#[page]
+async fn sign_in(cx: &Cx) -> Result<impl View> {
+    let next = query_params::<SignInQuery>(cx)?.next.clone();
+    if gate::current_user(cx).await?.is_some() {
+        return Err(see_other(auth::safe_next(next.as_deref())).into());
+    }
+    Ok(view! { sign_in_form(email: String::new(), next: next, error: None) })
+}
+
+#[page(POST)]
+async fn open_session(cx: &Cx, Form(input): Form<SignInForm>) -> Result<impl View> {
+    match users::sign_in(&input.email, &input.password).await? {
+        Some(user_id) => {
+            auth::begin_session(cx, user_id).await?;
+            Err(see_other(auth::safe_next(input.next.as_deref())).into())
+        }
+        // One message for a wrong email or a wrong password, so neither is confirmed.
+        None => Ok(view! {
+            sign_in_form(email: input.email, next: input.next, error: Some("That email and password don't match a User."))
+        }),
+    }
+}
+
+#[component]
+async fn sign_in_form(
+    cx: &Cx,
+    email: String,
+    next: Option<String>,
+    error: Option<&'static str>,
+) -> Result<impl View> {
+    Ok(view! {
+        auth_card(
+            title: "Sign in to CRMS",
+            subtitle: "Welcome back. Your pipeline is where you left it.",
+            action: "/sign-in".to_owned(),
+            error: error,
+            submit: "Sign in",
+            other: ("New to CRMS?", "Sign up", "/sign-up".to_owned()),
+            if let Some(next) = next {
+                <input type="hidden" name="next" value=(next)>
+            }
+            field(id: "sign-in-email", label: "Email",
+                <input id="sign-in-email" name="email" type="email" required="required" maxlength="254" autocomplete="email" value=(email) class=(INPUT)>
+            )
+            field(id: "sign-in-password", label: "Password",
+                <input id="sign-in-password" name="password" type="password" required="required" maxlength="1024" autocomplete="current-password" class=(INPUT)>
+            )
+        )
+    })
+}

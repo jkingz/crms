@@ -5,13 +5,13 @@ use topcoat::{
     Result,
     context::Cx,
     icon::{IconData, icon},
-    router::page,
+    router::{page, query_params},
     view::{View, attributes, component, view},
 };
 
 use crate::{
     app::{button, companies::companies_table, theme::theme_toggle},
-    features::companies::{Filters, filter_companies},
+    features::companies::{Filters, encode, filter_companies},
     icons,
 };
 
@@ -33,8 +33,18 @@ const FEATURES: [(IconData, &str, &str); 3] = [
     ),
 ];
 
+#[query_params(error = bad_request)]
+struct WelcomeQuery {
+    /// The page a signed-out visitor asked for; passed on to sign-in.
+    next: Option<String>,
+}
+
 #[page]
 async fn welcome(cx: &Cx) -> Result<impl View> {
+    let sign_in = match &query_params::<WelcomeQuery>(cx)?.next {
+        Some(next) => format!("/sign-in?next={}", encode(next)),
+        None => "/sign-in".to_owned(),
+    };
     let rows: Vec<_> = filter_companies(&Filters::default())
         .into_iter()
         .take(8)
@@ -48,7 +58,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                 </a>
                 <nav aria-label="Account" class="flex items-center gap-1">
                     theme_toggle()
-                    <a href="/sign-in" class=(button::ghost_sm())>"Sign in"</a>
+                    <a href=(sign_in.as_str()) class=(button::ghost_sm())>"Sign in"</a>
                     <a href="/sign-up" class=(button::primary_sm())>"Sign up"</a>
                 </nav>
             </header>
@@ -64,7 +74,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                     </p>
                     <div class="flex flex-wrap items-center gap-2">
                         <a href="/sign-up" class=(button::primary_sm())>"Create your account"</a>
-                        <a href="/sign-in" class=(button::secondary_sm())>"Sign in"</a>
+                        <a href=(sign_in.as_str()) class=(button::secondary_sm())>"Sign in"</a>
                     </div>
                 </section>
 
@@ -88,7 +98,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
 
             <footer class="border-border caption-style text-subtle flex shrink-0 items-center justify-between gap-2 border-t px-4 py-4 sm:px-6">
                 <span>"CRMS"</span>
-                <a href="/sign-in" class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Sign in"</a>
+                <a href=(sign_in.as_str()) class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Sign in"</a>
             </footer>
         </div>
     })

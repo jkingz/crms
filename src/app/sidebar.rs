@@ -105,6 +105,14 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
                 <ul class="flex flex-col">
                     nav_item(data: icons::USER_PLUS, label: "Invite teammates", count: None, active: false, quiet: true)
                     nav_item(data: icons::MESSAGE_QUESTION, label: "Help", count: None, active: false, quiet: true)
+                    <li>
+                        <form method="post" action="/sign-out">
+                            <button type="submit" class=(button::nav(false, true))>
+                                icon(data: icons::LOG_OUT, attrs: attributes! { aria-hidden="true" class="text-subtle group-hover:text-icon size-3.5 shrink-0 transition-colors duration-150 ease-power3-out" })
+                                <span class="min-w-0 flex-1 truncate text-left">"Sign out"</span>
+                            </button>
+                        </form>
+                    </li>
                 </ul>
             </div>
 

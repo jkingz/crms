@@ -1,3 +1,4 @@
+mod auth;
 mod button;
 mod command_palette;
 mod companies;
@@ -10,6 +11,8 @@ mod notifications;
 mod profile;
 mod sheet;
 mod sidebar;
+mod sign_in;
+mod sign_out;
 mod sign_up;
 mod theme;
 mod toolbar;
@@ -290,12 +293,17 @@ mod tests {
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
 
-        for (method, path) in [
-            ("GET", "/"),
-            ("GET", "/?company=apple"),
-            ("GET", "/companies.csv"),
-            ("GET", "/logos/apple"),
-            ("POST", "/companies"),
+        // GETs remember the page asked for; "/" and form posts don't need to.
+        for (method, path, to) in [
+            ("GET", "/", "/welcome"),
+            (
+                "GET",
+                "/?company=apple",
+                "/welcome?next=%2F%3Fcompany%3Dapple",
+            ),
+            ("GET", "/companies.csv", "/welcome?next=%2Fcompanies.csv"),
+            ("GET", "/logos/apple", "/welcome?next=%2Flogos%2Fapple"),
+            ("POST", "/companies", "/welcome"),
         ] {
             let mut req = request(method, path);
             if method == "POST" {
@@ -308,13 +316,15 @@ mod tests {
             }
             let res = app.handle(req).await;
             assert_eq!(res.status(), StatusCode::SEE_OTHER, "{method} {path}");
-            assert_eq!(
-                res.headers()[header::LOCATION],
-                "/welcome",
-                "{method} {path}"
-            );
+            assert_eq!(res.headers()[header::LOCATION], to, "{method} {path}");
         }
-        for path in ["/healthz", "/welcome", "/sign-up"] {
+        for path in [
+            "/healthz",
+            "/welcome",
+            "/welcome?next=%2F",
+            "/sign-up",
+            "/sign-in",
+        ] {
             assert_eq!(
                 app.handle(request("GET", path)).await.status(),
                 StatusCode::OK,
@@ -322,21 +332,112 @@ mod tests {
             );
         }
 
-        let mut sign_up = request("POST", "/sign-up");
-        sign_up.headers_mut().insert(
+        let res = app
+            .handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()[header::LOCATION], "/");
+        assert_eq!(
+            app.handle(with(request("GET", "/"), &cookie(&res)))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+    }
+
+    fn form(path: &str, body: &'static str) -> topcoat::router::request::Request {
+        let mut req = request("POST", path);
+        req.headers_mut().insert(
             header::CONTENT_TYPE,
             "application/x-www-form-urlencoded".parse().unwrap(),
         );
-        *sign_up.body_mut() = Body::from("name=Ana&email=ana%40example.com&password=correct+horse");
-        let res = app.handle(sign_up).await;
-        assert_eq!(res.status(), StatusCode::SEE_OTHER);
-        assert_eq!(res.headers()[header::LOCATION], "/");
-        let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
-        let cookie = cookie.split(';').next().unwrap().to_owned();
+        *req.body_mut() = Body::from(body);
+        req
+    }
 
-        let mut home = request("GET", "/");
-        home.headers_mut()
+    /// The session cookie a response sets, as a `Cookie` header value.
+    fn cookie(res: &topcoat::router::response::Response) -> String {
+        let set = res.headers()[header::SET_COOKIE].to_str().unwrap();
+        set.split(';').next().unwrap().to_owned()
+    }
+
+    fn with(
+        mut req: topcoat::router::request::Request,
+        cookie: &str,
+    ) -> topcoat::router::request::Request {
+        req.headers_mut()
             .insert(header::COOKIE, cookie.parse().unwrap());
-        assert_eq!(app.handle(home).await.status(), StatusCode::OK);
+        req
+    }
+
+    #[sqlx::test]
+    async fn sign_in_returns_to_the_asked_page_and_sign_out_ends_the_session(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        crate::features::users::sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let app = routes(assets());
+
+        // A wrong password and an unknown email get the same answer: the form again.
+        for body in [
+            "email=ana%40example.com&password=wrong+horse",
+            "email=nobody%40example.com&password=correct+horse",
+        ] {
+            let res = app.handle(form("/sign-in", body)).await;
+            assert_eq!(res.status(), StatusCode::OK, "{body}");
+            assert!(res.headers().get(header::SET_COOKIE).is_none(), "{body}");
+        }
+
+        // An off-site next is ignored.
+        let res = app
+            .handle(form(
+                "/sign-in",
+                "email=ana%40example.com&password=correct+horse&next=%2F%2Fevil.example",
+            ))
+            .await;
+        assert_eq!(res.headers()[header::LOCATION], "/");
+
+        let res = app
+            .handle(form(
+                "/sign-in",
+                "email=ANA%40example.com&password=correct+horse&next=%2F%3Fcompany%3Dapple",
+            ))
+            .await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()[header::LOCATION], "/?company=apple");
+        let session = cookie(&res);
+
+        // A visit pushes a session that is about to expire a full 30 days out.
+        sqlx::query("update sessions set expires_at = now() + interval '1 hour'")
+            .execute(crate::features::db::pool())
+            .await
+            .unwrap();
+        assert_eq!(
+            app.handle(with(request("GET", "/?company=apple"), &session))
+                .await
+                .status(),
+            StatusCode::OK
+        );
+        // Two sessions exist (the off-site sign-in made one); only the visiting one slides.
+        let slid: i64 = sqlx::query_scalar(
+            "select count(*) from sessions where expires_at > now() + interval '29 days'",
+        )
+        .fetch_one(crate::features::db::pool())
+        .await
+        .unwrap();
+        assert_eq!(slid, 1);
+
+        let res = app
+            .handle(with(request("POST", "/sign-out"), &session))
+            .await;
+        assert_eq!(res.headers()[header::LOCATION], "/welcome");
+        // The record is gone, so the old cookie no longer signs anyone in.
+        let res = app.handle(with(request("GET", "/"), &session)).await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()[header::LOCATION], "/welcome");
     }
 }

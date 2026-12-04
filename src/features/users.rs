@@ -3,7 +3,12 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use argon2::{Argon2, password_hash::PasswordHasher};
+use std::sync::LazyLock;
+
+use argon2::{
+    Argon2,
+    password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
+};
 
 use crate::features::db::pool;
 
@@ -50,25 +55,81 @@ pub async fn sign_up(
     Ok(id.ok_or("A User with this email already exists."))
 }
 
+/// Checks an email and password; the User's id when they match. A wrong email still costs one
+/// hash check, so timing doesn't tell which emails have Users.
+pub async fn sign_in(email: &str, password: &str) -> topcoat::Result<Option<i64>> {
+    /// A hash of a random password, checked when the email has no User.
+    static NO_USER: LazyLock<String> = LazyLock::new(|| {
+        let random = topcoat::session::Token::random().encode();
+        Argon2::default()
+            .hash_password(random.as_bytes())
+            .expect("hashing a random password")
+            .to_string()
+    });
+    if password.len() > 1024 {
+        return Ok(None);
+    }
+    let row: Option<(i64, String)> =
+        sqlx::query_as("select id, password_hash from users where email = $1")
+            .bind(email.trim().to_lowercase())
+            .fetch_optional(pool())
+            .await?;
+    let (id, hash) = match row {
+        Some((id, hash)) => (Some(id), hash),
+        None => (None, NO_USER.clone()),
+    };
+    let password = password.to_owned();
+    let matches = tokio::task::spawn_blocking(move || {
+        PasswordHash::new(&hash).is_ok_and(|hash| {
+            Argon2::default()
+                .verify_password(password.as_bytes(), &hash)
+                .is_ok()
+        })
+    })
+    .await?;
+    Ok(id.filter(|_| matches))
+}
+
 /// Records a session started with `topcoat::session::start`.
 pub async fn start_session(
     user_id: i64,
     token_hash: &[u8],
     expires_at: SystemTime,
 ) -> sqlx::Result<()> {
-    let expires = expires_at
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs_f64();
     sqlx::query(
         "insert into sessions (token_hash, user_id, expires_at) values ($1, $2, to_timestamp($3))",
     )
     .bind(token_hash)
     .bind(user_id)
-    .bind(expires)
+    .bind(seconds(expires_at))
     .execute(pool())
     .await?;
     Ok(())
+}
+
+/// Moves a session's expiry, for sliding expiration.
+pub async fn extend_session(token_hash: &[u8], expires_at: SystemTime) -> sqlx::Result<()> {
+    sqlx::query("update sessions set expires_at = to_timestamp($2) where token_hash = $1")
+        .bind(token_hash)
+        .bind(seconds(expires_at))
+        .execute(pool())
+        .await?;
+    Ok(())
+}
+
+/// Deletes a session, so its token no longer signs anyone in.
+pub async fn end_session(token_hash: &[u8]) -> sqlx::Result<()> {
+    sqlx::query("delete from sessions where token_hash = $1")
+        .bind(token_hash)
+        .execute(pool())
+        .await?;
+    Ok(())
+}
+
+fn seconds(at: SystemTime) -> f64 {
+    at.duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs_f64()
 }
 
 /// The name of the User a session token hash belongs to, while the session is unexpired.
@@ -161,5 +222,34 @@ mod tests {
         assert_eq!(session_user(&live).await.unwrap(), Some("Ana".into()));
         assert!(session_user(&old).await.unwrap().is_none());
         assert!(session_user(&[3u8; 32]).await.unwrap().is_none());
+
+        // Extending revives the old one; ending removes the live one.
+        extend_session(&old, SystemTime::now() + day).await.unwrap();
+        assert!(session_user(&old).await.unwrap().is_some());
+        end_session(&live).await.unwrap();
+        assert!(session_user(&live).await.unwrap().is_none());
+    }
+
+    #[sqlx::test]
+    async fn signs_in_with_the_right_password_only(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let id = sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            sign_in(" ANA@example.com ", "correct horse").await.unwrap(),
+            Some(id)
+        );
+        assert_eq!(
+            sign_in("ana@example.com", "wrong horse").await.unwrap(),
+            None
+        );
+        assert_eq!(
+            sign_in("nobody@example.com", "correct horse")
+                .await
+                .unwrap(),
+            None
+        );
     }
 }

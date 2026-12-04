@@ -27,6 +27,11 @@ pub const FILTER: IconData = IconData::unescaped_unchecked(
     r##"<path d="M3.5 7H10.5M1.75 3.5H12.25M5.25 10.5H8.75" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"##,
 );
 
+pub const LOG_OUT: IconData = IconData::unescaped_unchecked(
+    ViewBox::new(0.0, 0.0, 14.0, 14.0),
+    r##"<path d="M9.33333 9.91667L12.25 7M12.25 7L9.33333 4.08333M12.25 7H5.25M5.25 1.75H4.55C3.56991 1.75 3.07986 1.75 2.70552 1.94074C2.37623 2.10852 2.10852 2.37623 1.94074 2.70552C1.75 3.07986 1.75 3.56991 1.75 4.55V9.45C1.75 10.4301 1.75 10.9201 1.94074 11.2945C2.10852 11.6238 2.37623 11.8915 2.70552 12.0593C3.07986 12.25 3.56991 12.25 4.55 12.25H5.25" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>"##,
+);
+
 pub const MENU: IconData = IconData::unescaped_unchecked(
     ViewBox::new(0.0, 0.0, 14.0, 14.0),
     r##"<g fill="none"><path d="M2.33333 5.25H11.6667M2.33333 8.75H11.6667" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></g>"##,
