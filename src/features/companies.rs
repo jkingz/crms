@@ -328,22 +328,32 @@ impl Filters {
         .count()
     }
 
-    /// The page URL for these filters, leaving out defaults: `/?sort=name&window=30`.
-    pub fn href(&self) -> String {
+    /// The query values that differ from their default, not yet encoded.
+    pub fn pairs(&self) -> Vec<(&'static str, String)> {
         let default = Filters::default();
         let mut pairs = Vec::new();
         if self.sort != default.sort {
-            pairs.push(format!("sort={}", self.sort.slug()));
+            pairs.push(("sort", self.sort.slug().to_owned()));
         }
         if let Some(owner) = self.owner {
-            pairs.push(format!("owner={}", encode(owner)));
+            pairs.push(("owner", owner.to_owned()));
         }
         if let Some(stage) = self.stage {
-            pairs.push(format!("stage={}", encode(stage.label())));
+            pairs.push(("stage", stage.label().to_owned()));
         }
         if self.window != default.window {
-            pairs.push(format!("window={}", self.window));
+            pairs.push(("window", self.window.to_string()));
         }
+        pairs
+    }
+
+    /// The page URL for these filters, leaving out defaults: `/?sort=name&window=30`.
+    pub fn href(&self) -> String {
+        let pairs: Vec<_> = self
+            .pairs()
+            .into_iter()
+            .map(|(k, v)| format!("{k}={}", encode(&v)))
+            .collect();
         if pairs.is_empty() {
             "/".to_owned()
         } else {
@@ -400,6 +410,22 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
         SortKey::Name => rows.sort_by_key(|c| c.name),
     }
     rows
+}
+
+/// The `id=` values of a query string: the rows ticked for Export selected.
+pub fn selected_ids(query: &str) -> Vec<&str> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.strip_prefix("id="))
+        .collect()
+}
+
+/// `rows` limited to `ids`, in table order; no ids keeps every row. Unknown ids match nothing.
+pub fn keep_selected<'a>(rows: Vec<&'a Company>, ids: &[&str]) -> Vec<&'a Company> {
+    if ids.is_empty() {
+        return rows;
+    }
+    rows.into_iter().filter(|c| ids.contains(&c.id)).collect()
 }
 
 /// The Company with this URL id, whatever the filters show (hidden ones open too).
@@ -1362,6 +1388,16 @@ mod tests {
         assert!(lines[0].starts_with("\u{FEFF}Company,Segment & Stage,"));
         assert!(lines[1].starts_with("Stripe,"), "{}", lines[1]);
         assert!(lines[1].contains(",Noah Lee,"));
+    }
+
+    #[test]
+    fn export_keeps_only_ticked_rows_in_table_order() {
+        let rows = filter_companies(&Filters::default());
+        assert_eq!(keep_selected(rows.clone(), &[]).len(), rows.len());
+        let ids = selected_ids("sort=name&id=stripe&id=nope&id=apple&idx=zoom");
+        assert_eq!(ids, ["stripe", "nope", "apple"]);
+        let kept: Vec<_> = keep_selected(rows, &ids).iter().map(|c| c.id).collect();
+        assert_eq!(kept, ["apple", "stripe"]); // Pipeline Value order; "nope" ignored
     }
 
     #[test]

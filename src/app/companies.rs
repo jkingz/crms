@@ -159,6 +159,7 @@ async fn company_row(
                     >
                         checkbox_icons()
                     </button>
+                    <input type="hidden" form="export" name="id" value=(company.id) :disabled=$(selected.get() / bit % 2u64 == 0u64) />
                     (company.name)
                 </span>
             </div>

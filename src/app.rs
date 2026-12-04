@@ -22,7 +22,7 @@ mod welcome;
 
 use crate::features::companies::{
     Filters, Logo, NewCompany, add_company, companies_csv, company_by_id, filter_companies,
-    profile_by_name,
+    keep_selected, profile_by_name, selected_ids,
 };
 use topcoat::{
     Result,
@@ -246,11 +246,14 @@ async fn logo(cx: &Cx) -> Result<impl IntoResponse> {
     ))
 }
 
-/// The rows the table shows for the same query string, as a CSV download.
+/// The rows the table shows for the same query string, as a CSV download; with `id=` values,
+/// only those rows (Export selected).
 #[route(GET "/companies.csv")]
 async fn export_csv(cx: &Cx) -> Result<impl IntoResponse> {
     gate::signed_in(cx).await?;
-    let csv = companies_csv(&filter_companies(&filters(cx)?));
+    let query = topcoat::router::request::uri(cx).query().unwrap_or("");
+    let rows = keep_selected(filter_companies(&filters(cx)?), &selected_ids(query));
+    let csv = companies_csv(&rows);
     Ok((
         [
             ("content-type", "text/csv; charset=utf-8"),
