@@ -112,6 +112,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
 struct HomeQuery {
     sort: Option<String>,
     owner: Option<String>,
+    segment: Option<String>,
     stage: Option<String>,
     window: Option<String>,
     /// Only the page reads these: the open Company Detail or Owner profile.
@@ -126,6 +127,7 @@ fn filters(cx: &Cx) -> Result<Filters> {
         q.owner.as_deref(),
         q.stage.as_deref(),
         q.window.as_deref(),
+        q.segment.as_deref(),
     ))
 }
 
@@ -413,10 +415,19 @@ mod tests {
                 ..Filters::default()
             })
             .collect();
-        cases.push(Filters::parse(None, Some("Noah Lee"), None, None));
-        cases.extend(Tag::ALL.into_iter().map(|stage| Filters {
-            stage: Some(stage),
-            ..Filters::default()
+        cases.push(Filters::parse(None, Some("Noah Lee"), None, None, None));
+        cases.extend(Tag::ALL.into_iter().map(|tag| {
+            if tag.is_segment() {
+                Filters {
+                    segment: Some(tag),
+                    ..Filters::default()
+                }
+            } else {
+                Filters {
+                    stage: Some(tag),
+                    ..Filters::default()
+                }
+            }
         }));
         cases.extend(ACTIVITY_WINDOWS.into_iter().map(|window| Filters {
             window,
