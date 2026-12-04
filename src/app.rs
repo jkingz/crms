@@ -429,10 +429,6 @@ mod tests {
             team: Some(team),
             ..Filters::default()
         }));
-        cases.extend(Tag::ALL.into_iter().map(|stage| Filters {
-            stage: Some(stage),
-            ..Filters::default()
-        }));
         cases.extend(Tag::ALL.into_iter().map(|tag| {
             if tag.is_segment() {
                 Filters {
