@@ -1,4 +1,4 @@
-//! The New Company dialog, laid out like crmx's `components/companies/new-company`. A native
+//! The New Company dialog. A native
 //! modal `<dialog>` opened by the toolbar button; the form posts to `/companies`.
 
 use topcoat::{
@@ -19,12 +19,12 @@ use crate::{
 
 const INPUT: &str = "flex h-9 w-full min-w-0 rounded-lg border border-line-strong bg-secondary px-3 text-[14px] leading-none text-foreground outline-none transition-[border-color] duration-150 ease-power3-out placeholder:text-subtle focus-visible:border-ring";
 
-/// crmx's `SelectTrigger` look on a native `<select>`.
-// shortcut: the open list is the browser's own, not crmx's popover with Owner avatars; switch
+/// The select-trigger look on a native `<select>`.
+// shortcut: the open list is the browser's own, not a styled popover with Owner avatars; switch
 // to `appearance: base-select` once Safari and Firefox support it.
 pub const SELECT: &str = "flex h-9 w-full min-w-0 cursor-pointer appearance-none items-center rounded-lg border border-line-strong bg-secondary pr-8 pl-3 text-[14px] leading-none text-foreground outline-none transition-[border-color] duration-150 ease-power3-out focus-visible:border-ring";
 
-/// crmx's `Slider` on a native range input; the script sets `--win` as it moves.
+/// A slider on a native range input; the script sets `--win` as it moves.
 const RANGE: &str = "h-5 w-full cursor-pointer appearance-none bg-transparent outline-none [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--soft)_var(--win),var(--track)_var(--win))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:cursor-grab [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-foreground [&::-webkit-slider-thumb]:shadow-[0px_2px_6px_0px_rgba(0,0,0,0.5),0px_0px_0px_1px_rgba(0,0,0,0.4)] focus-visible:[&::-webkit-slider-thumb]:shadow-[0px_2px_6px_0px_rgba(0,0,0,0.5),0px_0px_0px_4px_rgba(255,255,255,0.12)] [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-[linear-gradient(to_right,var(--soft)_var(--win),var(--track)_var(--win))] [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-foreground";
 
 const WIN_CELLS: usize = 40;
@@ -233,7 +233,7 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
     })
 }
 
-/// crmx's `FormSection`.
+/// A titled section of the form.
 #[component]
 async fn section(cx: &Cx, title: &'static str, #[default] child: Child<'_>) -> Result<impl View> {
     Ok(view! {
@@ -244,7 +244,7 @@ async fn section(cx: &Cx, title: &'static str, #[default] child: Child<'_>) -> R
     })
 }
 
-/// crmx's `Field`: a label over its control.
+/// A field: a label over its control.
 #[component]
 async fn field(
     cx: &Cx,

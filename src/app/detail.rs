@@ -1,4 +1,4 @@
-//! The Company Detail sheet, laid out like crmx's `components/companies/detail`.
+//! The Company Detail sheet.
 
 use topcoat::{
     Result,
@@ -50,7 +50,7 @@ pub async fn company_detail(
                 <a href="#" class=(format!("{} lead-style", button::link()))>"Need help? Ask us."</a>
                 <div class="flex items-center gap-2">
                     <a (link_attrs(cx, close.clone(), prefetch_mode(cx))) class=(button::subtle_sm())>"Cancel"</a>
-                    // crmx's Save Update only closes the sheet too.
+                    // Save Update only closes the sheet: nothing on it is editable yet.
                     <a (link_attrs(cx, close, prefetch_mode(cx))) class=(button::primary_sm())>"Save Update"</a>
                 </div>
             </div>
@@ -171,7 +171,7 @@ async fn detail_body(cx: &Cx, company: &'static Company, profile: String) -> Res
     })
 }
 
-/// crmx's `DetailSection`: a padded block with a ruled bottom edge.
+/// A detail section: a padded block with a ruled bottom edge.
 #[component]
 pub(super) async fn section(
     cx: &Cx,
@@ -187,8 +187,8 @@ pub(super) async fn section(
     })
 }
 
-// shortcut: the "Last 30 Days" window is a label, not a menu; crmx's menu changes nothing
-// shown either. Make it a menu when activity data has dates.
+// shortcut: the "Last 30 Days" window is a label, not a menu; make it a menu
+// when activity data has dates.
 #[component]
 async fn section_heading(cx: &Cx, title: &'static str, window: bool) -> Result<impl View> {
     Ok(view! {
@@ -206,7 +206,7 @@ async fn section_heading(cx: &Cx, title: &'static str, window: bool) -> Result<i
     })
 }
 
-/// crmx's `SegmentBar` at 63 cells in one tone, as Pipeline Health draws it.
+/// The segment bar at 63 cells in one tone, as Pipeline Health draws it.
 #[component]
 async fn health_bar(cx: &Cx, percent: u8, tone: &'static str) -> Result<impl View> {
     const CELLS: usize = 63;

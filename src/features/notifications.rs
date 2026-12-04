@@ -1,4 +1,4 @@
-//! Notifications to the Current User, converted from crmx's `data/notifications.ts`. The
+//! Notifications to the Current User: demo data compiled into the binary. The
 //! messages cover the five kinds (mention, Stage change, alert, update, invite); nothing
 //! renders by kind, so the kind isn't stored. Which are read is stored in Postgres (ADR 0002).
 
@@ -73,7 +73,7 @@ pub const NOTIFICATIONS: [Notification; 7] = [
 // The unread count is drawn as one sliding digit.
 const _: () = assert!(NOTIFICATIONS.len() < 10);
 
-/// crmx starts with the first three unread.
+/// The demo starts with the first three unread.
 const FIRST_UNREAD: u64 = 0b111;
 
 // shortcut: read state is shared by every visitor (there is one Current User until sign-in) and

@@ -115,7 +115,7 @@
   --faint: #454545;
   --soft: #a4a4a4;
   --chip: #cfcfcf;
-  /* crmx's CountBadge edge. */
+  /* Count badge edge. */
   --count-border: #414141;
   --count-edge: #0e0e0e;
   --icon: #d0d4dd;
@@ -127,7 +127,7 @@
   --track: #3a3a3a;
   --status: #16c89e;
   --sidebar-width: 254px;
-  /* crmx writes these inline in its button, badge and checkbox classes. */
+  /* Button, badge and checkbox details. */
   --muted-hover: #333333;
   --badge-border: #414141;
   --checkbox: #323232;

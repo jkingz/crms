@@ -39,7 +39,7 @@ Before acting, compare each item with the current `headRefOid` and when it was p
 
 Read the exact `path:line`. Grep the real callers. Reproduce a red check with the command CI ran: the AGENTS.md Checks chain. If you can't name the line or command that proves it, it isn't verified.
 
-Measure against what this repo decides: GLOSSARY.md terms, ADRs, `docs/implementation-plan.md`, and crmx's look (`../crmx`). Never invent a threshold, rule or precedent to justify a change or a decline. Cite one, or drop the claim.
+Measure against what this repo decides: GLOSSARY.md terms, ADRs, `docs/implementation-plan.md`, and the look in `docs/design.md`. Never invent a threshold, rule or precedent to justify a change or a decline. Cite one, or drop the claim.
 
 ## Yours or the repo's
 

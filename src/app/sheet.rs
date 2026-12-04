@@ -1,4 +1,4 @@
-//! crmx's `Sheet`: a right-hand panel over a backdrop, with a header holding a title and a close
+//! A sheet: a right-hand panel over a backdrop, with a header holding a title and a close
 //! link. It is always in the page so the runtime's morph flips `data-open` and the slide plays
 //! both ways. Closing is a link to the page URL without the sheet's query value.
 
@@ -13,11 +13,11 @@ use topcoat::{
 use crate::{app::button, icons};
 
 /// Shared by the panel and backdrop: hidden and inert when closed, sliding or fading on
-/// crmx's 350ms in / 250ms out curves.
+/// 350ms in / 250ms out curves.
 const MOTION: &str = "invisible transition-[translate,opacity,visibility] duration-250 ease-power3-in data-open:visible data-open:duration-350 data-open:ease-power3-out";
 
-// shortcut: focus isn't moved into the sheet on open or back to its opener on close (crmx does
-// both); add a small focus script when keyboard use is tested.
+// shortcut: focus isn't moved into the sheet on open or back to its opener on close; add a
+// small focus script when keyboard use is tested.
 #[component]
 pub async fn sheet(
     cx: &Cx,
@@ -68,6 +68,6 @@ pub async fn sheet(
     })
 }
 
-/// crmx's `SheetFooter`.
+/// A sheet's footer row.
 pub const FOOTER: &str =
     "border-line-strong flex h-[62px] shrink-0 items-center justify-between gap-2 border-t px-6";

@@ -33,7 +33,7 @@ use topcoat::{
     view::{View, view},
 };
 
-/// crmx's body font, a variable Geist (latin subset), served from `fonts/`.
+/// The body font, a variable Geist (latin subset), served from `fonts/`.
 const GEIST: Font = font! {
     "Geist",
     @font-face {
@@ -43,7 +43,7 @@ const GEIST: Font = font! {
     }
 };
 
-/// crmx's display face (Medium only).
+/// The display face (Medium only).
 const INTER_DISPLAY: Font = font! {
     "InterDisplay",
     @font-face {

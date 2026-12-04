@@ -1,4 +1,4 @@
-//! The notifications popover, laid out like crmx's `components/companies/header/notifications`.
+//! The Notifications popover from the header's bell.
 //! A native `popover` anchored to the bell. Signals hold the unread bits and count, so marking
 //! read updates the dots and count in place; a procedure stores it.
 
@@ -19,7 +19,7 @@ use crate::{
     icons,
 };
 
-/// Below the bell, right edges aligned, kept 1rem inside the viewport (crmx's collision padding).
+/// Below the bell, right edges aligned, kept 1rem inside the viewport.
 const POSITION: &str = "position-anchor: --notifications; inset: auto; margin: 0; top: calc(anchor(bottom) + 8px); right: min(anchor(right), calc(100vw - 1rem - min(400px, 100vw - 2rem)))";
 
 const TAB: &str = "group caption-style text-subtle hover:text-soft focus-visible:text-foreground aria-selected:border-foreground aria-selected:text-foreground -mb-px grid cursor-pointer border-b border-transparent py-3 text-center transition-[color,border-color] duration-150 ease-power3-out outline-none select-none";
@@ -152,7 +152,7 @@ async fn notification_item(
     let actor = notification.actor.map(owner);
     Ok(view! {
         <li :hidden=$(if only_unread.get() { unread.get() / bit % 2u64 == 0u64 } else { false }) class="relative">
-            // Marks it read, closes the popover, then opens the Company, as crmx does.
+            // Marks it read, closes the popover, then opens the Company.
             <a
                 (link_attrs(cx, href, prefetch_mode(cx)))
                 :data-unread=$(unread.get() / bit % 2u64 == 1u64)
@@ -209,7 +209,7 @@ async fn notification_item(
     })
 }
 
-/// crmx's `SlidingNumber` for one digit: a 0–9 column slid by CSS with a springy curve.
+/// A sliding number for one digit: a 0–9 column slid by CSS with a springy curve.
 #[component]
 async fn sliding_digit(cx: &Cx, value: &Signal<usize>) -> Result<impl View> {
     Ok(view! {

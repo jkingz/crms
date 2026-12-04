@@ -1,6 +1,6 @@
-// The command palette's browser-only parts (crmx's cmdk): Cmd/Ctrl+K, filtering, arrow keys,
+// The command palette's browser-only parts: Cmd/Ctrl+K, filtering, arrow keys,
 // Enter and reset on close. Each option carries its lowercase search text in data-search.
-// shortcut: substring match in list order, not cmdk's fuzzy ranking; rank if users ask.
+// shortcut: substring match in list order, not fuzzy ranking; rank if users ask.
 
 if (!window.crmsPaletteBound) {
   window.crmsPaletteBound = true;

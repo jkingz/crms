@@ -1,4 +1,4 @@
-//! The command palette, laid out like crmx's `components/companies/command-menu`. A native modal
+//! The command palette. A native modal
 //! `<dialog>` opened by Cmd/Ctrl+K or the header's Search button; `command-palette.js` filters
 //! the in-page list, so searching never reaches the server.
 
@@ -28,7 +28,7 @@ const HEADERS: [(&str, &str); 6] = [
     ("Last interaction", "hidden lg:block"),
 ];
 
-/// crmx's `CommandItem`; the script moves `aria-selected`.
+/// One result row; the script moves `aria-selected`.
 const ITEM: &str = "text-soft aria-selected:text-foreground aria-selected:bg-white/6 relative flex h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 text-[14px] leading-none transition-colors duration-150 ease-power3-out outline-none select-none";
 
 const KBD: &str = "caption-style border-line-strong bg-muted text-soft inline-flex h-5 min-w-5 items-center justify-center rounded-md border px-1.5 font-sans";
@@ -133,7 +133,7 @@ async fn command_row(
 ) -> Result<impl View> {
     let owner = owner(company.owner);
     let (shown, hidden) = split_tags(company.tags);
-    // What the search matches: name, Owner, Segment and Stages, as crmx's keywords.
+    // What the search matches: name, Owner, Segment and Stages.
     let search = std::iter::once(company.name)
         .chain([owner.name])
         .chain(company.tags.iter().map(|t| t.label()))

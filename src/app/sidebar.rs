@@ -1,4 +1,4 @@
-//! The sidebar, laid out like crmx's `components/_common/sidebar`. At `lg` and up it sits
+//! The sidebar. At `lg` and up it sits
 //! beside the page; below that it is a sheet the header's menu button slides in.
 
 use topcoat::{
@@ -11,7 +11,7 @@ use topcoat::{
 
 use crate::{app::button, features::companies::companies, icons};
 
-/// crmx counts 223 Companies beyond its built-in ones.
+/// The demo counts 223 Companies beyond its built-in ones.
 const BASE_COMPANY_COUNT: usize = 223;
 
 // (icon, label, count) for each section's nav items.

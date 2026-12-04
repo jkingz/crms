@@ -1,6 +1,6 @@
 # CRMS
 
-Sales CRM where account executives track the Companies they sell to. A Rust (Topcoat 0.12) rebuild of crmx's look; see [docs/implementation-plan.md](docs/implementation-plan.md) for where it stands and [README.md](README.md) for setup.
+Sales CRM where account executives track the Companies they sell to. Rust on Topcoat 0.12; see [docs/implementation-plan.md](docs/implementation-plan.md) for where it stands and [README.md](README.md) for setup.
 
 ## Rules
 
@@ -80,8 +80,8 @@ Tests need `DATABASE_URL` pointing at a Postgres server where the user can creat
 - **Vocabulary:** [GLOSSARY.md](GLOSSARY.md). Use its terms in code, UI copy and docs; each term lists the words it replaces. When a concept is new or changes meaning, update the glossary before the code.
 - **Build order:** [docs/implementation-plan.md](docs/implementation-plan.md), milestones M0–M8, each with a "done when".
 - **Decisions:** [docs/adr/](docs/adr/). Reversing one takes a new ADR that supersedes it.
-- **UI:** crmx at `../crmx` is the visual source of truth. Copy its look (tokens, layout, spacing, type, motion), never its code. Each UI milestone ends with crmx and CRMS screenshotted side by side at 1440 and 390 wide.
-- **Styling:** use only class names generated from the tokens in `styles.css` (copied from crmx's `app/globals.css`); raw hex colours live in `styles.css` only. A Tailwind class with no matching token generates no CSS and fails silently.
+- **UI:** [docs/design.md](docs/design.md) describes the look (tokens, type, layout, motion, parts). New screens follow it and the screens already built. Each UI milestone ends with screenshots at 1440 and 390 wide, checked against it.
+- **Styling:** use only class names generated from the tokens in `styles.css` (see docs/design.md); raw hex colours live in `styles.css` only. A Tailwind class with no matching token generates no CSS and fails silently.
 
 ## Before a new feature
 
