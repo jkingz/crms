@@ -1,6 +1,6 @@
 # CRMS
 
-A sales CRM where account executives track the Companies they sell to. Same domain as crmx; rebuilt in Rust (Topcoat).
+A sales CRM where account executives track the Companies they sell to. Built in Rust (Topcoat).
 
 ## Language
 
@@ -68,7 +68,7 @@ The sheet with one Owner's contact details, pipeline totals and Companies, opene
 _Avoid_: User page, account page
 
 **Activity Window**:
-How recently a Company must have had activity to show in the table: 7, 30, 60 or 90 days (default 90). The toolbar labels it "Last Activity", as crmx does. Measured from a Company's own days-since-activity count, not its Last Interaction date.
+How recently a Company must have had activity to show in the table: 7, 30, 60 or 90 days (default 90). The toolbar labels it "Last Activity". Measured from a Company's own days-since-activity count, not its Last Interaction date.
 _Avoid_: Date range, recency filter
 
 ### Inbox

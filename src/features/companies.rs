@@ -1,10 +1,5 @@
-//! Companies, Owners and Tags, converted from crmx's built-in data (see GLOSSARY.md). The
-//! built-in data is compiled in; Companies added with the form are stored in Postgres (ADR 0002).
-//!
-//! Cleaned to the glossary: every Company has exactly one Segment. crmx had five with
-//! none (United Airlines, Apple: Enterprise; Shopify, Zoom, HubSpot: Mid-Market, assigned
-//! by size) and three with two (Intercom, Snowflake: Mid-Market dropped; Google: Enterprise
-//! dropped, so the first listed is kept).
+//! Companies, Owners and Tags (see GLOSSARY.md). The demo data is compiled in; Companies added
+//! with the form are stored in Postgres (ADR 0002). Every Company has exactly one Segment.
 
 use std::sync::{PoisonError, RwLock};
 
@@ -51,7 +46,7 @@ pub enum Tone {
 }
 
 impl Tag {
-    /// Segments, then Stages, in crmx's order; the Stage filter offers all of them.
+    /// Segments, then Stages, in display order; the Stage filter offers all of them.
     pub const ALL: [Tag; 11] = [
         Tag::Segment(Segment::Enterprise),
         Tag::Segment(Segment::MidMarket),
@@ -120,7 +115,7 @@ pub enum Logo {
 }
 
 pub struct Company {
-    /// URL slug, crmx's id: `?company=<id>`.
+    /// URL slug: `?company=<id>`.
     pub id: &'static str,
     pub name: &'static str,
     pub logo: Logo,
@@ -138,7 +133,7 @@ pub struct Company {
     pub activity_days: u16,
 }
 
-/// The Current User; not one of the Owners. Same picture as crmx's `jensen.png`.
+/// The Current User; not one of the Owners.
 pub static CURRENT_USER: Owner = Owner {
     name: "Jensen Ackles",
     avatar: asset!("../../assets/avatars/avatar-1.png"),
@@ -156,7 +151,7 @@ pub fn profile_by_name(name: &str) -> Option<&'static Owner> {
     OWNERS.iter().find(|o| o.name == name)
 }
 
-/// crmx's roles: the Current User is Head of Sales, every third Owner a senior one.
+/// Demo roles: the Current User is Head of Sales, every third Owner a senior one.
 pub fn owner_role(name: &str) -> &'static str {
     match OWNERS.iter().position(|o| o.name == name) {
         None => "Head of Sales",
@@ -189,7 +184,7 @@ pub fn profile_totals(accounts: &[&Company]) -> (u32, u64, u8) {
 }
 
 /// Splits Tags into the ones shown in a row and a count of the rest: at most two, within a
-/// 20-character budget, but always at least one (crmx's `splitTags`).
+/// 20-character budget, but always at least one.
 pub fn split_tags(tags: &[Tag]) -> (&[Tag], usize) {
     let mut used = 0;
     let mut shown = 0;
@@ -218,7 +213,7 @@ pub fn format_money(value: u64) -> String {
     out
 }
 
-/// `"2026-02-21"` -> `"Feb 21"` (crmx abbreviates September to "Sept").
+/// `"2026-02-21"` -> `"Feb 21"` (September is abbreviated "Sept").
 pub fn format_date(iso: &str) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec",
@@ -231,7 +226,7 @@ pub fn format_date(iso: &str) -> String {
     format!("{} {}", MONTHS[month.clamp(1, 12) - 1], day)
 }
 
-/// The five ways crmx sorts the table. Numbers and dates sort high to low, names A to Z.
+/// The five ways the table sorts. Numbers and dates sort high to low, names A to Z.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum SortKey {
     #[default]
@@ -326,7 +321,7 @@ impl Filters {
         *self == Filters::default()
     }
 
-    /// How many filters differ from their default; the sort isn't a filter (crmx's `activeFilterCount`).
+    /// How many filters differ from their default; the sort isn't a filter.
     pub fn active_count(&self) -> usize {
         let default = Filters::default();
         [
@@ -392,7 +387,7 @@ fn encode(value: &str) -> String {
         .collect()
 }
 
-/// The Companies the table shows for `filters`, in order (crmx's `filterCompanies`).
+/// The Companies the table shows for `filters`, in order.
 pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
     let mut rows: Vec<_> = companies()
         .into_iter()
@@ -400,7 +395,7 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
         .filter(|c| filters.stage.is_none_or(|t| c.tags.contains(&t)))
         .filter(|c| c.activity_days <= filters.window)
         .collect();
-    // Stable, like crmx's: ties keep the built-in order.
+    // Stable: ties keep the built-in order.
     match filters.sort {
         SortKey::PipelineValue => rows.sort_by_key(|c| std::cmp::Reverse(c.pipeline_value)),
         SortKey::WinProbability => rows.sort_by_key(|c| std::cmp::Reverse(c.win_probability)),
@@ -413,12 +408,12 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
     rows
 }
 
-/// The Company with this URL id, whatever the filters show (crmx opens hidden ones too).
+/// The Company with this URL id, whatever the filters show (hidden ones open too).
 pub fn company_by_id(id: &str) -> Option<&'static Company> {
     companies().into_iter().find(|c| c.id == id)
 }
 
-/// crmx's made-up email and phone, derived from the Owner's place in [`OWNERS`].
+/// Demo email and phone, derived from the Owner's place in [`OWNERS`].
 pub fn owner_contact(name: &str) -> (String, String) {
     if name == CURRENT_USER.name {
         return (
@@ -432,13 +427,13 @@ pub fn owner_contact(name: &str) -> (String, String) {
     (email, phone)
 }
 
-/// Pipeline Health: Discovery, Evaluation and Procurement percents (crmx's `companyHealth`).
+/// Pipeline Health: Discovery, Evaluation and Procurement percents, derived from Win Probability.
 pub fn pipeline_health(company: &Company) -> [u8; 3] {
     let p = f64::from(company.win_probability);
     [0.372, 0.651, 0.372].map(|share| (p * share).round() as u8)
 }
 
-/// Activity counts derived from Open Deals (crmx's `companyActivity`).
+/// Activity counts derived from Open Deals.
 pub struct Activity {
     pub total: u32,
     pub touches: u32,
@@ -469,7 +464,7 @@ pub struct ScoreCard {
     pub stars: usize,
 }
 
-/// crmx shows the same Score Cards for every Company.
+/// The demo shows the same Score Cards for every Company.
 pub static SCORE_CARDS: [ScoreCard; 3] = [
     ScoreCard {
         title: "Business fit",
@@ -500,7 +495,7 @@ pub static SCORE_CARDS: [ScoreCard; 3] = [
     },
 ];
 
-/// `rows` as CSV with crmx's columns: CRLF line ends and a UTF-8 BOM so spreadsheets
+/// `rows` as CSV, one column per table column: CRLF line ends and a UTF-8 BOM so spreadsheets
 /// read accents correctly.
 pub fn companies_csv(rows: &[&Company]) -> String {
     let mut out = String::from(
@@ -614,10 +609,10 @@ pub static OWNERS: [Owner; 18] = [
     },
 ];
 
-/// crmx's fixed "today": a new Company's days since activity is measured from it.
+/// The demo's fixed "today": a new Company's days since activity is measured from it.
 pub const TODAY: &str = "2026-09-14";
 
-/// The Last Interaction kinds the New Company form offers (crmx's `INTERACTION_TYPES`).
+/// The Last Interaction kinds the New Company form offers.
 pub const INTERACTION_TYPES: [&str; 12] = [
     "Discovery",
     "Demo",
@@ -633,7 +628,7 @@ pub const INTERACTION_TYPES: [&str; 12] = [
     "Expansion",
 ];
 
-/// The image types and size a logo upload may have (crmx's `LogoUpload`).
+/// The image types and size a logo upload may have.
 pub const LOGO_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 pub const LOGO_MAX_BYTES: usize = 2 * 1024 * 1024;
 
@@ -671,8 +666,8 @@ pub struct NewCompany {
 }
 
 /// Validates and stores a new Company. A blank name, a bad logo or a full table is refused
-/// with crmx's message (the inner `Err`); other values fall back to the form's defaults, as
-/// crmx does. The outer `Err` is a database failure.
+/// with a message for the form (the inner `Err`); other values fall back to the form's
+/// defaults. The outer `Err` is a database failure.
 pub async fn add_company(
     input: NewCompany,
 ) -> sqlx::Result<Result<&'static Company, &'static str>> {
@@ -786,7 +781,7 @@ impl From<StoredCompany> for NewCompany {
     }
 }
 
-/// The New Company form's rules: values to a Company with this id, or crmx's message.
+/// The New Company form's rules: values to a Company with this id, or a message for the form.
 fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
     let name = input.name.trim();
     if name.is_empty() {
@@ -846,7 +841,7 @@ fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
             .trim()
             .parse::<u8>()
             .map_or(50, |v| v.min(100)),
-        // crmx's `DEFAULT_TREND`.
+        // The default Activity Trend for a new Company.
         trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
         last_interaction: Interaction {
             date: Box::leak(date.into_boxed_str()),
@@ -859,7 +854,7 @@ fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
     })
 }
 
-/// crmx's `slugify`: lower case, runs of spaces to `-`, other symbols dropped.
+/// Lower case, runs of spaces to `-`, other symbols dropped.
 fn slugify(name: &str) -> String {
     let mut out = String::new();
     for c in name.trim().to_lowercase().chars() {
@@ -1265,7 +1260,7 @@ mod tests {
     }
 
     #[test]
-    fn split_tags_matches_crmx() {
+    fn split_tags_keeps_two_within_budget() {
         // LVMH: Enterprise, Upsell, Expansion, Renewal
         let (shown, hidden) = split_tags(COMPANIES[0].tags);
         assert_eq!((shown.len(), hidden), (2, 2));
@@ -1532,7 +1527,7 @@ mod tests {
     }
 
     #[test]
-    fn profile_matches_crmx() {
+    fn profile_roles_accounts_and_totals() {
         assert_eq!(
             Filters::default().href_with_profile("Noah Lee"),
             "/?profile=Noah%20Lee"
@@ -1569,8 +1564,8 @@ mod tests {
     }
 
     #[test]
-    fn detail_numbers_match_crmx() {
-        // crmx: OWNERS[15] and companyHealth/companyActivity on Apple (82%, 6 deals).
+    fn detail_numbers() {
+        // OWNERS[15], and Pipeline Health and activity on Apple (82%, 6 deals).
         assert_eq!(
             owner_contact("Noah Lee"),
             (

@@ -1,4 +1,4 @@
-//! Icons copied from crmx's SVGs. Declare an `IconData` constant for each SVG icon you use.
+//! The app's SVG icons. Declare an `IconData` constant for each SVG icon you use.
 
 use topcoat::{icon::IconData, view::svg::ViewBox};
 

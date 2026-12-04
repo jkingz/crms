@@ -1,0 +1,49 @@
+# Design
+
+CRMS's look: a dark, dense, quiet tool UI. Neutral greys, one violet primary, colour reserved for Tags, status and trends. Every value below lives in `styles.css`; use the Tailwind classes it generates and never a raw hex outside it.
+
+## Colour
+
+| Role | Tokens | Use |
+| --- | --- | --- |
+| Surfaces | `background` #161616, `sidebar` #171717, `secondary` #1e1e1e, `card` #1b1d20, `muted` #2a2a2a, `popover` | Page, sidebar, buttons and inputs, cards, hover and selected states, overlays |
+| Text | `foreground` #f9fbff, `chip`, `soft` #a4a4a4, `muted-foreground` / `sidebar-foreground` #7f7f7f, `subtle` #676767, `faint` | Primary text, then four steps down for secondary text, labels, placeholders and disabled |
+| Lines | `border` #232323, `line-strong` / `input` #393939, `ring` #676767 | Table and panel rules, overlay and field edges, focus rings |
+| Primary | `primary` #4124fb, `--primary-hover` | One primary action per view (New Company, submit) |
+| Status | `success`, `warning`, `danger` / `destructive`, `status`, `trend`, `trend-muted`, `track` | Win Probability cells, errors, the selected-option dot, Activity Trend bars |
+| Tags | `--tag-<tone>-bg/-border/-text` for blue, purple, green, moss, red, orange, amber, teal, yellow, neutral | Segment and Stage labels; each Tag maps to one tone (see `Tag::tone`) |
+
+## Type
+
+- **Faces:** Geist (variable, body and UI) and Inter Display Medium (display), both self-hosted from `fonts/`.
+- **Scale:** small and flat. `h1` 16px medium, `h2` 16px semibold, `h3` 16px regular, `p` 14px, `.lead-style` 14px, `.caption-style` 12px, `.eyebrow-style` 12px uppercase with 1px tracking. Line height is 1 for UI text, 1.15 for paragraphs.
+
+## Space, shape and layout
+
+- **Radius:** `--radius` 0.5rem (`rounded-lg`); `sm`, `md` and `xl` step 4px, 2px and +4px from it. Buttons and badges are pills (`rounded-full`); overlays use `rounded-xl`.
+- **Rhythm:** 4px steps. Page gutters are 16px (`px-4`); sheets and dialogs pad 24px (`px-6`). Header row 14px vertical padding, sheet header 56px tall, sheet footer 62px.
+- **Shell:** a 254px sidebar beside the page from `lg` up; below `lg` it slides in as a sheet from the menu button.
+- **Breakpoints:** Tailwind's defaults. `sm` switches the toolbar menus for the mobile filter sheet and widens sheets; `md` and `lg` add command-palette columns.
+- **Depth:** raised buttons use a 1px dark outline plus faint inner highlights; overlays use `shadow-overlay` and a `black/60` backdrop with a 6px blur.
+
+## Motion
+
+- **Curves:** the `ease-power1` to `ease-power4` families and `ease-smooth-in-out`. Enter on `-out`, leave on `-in`.
+- **Durations:** 150ms for hover and colour, 200 to 250ms for popovers and dialogs, 350ms in and 250ms out for sheets.
+- **How:** CSS only, with `@starting-style` and `transition-behavior: allow-discrete` on native `<dialog>` and `popover`. No JS animation library.
+
+## Parts
+
+| Part | Where | Use |
+| --- | --- | --- |
+| Buttons | `app/button.rs` | `secondary` for most actions, `primary` once per view, `ghost` for low-weight actions (Reset, close), `nav` in the sidebar, `item` for list rows |
+| Sheet | `app/sheet.rs` | Right-hand panel for a Company Detail or Owner profile; open state in the URL (ADR 0001) |
+| Dialog | New Company, command palette | Native modal `<dialog>` centred, or a bottom sheet below `sm` (mobile filters) |
+| Popover | Filter menus, Notifications | Native `popover` anchored with CSS anchor positioning |
+| Tag | `app/companies.rs` | Segment or Stage label in its tone; at most two per row, then `+n` |
+| Field and select | New Company, mobile filters | 12px `soft` label over a 36px control on `secondary` with a `line-strong` edge |
+| Count badge | Sidebar, Notifications, mobile filters | 16px pill on `muted` with `chip` text |
+
+## Screenshots
+
+Each UI change ends with screenshots at 1440 and 390 wide, checked against this document and the screens already built.

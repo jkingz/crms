@@ -1,5 +1,5 @@
-// The New Company dialog's browser-only parts: logo preview, drop and checks (crmx's
-// LogoUpload), the live initial, the Win Probability readout, and reset on close.
+// The New Company dialog's browser-only parts: logo preview, drop and checks,
+// the live initial, the Win Probability readout, and reset on close.
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 const HINT = "PNG, JPG, WebP or SVG up to 2 MB. You can also drop a file here.";
 
@@ -13,7 +13,7 @@ function crmsLogo(input) {
   if (file && !LOGO_TYPES.includes(file.type)) error = "Use a PNG, JPG, WebP or SVG image.";
   else if (file && file.size > 2 * 1024 * 1024) error = "Keep the image under 2 MB.";
   if (error || !file) {
-    // An invalid file is dropped, like crmx; any earlier choice goes with it.
+    // An invalid file is dropped; any earlier choice goes with it.
     input.value = "";
     preview.removeAttribute("src");
     delete zone.dataset.hasLogo;
@@ -57,7 +57,7 @@ function crmsWin(input) {
   input.style.setProperty("--win", input.value + "%");
 }
 
-// crmx checks only the name before creating; the server checks everything again.
+// Only the name is checked before creating; the server checks everything again.
 function crmsNewCompanySubmit(event, form) {
   const name = form.elements.name;
   if (name.value.trim()) return;

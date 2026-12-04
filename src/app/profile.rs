@@ -1,4 +1,4 @@
-//! The Owner profile sheet, laid out like crmx's `components/companies/profile`.
+//! The Owner profile sheet.
 
 use topcoat::{
     Result,

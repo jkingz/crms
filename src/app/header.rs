@@ -1,4 +1,4 @@
-//! The page header, laid out like crmx's `components/companies/header`.
+//! The page header: title, tabs, search, Notifications and the Current User.
 
 use topcoat::{
     Result,
@@ -14,7 +14,7 @@ use crate::{
     icons,
 };
 
-// shortcut: the tabs are static with Companies selected; crmx's other tabs show no content either.
+// shortcut: the tabs are static with Companies selected; Deals and Forecast have no screens yet.
 const TABS: [&str; 3] = ["Companies", "Deals", "Forecast"];
 
 #[component]

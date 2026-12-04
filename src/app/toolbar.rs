@@ -1,4 +1,4 @@
-//! The toolbar above the table, laid out like crmx's `components/companies/toolbar`. Each
+//! The toolbar above the table: sort and filter menus, Export and New Company. Each
 //! menu option is a link to the page with that one value changed (ADR 0001).
 
 use topcoat::{
@@ -71,7 +71,7 @@ fn choice(label: &str, to: Filters, current: Filters) -> Choice {
     (label.to_owned(), to.href(), to == current)
 }
 
-/// crmx's `FilterMenu`: a split button opening a native popover of links.
+/// A filter menu: a split button opening a native popover of links.
 #[component]
 async fn filter_menu(
     cx: &Cx,
@@ -125,10 +125,10 @@ async fn filter_menu(
     })
 }
 
-/// crmx's `MobileFilters`: below `sm`, one button opens a bottom sheet of selects. The form
+/// Mobile filters: below `sm`, one button opens a bottom sheet of selects. The form
 /// GETs the page with the chosen values (ADR 0001); defaults have an empty value and are dropped.
-// shortcut: "Show N companies" counts the current view, not the unsubmitted choices (crmx updates
-// it live); count on the client if users ask.
+// shortcut: "Show N companies" counts the current view, not the unsubmitted choices ; count on
+// the client if users ask.
 #[component]
 async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl View> {
     let f = filters;
@@ -238,7 +238,7 @@ fn opt(label: String, value: String, selected: bool) -> Opt {
     (label, value, selected)
 }
 
-/// crmx's `Field` around a native `<select>` styled like its `SelectTrigger`.
+/// A labelled native `<select>`, styled like the form selects.
 #[component]
 async fn filter_select(
     cx: &Cx,

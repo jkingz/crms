@@ -1,4 +1,4 @@
-//! The companies table, laid out like crmx's `components/companies/table`.
+//! The companies table.
 
 use topcoat::{
     Result,
@@ -28,7 +28,7 @@ const COLUMNS: [(&str, &str); 9] = [
     ("Action", "justify-center"),
 ];
 
-/// crmx's activity-trend colouring: which of the 14 bars are bright.
+/// Activity Trend colouring: which of the 14 bars are bright.
 const TREND_BRIGHT: [bool; 14] = [
     false, true, true, false, true, true, false, true, false, true, false, true, true, false,
 ];
@@ -226,7 +226,7 @@ async fn company_row(
     })
 }
 
-/// crmx's checkbox faces, switched by the parent button's `aria-checked`.
+/// Checkbox faces, switched by the parent button's `aria-checked`.
 #[component]
 async fn checkbox_icons(cx: &Cx) -> Result<impl View> {
     Ok(view! {
@@ -236,7 +236,7 @@ async fn checkbox_icons(cx: &Cx) -> Result<impl View> {
     })
 }
 
-/// crmx's `Tag`; `small` is its `size="sm"`.
+/// A Tag label; `small` is the compact size.
 #[component]
 pub async fn tag_chip(cx: &Cx, tag: Tag, #[default] small: bool) -> Result<impl View> {
     // Whole class strings, so Tailwind's scan of this file finds every tone.
@@ -264,7 +264,7 @@ pub async fn tag_chip(cx: &Cx, tag: Tag, #[default] small: bool) -> Result<impl 
     })
 }
 
-/// crmx's `SegmentBar`: 17 cells, the filled ones coloured red, amber, then green by thirds.
+/// The segment bar: 17 cells, the filled ones coloured red, amber, then green by thirds.
 #[component]
 pub(super) async fn segment_bar(cx: &Cx, percent: u8, width: &'static str) -> Result<impl View> {
     const CELLS: usize = 17;
@@ -310,7 +310,7 @@ pub async fn company_logo(
     })
 }
 
-/// crmx's `Sparkline`: one bar per value, 1 to 14px tall. `class` sets the box height.
+/// A sparkline: one bar per value, 1 to 14px tall. `class` sets the box height.
 #[component]
 pub async fn sparkline(cx: &Cx, values: [u8; 14], class: &'static str) -> Result<impl View> {
     Ok(view! {

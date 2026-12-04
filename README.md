@@ -4,11 +4,11 @@
 
 A sales CRM where account executives track the Companies they sell to: filter and sort a pipeline, open a Company's detail, jump anywhere with a command palette. Written in Rust on [Topcoat](https://github.com/tokio-rs/topcoat) 0.12, server-rendered with a small browser runtime.
 
-CRMS is a rebuild of **crmx** (Next.js, kept beside this repo at `../crmx`). It reproduces crmx's look and nothing else: no React, Radix or zustand code is ported.
+The look is described in [docs/design.md](docs/design.md). The app ships with demo Companies, Owners and Notifications compiled in.
 
 ## Status
 
-**Milestone M0 (setup) is in progress.** The app builds, serves `/` and `/healthz`, and ships as a Docker image, but `/` is still Topcoat's starter page. None of crmx's screens exist yet.
+Progress lives in [GitHub Issues](https://github.com/jkingz/crms/issues); the milestones are below.
 
 | Milestone | Scope |
 | --- | --- |
@@ -29,7 +29,7 @@ Details and "done when" criteria: [docs/implementation-plan.md](docs/implementat
 | Concern | Choice |
 | --- | --- |
 | Framework | Topcoat 0.12 (module routing, `view!` macro, reactive signals in the browser) |
-| Styling | Tailwind CSS v4 through Topcoat's `tailwind` feature; tokens copied from crmx |
+| Styling | Tailwind CSS v4 through Topcoat's `tailwind` feature; tokens in `styles.css` ([docs/design.md](docs/design.md)) |
 | Overlays | Native `<dialog>` and `popover`, animated with CSS |
 | Data | Built-in sample data compiled in; added Companies and read Notifications in Neon Postgres via sqlx ([ADR 0002](docs/adr/0002-neon-postgres-stores-what-users-change.md)) |
 | Hosting | Docker on Render, deployed on every merge to `main` |
@@ -76,7 +76,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest 
 | `src/features.rs`, `src/features/` | Each feature's data and rules. Pages use features; features never import from `app` |
 | `src/icons.rs` | Hand-written SVG icons as `IconData` |
 | `migrations/` | SQL migrations, embedded in the binary and run at startup. A merged migration is never edited |
-| `styles.css` | Tailwind input and design tokens (from crmx's `app/globals.css`) |
+| `styles.css` | Tailwind input and design tokens (see docs/design.md) |
 | `docs/` | Implementation plan, ADRs, issue-tracker conventions |
 | `GLOSSARY.md` | The domain vocabulary: Company, Segment, Stage, Owner and the rest |
 
@@ -96,7 +96,7 @@ Read [AGENTS.md](AGENTS.md) first: working rules, the skill for each stage, and 
 - Use the words in [GLOSSARY.md](GLOSSARY.md) in code, UI copy and docs.
 - Decisions are recorded in [docs/adr/](docs/adr/); reversing one needs a new ADR.
 - Work is tracked in [GitHub Issues](https://github.com/jkingz/crms/issues), one branch and one PR per issue.
-- Each UI milestone ends with crmx and CRMS screenshotted side by side at 1440 and 390 px wide.
+- Each UI milestone ends with screenshots at 1440 and 390 px wide, checked against [docs/design.md](docs/design.md).
 
 ## License
 
