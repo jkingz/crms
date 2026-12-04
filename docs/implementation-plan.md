@@ -70,7 +70,7 @@ CRMS is a sales CRM in Rust on Topcoat 0.12. Its look is described in [design.md
 ### M8 — Database and sign-in
 
 - Neon Postgres (ADR 0002): store added Companies and read Notifications behind the same functions the pages call; users and sessions come with sign-in.
-- Email and password sign-in. Decide who sees which Companies (today: the Current User sees all).
+- Email and password sign-in, with open sign-up; every signed-in User sees every Company (ADR 0003).
 
 **Done when:** data survives a restart and a signed-out visitor is sent to sign in.
 

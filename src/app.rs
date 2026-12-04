@@ -2,6 +2,7 @@ mod button;
 mod command_palette;
 mod companies;
 mod detail;
+mod gate;
 mod header;
 mod healthz;
 mod new_company;
@@ -9,6 +10,7 @@ mod notifications;
 mod profile;
 mod sheet;
 mod sidebar;
+mod sign_up;
 mod theme;
 mod toolbar;
 mod welcome;
@@ -19,7 +21,7 @@ use crate::features::companies::{
 };
 use topcoat::{
     Result,
-    asset::{AssetBundle, RouterBuilderAssetExt, asset},
+    asset::{AssetBundle, AssetConfig, RouterBuilderAssetExt, asset},
     context::Cx,
     cookie::CookieLayer,
     font::{Font, font},
@@ -58,11 +60,16 @@ const INTER_DISPLAY: Font = font! {
 
 /// Builds the application's router.
 pub fn router() -> Router {
+    routes(AssetBundle::load().unwrap().into())
+}
+
+/// The router with `assets` for its asset URLs; tests pass ones that need no bundle on disk.
+fn routes(assets: AssetConfig) -> Router {
     // The pages and layouts of this module and its submodules, with paths derived
     // from the module tree.
     module_router!()
         .discover()
-        .assets(AssetBundle::load().unwrap())
+        .assets(assets)
         .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
@@ -119,6 +126,7 @@ fn filters(cx: &Cx) -> Result<Filters> {
 
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
+    gate::signed_in(cx).await?;
     let filters = filters(cx)?;
     // An unknown id opens nothing, like an unknown filter value.
     let q = query_params::<HomeQuery>(cx)?;
@@ -162,6 +170,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
 /// The form already checks the name and logo; this refuses what slips past it with a 400.
 #[route(POST "/companies", with(BodyLimit::max(3 * 1024 * 1024)))]
 async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
+    gate::signed_in(cx).await?;
     let mut input = NewCompany::default();
     while let Some(field) = form.next_field().await? {
         let name = field.name().unwrap_or_default().to_owned();
@@ -197,6 +206,7 @@ path_param!(id);
 /// An uploaded logo. Sandboxed so an SVG opened on its own can't run script on this origin.
 #[route(GET "/logos/{id}")]
 async fn logo(cx: &Cx) -> Result<impl IntoResponse> {
+    gate::signed_in(cx).await?;
     let Some(Logo::Uploaded {
         content_type,
         bytes,
@@ -220,6 +230,7 @@ async fn logo(cx: &Cx) -> Result<impl IntoResponse> {
 /// The rows the table shows for the same query string, as a CSV download.
 #[route(GET "/companies.csv")]
 async fn export_csv(cx: &Cx) -> Result<impl IntoResponse> {
+    gate::signed_in(cx).await?;
     let csv = companies_csv(&filter_companies(&filters(cx)?));
     Ok((
         [
@@ -231,4 +242,101 @@ async fn export_csv(cx: &Cx) -> Result<impl IntoResponse> {
         ],
         csv,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use topcoat::{
+        asset::{AssetConfig, MANIFEST_VERSION, Manifest, ManifestEntry, RawAsset},
+        router::{Body, StatusCode, header},
+    };
+
+    use super::routes;
+
+    /// Every `asset!` in this test binary, listed under its source path: enough to render
+    /// pages without bundling files first.
+    fn assets() -> AssetConfig {
+        let exe = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let assets = RawAsset::find_in_binary(&exe)
+            .into_iter()
+            .map(|a| ManifestEntry {
+                id: a.id(),
+                file: a.path().to_owned(),
+                hash: String::new(),
+                content_type: String::new(),
+            })
+            .collect();
+        AssetConfig::hosted_at(
+            "/assets",
+            Manifest {
+                version: MANIFEST_VERSION,
+                assets,
+            },
+        )
+    }
+
+    fn request(method: &str, path: &str) -> topcoat::router::request::Request {
+        http::Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::HOST, "localhost")
+            .header(header::ORIGIN, "http://localhost")
+            .body(Body::empty())
+            .unwrap()
+    }
+
+    #[sqlx::test]
+    async fn signed_out_visitors_go_to_welcome_and_new_users_get_in(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+
+        for (method, path) in [
+            ("GET", "/"),
+            ("GET", "/?company=apple"),
+            ("GET", "/companies.csv"),
+            ("GET", "/logos/apple"),
+            ("POST", "/companies"),
+        ] {
+            let mut req = request(method, path);
+            if method == "POST" {
+                // An empty but valid multipart form, so the request reaches the handler.
+                req.headers_mut().insert(
+                    header::CONTENT_TYPE,
+                    "multipart/form-data; boundary=x".parse().unwrap(),
+                );
+                *req.body_mut() = Body::from("--x--\r\n");
+            }
+            let res = app.handle(req).await;
+            assert_eq!(res.status(), StatusCode::SEE_OTHER, "{method} {path}");
+            assert_eq!(
+                res.headers()[header::LOCATION],
+                "/welcome",
+                "{method} {path}"
+            );
+        }
+        for path in ["/healthz", "/welcome", "/sign-up"] {
+            assert_eq!(
+                app.handle(request("GET", path)).await.status(),
+                StatusCode::OK,
+                "{path}"
+            );
+        }
+
+        let mut sign_up = request("POST", "/sign-up");
+        sign_up.headers_mut().insert(
+            header::CONTENT_TYPE,
+            "application/x-www-form-urlencoded".parse().unwrap(),
+        );
+        *sign_up.body_mut() = Body::from("name=Ana&email=ana%40example.com&password=correct+horse");
+        let res = app.handle(sign_up).await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()[header::LOCATION], "/");
+        let cookie = res.headers()[header::SET_COOKIE].to_str().unwrap();
+        let cookie = cookie.split(';').next().unwrap().to_owned();
+
+        let mut home = request("GET", "/");
+        home.headers_mut()
+            .insert(header::COOKIE, cookie.parse().unwrap());
+        assert_eq!(app.handle(home).await.status(), StatusCode::OK);
+    }
 }

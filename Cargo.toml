@@ -4,9 +4,15 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+argon2 = { version = "0.6.0", features = ["getrandom"] }
+serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate"] }
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread", "sync"] }
-topcoat = { version = "0.12.1", default-features = false, features = ["asset", "cookie", "discover", "font", "icon", "multipart", "router", "runtime", "serve", "tailwind", "view"] }
+topcoat = { version = "0.12.1", default-features = false, features = ["asset", "cookie", "discover", "font", "icon", "multipart", "router", "runtime", "serve", "session", "tailwind", "view"] }
+
+[dev-dependencies]
+# Builds requests for the router in tests.
+http = "1"
 
 [build-dependencies]
 topcoat = { version = "0.12.1", default-features = false, features = ["tailwind"] }
