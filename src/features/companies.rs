@@ -389,10 +389,10 @@ impl Filters {
             pairs.push(("owner", owner.to_owned()));
         }
         if let Some(team) = self.team {
-            pairs.push(format!("team={}", team.slug()));
+            pairs.push(("team", team.slug().to_owned()));
         }
         if let Some(segment) = self.segment {
-            pairs.push(format!("segment={}", encode(segment.label())));
+            pairs.push(("segment", segment.label().to_owned()));
         }
         if let Some(stage) = self.stage {
             pairs.push(("stage", stage.label().to_owned()));
