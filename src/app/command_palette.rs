@@ -36,7 +36,12 @@ const KBD: &str = "caption-style border-line-strong bg-muted text-soft inline-fl
 const TILE: &str = "bg-muted flex size-6 shrink-0 items-center justify-center rounded-md shadow-[0px_0px_0px_1px_var(--border)]";
 
 #[component]
-pub async fn command_palette(cx: &Cx, filters: Filters) -> Result<impl View> {
+pub async fn command_palette(
+    cx: &Cx,
+    filters: Filters,
+    /// The read-only Demo User gets no New Company action.
+    demo: bool,
+) -> Result<impl View> {
     Ok(view! {
         <script src=(asset!("../../assets/command-palette.js"))></script>
         <dialog
@@ -87,6 +92,7 @@ pub async fn command_palette(cx: &Cx, filters: Filters) -> Result<impl View> {
                             command_row(company: company, href: filters.href_with_company(company.id))
                         }
                     </div>
+                    if !demo {
                     <div data-separator="true" class="bg-line-strong -mx-1.5 my-1.5 h-px"></div>
                     <div data-group="actions" role="group" aria-labelledby="command-palette-actions">
                         <div id="command-palette-actions" class="text-faint px-2.5 pt-2 pb-1.5 text-[12px] leading-none font-medium tracking-[1px] uppercase">"Actions"</div>
@@ -108,6 +114,7 @@ pub async fn command_palette(cx: &Cx, filters: Filters) -> Result<impl View> {
                             "New Company"
                         </button>
                     </div>
+                    }
                 </div>
             </div>
             <div class="caption-style border-line-strong text-subtle flex h-10 items-center gap-4 border-t px-4">

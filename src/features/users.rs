@@ -27,6 +27,9 @@ pub async fn sign_up(
     if !valid_email(&email) {
         return Ok(Err("Enter a valid email address."));
     }
+    if email == DEMO_EMAIL {
+        return Ok(Err("A User with this email already exists."));
+    }
     if password.chars().count() < 8 {
         return Ok(Err("Use at least 8 characters for your password."));
     }
@@ -132,6 +135,22 @@ fn seconds(at: SystemTime) -> f64 {
         .as_secs_f64()
 }
 
+/// The Demo User's email: a reserved `.invalid` address, never a real inbox.
+pub const DEMO_EMAIL: &str = "demo@crms.invalid";
+
+/// The Demo User's id, created on first use. The stored hash is not a hash, so no password signs
+/// in as them.
+pub async fn demo_user() -> sqlx::Result<i64> {
+    sqlx::query_scalar(
+        "insert into users (name, email, password_hash) values ('Demo User', $1, '!')
+         on conflict (email) do update set password_hash = excluded.password_hash
+         returning id",
+    )
+    .bind(DEMO_EMAIL)
+    .fetch_one(pool())
+    .await
+}
+
 /// A signed-in User: the Current User of their own requests.
 #[derive(Clone)]
 pub struct User {
@@ -140,6 +159,11 @@ pub struct User {
 }
 
 impl User {
+    /// The read-only Demo User: may look at everything but change nothing.
+    pub fn is_demo(&self) -> bool {
+        self.email == DEMO_EMAIL
+    }
+
     /// Shown where an Owner has an avatar.
     pub fn initial(&self) -> String {
         self.name

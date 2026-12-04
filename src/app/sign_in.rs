@@ -33,7 +33,8 @@ struct SignInForm {
 #[page]
 async fn sign_in(cx: &Cx) -> Result<impl View> {
     let next = query_params::<SignInQuery>(cx)?.next.clone();
-    if gate::current_user(cx).await?.is_some() {
+    // The Demo User may sign up or sign in as themselves; that replaces the demo session.
+    if gate::current_user(cx).await?.is_some_and(|u| !u.is_demo()) {
         return Err(see_other(auth::safe_next(next.as_deref())).into());
     }
     Ok(view! { sign_in_form(email: String::new(), next: next, error: None) })

@@ -26,15 +26,18 @@ const TAB: &str = "group caption-style text-subtle hover:text-soft focus-visible
 
 #[procedure]
 async fn mark_notification_read(cx: &Cx, index: usize) -> Result<()> {
-    gate::signed_in(cx).await?;
-    mark_read(index).await?;
+    // Read state is shared, so the Demo User's marks show only until the page reloads.
+    if !gate::signed_in(cx).await?.is_demo() {
+        mark_read(index).await?;
+    }
     Ok(())
 }
 
 #[procedure]
 async fn mark_all_notifications_read(cx: &Cx) -> Result<()> {
-    gate::signed_in(cx).await?;
-    mark_all_read().await?;
+    if !gate::signed_in(cx).await?.is_demo() {
+        mark_all_read().await?;
+    }
     Ok(())
 }
 

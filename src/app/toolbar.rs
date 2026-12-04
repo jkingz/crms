@@ -23,6 +23,8 @@ pub async fn toolbar(
     filters: Filters,
     /// Companies in view, for the mobile sheet's submit button.
     count: usize,
+    /// The read-only Demo User sees a sign-up link where New Company would be.
+    demo: bool,
 ) -> Result<impl View> {
     let f = filters;
     let sorts: Vec<Choice> = SortKey::ALL
@@ -58,10 +60,17 @@ pub async fn toolbar(
                     icon(data: icons::SHARE, attrs: attributes! { aria-hidden="true" class="size-3" })
                     "Export"
                 </a>
-                <button type="button" commandfor="new-company" command="show-modal" class=(button::primary_sm())>
-                    icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
-                    "New Company"
-                </button>
+                if demo {
+                    <a href="/sign-up" class=(button::primary_sm())>
+                        icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
+                        "Sign up to add"
+                    </a>
+                } else {
+                    <button type="button" commandfor="new-company" command="show-modal" class=(button::primary_sm())>
+                        icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
+                        "New Company"
+                    </button>
+                }
             </div>
         </div>
     })
