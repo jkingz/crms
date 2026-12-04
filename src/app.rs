@@ -3,6 +3,7 @@ mod auth;
 mod button;
 mod command_palette;
 mod companies;
+mod deals;
 mod demo;
 mod detail;
 mod gate;
@@ -163,6 +164,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
                     profile: filters.href_with_profile(&user.name),
                     user: user.clone(),
                     filters: filters,
+                    title: "Companies",
+                    tab: 0,
                 )
                 toolbar::toolbar(filters: filters, count: count, demo: user.is_demo())
                 if !user.is_demo() {
@@ -177,7 +180,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
         </main>
         // Outside `main`, so an open sheet making `main` inert leaves the palette usable.
         command_palette::command_palette(filters: filters, demo: user.is_demo())
-        detail::company_detail(company: company, filters: filters)
+        detail::company_detail(company: company, filters: filters, close: filters.href())
         profile::owner_profile(person: profile, filters: filters)
     })
 }

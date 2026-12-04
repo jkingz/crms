@@ -9,7 +9,11 @@ use topcoat::{
     view::{View, attributes, component, view},
 };
 
-use crate::{app::button, features::companies::companies, icons};
+use crate::{
+    app::button,
+    features::{companies::companies, deals::open_deal_count},
+    icons,
+};
 
 /// The demo counts 223 Companies beyond its built-in ones.
 const BASE_COMPANY_COUNT: usize = 223;
@@ -85,7 +89,7 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
                             quiet: false,
                         )
                         for (data, label, count) in MAIN {
-                            nav_item(data: data, label: label, count: count, active: false, quiet: false)
+                            nav_item(data: data, label: label, count: if label == "Deals Board" { Some(open_deal_count()) } else { count }, active: false, quiet: false)
                         }
                     </ul>
                 </div>

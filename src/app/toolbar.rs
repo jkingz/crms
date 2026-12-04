@@ -15,7 +15,7 @@ use crate::{
 };
 
 /// One menu option: (label, href, selected).
-type Choice = (String, String, bool);
+pub type Choice = (String, String, bool);
 
 #[component]
 pub async fn toolbar(
@@ -82,7 +82,7 @@ fn choice(label: &str, to: Filters, current: Filters) -> Choice {
 
 /// A filter menu: a split button opening a native popover of links.
 #[component]
-async fn filter_menu(
+pub async fn filter_menu(
     cx: &Cx,
     id: &'static str,
     label: &'static str,

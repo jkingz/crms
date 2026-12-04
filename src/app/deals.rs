@@ -1,0 +1,152 @@
+//! The Deals Board: one column per Phase, one card per Deal.
+
+use topcoat::{
+    Result,
+    context::Cx,
+    router::{page, query_params},
+    runtime::{link_attrs, prefetch_mode, signal},
+    view::{View, component, view},
+};
+
+use crate::{
+    app::{
+        command_palette,
+        companies::company_logo,
+        detail, gate, header, sidebar,
+        toolbar::{Choice, filter_menu},
+    },
+    features::{
+        companies::{Filters, OWNERS, Tag, company_by_id, format_money, owner},
+        deals::{BoardFilters, Deal, Phase, filter_deals, segments},
+    },
+};
+
+#[query_params(error = bad_request)]
+struct DealsQuery {
+    owner: Option<String>,
+    segment: Option<String>,
+    /// The open Company Detail.
+    company: Option<String>,
+}
+
+#[page]
+async fn deals(cx: &Cx) -> Result<impl View> {
+    let user = gate::signed_in(cx).await?;
+    let q = query_params::<DealsQuery>(cx)?;
+    let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref());
+    let company = q.company.as_deref().and_then(company_by_id);
+    let nav_open = signal(cx, || false);
+    let rows = filter_deals(f.owner, f.segment);
+    let owners: Vec<Choice> = std::iter::once(None)
+        .chain(OWNERS.iter().map(|o| Some(o.name)))
+        .map(|owner| {
+            let to = BoardFilters { owner, ..f };
+            (owner.unwrap_or("All Owners").to_owned(), to.href(), to == f)
+        })
+        .collect();
+    let segment_choices: Vec<Choice> = std::iter::once(None)
+        .chain(segments().map(Some))
+        .map(|segment| {
+            let to = BoardFilters { segment, ..f };
+            let label = segment.map_or("Any", |s| Tag::Segment(s).label());
+            (label.to_owned(), to.href(), to == f)
+        })
+        .collect();
+    // The other pages' links (profile, palette, Notifications) open on the Companies table.
+    let table = Filters::default();
+    Ok(view! {
+        <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
+            sidebar::sidebar(open: &nav_open)
+            <section id="deals" class="flex min-h-0 min-w-0 flex-1 flex-col">
+                header::companies_header(
+                    nav_open: &nav_open,
+                    profile: table.href_with_profile(&user.name),
+                    user: user.clone(),
+                    filters: table,
+                    title: "Deals Board",
+                    tab: 1,
+                )
+                // shortcut: the menus show at every width instead of the mobile filter sheet, which
+                // submits to the Companies table; give the sheet an action if more filters come.
+                <div class="flex shrink-0 flex-wrap items-center gap-2 px-4 py-4">
+                    filter_menu(id: "deal-owner", label: "Filter", choices: owners)
+                    filter_menu(id: "deal-segment", label: "Segment", choices: segment_choices)
+                    if f != BoardFilters::default() {
+                        <a href="/deals" class=(crate::app::button::ghost_sm())>"Reset"</a>
+                    }
+                </div>
+                <div class="border-border flex min-h-0 flex-1 gap-3 overflow-x-auto border-t p-4">
+                    for phase in Phase::ALL {
+                        column(
+                            phase: phase,
+                            items: rows.iter().copied().filter(|d| d.phase == phase).collect(),
+                            filters: f,
+                        )
+                    }
+                </div>
+            </section>
+        </main>
+        command_palette::command_palette(filters: table, demo: user.is_demo())
+        detail::company_detail(company: company, filters: table, close: f.href())
+    })
+}
+
+#[component]
+async fn column(
+    cx: &Cx,
+    phase: Phase,
+    items: Vec<&'static Deal>,
+    filters: BoardFilters,
+) -> Result<impl View> {
+    let total: u64 = items.iter().map(|d| d.value).sum();
+    Ok(view! {
+        <section
+            aria-label=(phase.label())
+            class="bg-sidebar border-border flex w-[272px] shrink-0 flex-col rounded-lg border"
+        >
+            <div class="flex items-center justify-between gap-2 px-3 py-3">
+                <span class="flex items-center gap-2">
+                    <h2 class="caption-style text-foreground font-medium">(phase.label())</h2>
+                    <span class="caption-style bg-muted text-chip inline-flex h-4 min-w-6 shrink-0 items-center justify-center rounded-full border-[0.5px] border-(--badge-border) px-1 text-center shadow-[0px_0px_0px_0.5px_var(--edge)]">
+                        (items.len())
+                    </span>
+                </span>
+                <span class="caption-style text-subtle tabular-nums">"$" (format_money(total))</span>
+            </div>
+            <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
+                for deal in items {
+                    <li>
+                        deal_card(deal: deal, href: filters.href_with_company(deal.company.id))
+                    </li>
+                }
+            </ul>
+        </section>
+    })
+}
+
+#[component]
+async fn deal_card(cx: &Cx, deal: &'static Deal, href: String) -> Result<impl View> {
+    let owner = owner(deal.owner());
+    Ok(view! {
+        <a
+            (link_attrs(cx, href, prefetch_mode(cx)))
+            aria-label=(format!("{}, {}: open {} details", deal.name, deal.company.name, deal.company.name))
+            class="border-border bg-card hover:bg-muted flex flex-col gap-3 rounded-md border p-3 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+            <span class="flex items-center gap-2">
+                <span class="flex size-5 shrink-0 items-center justify-center">
+                    company_logo(company: deal.company, alt: String::new(), class: "size-5")
+                </span>
+                <span class="caption-style text-soft truncate">(deal.company.name)</span>
+            </span>
+            <span class="text-[14px] leading-tight">(deal.name)</span>
+            <span class="caption-style flex items-center justify-between gap-2">
+                <span class="text-foreground tabular-nums">"$" (format_money(deal.value))</span>
+                <span class="text-subtle flex min-w-0 items-center gap-1.5">
+                    <img src=(owner.avatar) alt="" class="size-4 shrink-0 rounded-full bg-(--avatar-bg)">
+                    <span class="truncate">(owner.name)</span>
+                </span>
+            </span>
+        </a>
+    })
+}
