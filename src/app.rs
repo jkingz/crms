@@ -399,13 +399,7 @@ mod tests {
         let res = app.handle(request("GET", "/api/v1/companies")).await;
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 
-        let session = cookie(
-            &app.handle(form(
-                "/sign-up",
-                "name=Ana&email=ana%40example.com&password=correct+horse",
-            ))
-            .await,
-        );
+        let token = api_token(&app).await;
         let mut cases: Vec<Filters> = SortKey::ALL
             .into_iter()
             .map(|sort| Filters {
@@ -425,16 +419,103 @@ mod tests {
         for filters in cases {
             // The page's own query string, pointed at the API.
             let path = filters.href().replacen('/', "/api/v1/companies", 1);
-            let res = app.handle(with(request("GET", &path), &session)).await;
+            let res = app.handle(bearer(request("GET", &path), &token)).await;
             assert_eq!(res.status(), StatusCode::OK, "{path}");
-            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
-                .await
-                .unwrap();
-            let rows: Vec<serde_json::Value> = serde_json::from_slice(&body).unwrap();
-            let ids: Vec<_> = rows.iter().map(|r| r["id"].as_str().unwrap()).collect();
+            let rows = json(res).await;
+            let ids: Vec<_> = rows
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["id"].as_str().unwrap())
+                .collect();
             let want: Vec<_> = filter_companies(&filters).iter().map(|c| c.id).collect();
             assert_eq!(ids, want, "{path}");
         }
+    }
+
+    #[sqlx::test]
+    async fn api_auth_trades_a_password_for_a_token_the_api_needs(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        // A browser session cookie doesn't open the API: only a bearer token does.
+        let browser = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+
+        // A wrong password and an unknown email get the same 401, with no token.
+        for body in [
+            r#"{"email":"ana@example.com","password":"wrong horse"}"#,
+            r#"{"email":"nobody@example.com","password":"correct horse"}"#,
+        ] {
+            let res = app.handle(json_post("/api/v1/auth", body)).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED, "{body}");
+        }
+
+        let list = || request("GET", "/api/v1/companies");
+        let token = api_token(&app).await;
+        for (req, status) in [
+            (list(), StatusCode::UNAUTHORIZED),
+            (with(list(), &browser), StatusCode::UNAUTHORIZED),
+            (bearer(list(), "not-a-token"), StatusCode::UNAUTHORIZED),
+            (bearer(list(), &token), StatusCode::OK),
+        ] {
+            assert_eq!(app.handle(req).await.status(), status);
+        }
+
+        // The token is a session: once its row is gone, it opens nothing.
+        sqlx::query("delete from sessions")
+            .execute(crate::features::db::pool())
+            .await
+            .unwrap();
+        assert_eq!(
+            app.handle(bearer(list(), &token)).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    /// Signs in Ana through `/api/v1/auth`, signing her up first if needed, and returns the token.
+    async fn api_token(app: &topcoat::router::Router) -> String {
+        let _ = crate::features::users::sign_up("Ana", "ana@example.com", "correct horse").await;
+        let res = app
+            .handle(json_post(
+                "/api/v1/auth",
+                r#"{"email":"ana@example.com","password":"correct horse"}"#,
+            ))
+            .await;
+        assert_eq!(res.status(), StatusCode::OK);
+        json(res).await["token"].as_str().unwrap().to_owned()
+    }
+
+    /// A JSON POST the way the mobile app sends it: no Origin header.
+    fn json_post(path: &str, body: &'static str) -> topcoat::router::request::Request {
+        let mut req = request("POST", path);
+        req.headers_mut().remove(header::ORIGIN);
+        req.headers_mut()
+            .insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+        *req.body_mut() = Body::from(body);
+        req
+    }
+
+    fn bearer(
+        mut req: topcoat::router::request::Request,
+        token: &str,
+    ) -> topcoat::router::request::Request {
+        req.headers_mut().insert(
+            header::AUTHORIZATION,
+            format!("Bearer {token}").parse().unwrap(),
+        );
+        req
+    }
+
+    async fn json(res: topcoat::router::response::Response) -> serde_json::Value {
+        let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        serde_json::from_slice(&body).unwrap()
     }
 
     fn form(path: &str, body: &'static str) -> topcoat::router::request::Request {
