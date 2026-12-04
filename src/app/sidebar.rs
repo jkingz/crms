@@ -9,7 +9,11 @@ use topcoat::{
     view::{View, attributes, component, view},
 };
 
-use crate::{app::button, features::companies::companies, icons};
+use crate::{
+    app::button,
+    features::companies::{Filters, Team, companies},
+    icons,
+};
 
 /// The demo counts 223 Companies beyond its built-in ones.
 const BASE_COMPANY_COUNT: usize = 223;
@@ -17,23 +21,18 @@ const BASE_COMPANY_COUNT: usize = 223;
 // (icon, label, count) for each section's nav items.
 type Item = (IconData, &'static str, Option<usize>);
 
-const MAIN: [Item; 5] = [
+// shortcut: these have no page yet; each becomes a link in its own ticket (#61, #62, #63, #65).
+const MAIN: [Item; 4] = [
     (icons::CLIPBOARD, "Deals Board", None),
-    (icons::BAR_CHART, "Forecast", Some(9)),
+    (icons::BAR_CHART, "Forecast", None),
     (icons::LIST, "Activities", None),
-    (icons::BOOK_CLOSED, "Contacts", Some(38)),
-    (icons::MAIL, "Email Sequences", None),
+    (icons::BOOK_CLOSED, "Contacts", None),
 ];
 
-const SECTIONS: [(&str, &[Item]); 3] = [
-    (
-        "Team",
-        &[
-            (icons::TARGET_05, "Strategic AEs", None),
-            (icons::TARGET_03, "Mid Market", None),
-            (icons::USERS, "SDR Team", None),
-        ],
-    ),
+/// Each Team's icon, in [`Team::ALL`] order.
+const TEAM_ICONS: [IconData; 3] = [icons::TARGET_05, icons::TARGET_03, icons::USERS];
+
+const SECTIONS: [(&str, &[Item]); 2] = [
     (
         "Reporting",
         &[
@@ -53,7 +52,7 @@ const SECTIONS: [(&str, &[Item]); 3] = [
 
 // shortcut: Esc doesn't close the sheet; add it with the mobile pass (#12).
 #[component]
-pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
+pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<impl View> {
     Ok(view! {
         <button
             type="button"
@@ -81,11 +80,27 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
                             data: icons::BUILDING,
                             label: "Companies",
                             count: Some(BASE_COMPANY_COUNT + companies().len()),
-                            active: true,
+                            href: Some("/".to_owned()),
+                            active: filters.team.is_none(),
                             quiet: false,
                         )
                         for (data, label, count) in MAIN {
-                            nav_item(data: data, label: label, count: count, active: false, quiet: false)
+                            nav_item(data: data, label: label, count: count, href: None, active: false, quiet: false)
+                        }
+                    </ul>
+                </div>
+                <div class="border-sidebar-border flex flex-col gap-1 border-b p-3">
+                    <span class="eyebrow-style text-faint block font-medium">"Team"</span>
+                    <ul class="flex flex-col">
+                        for (team, data) in Team::ALL.into_iter().zip(TEAM_ICONS) {
+                            nav_item(
+                                data: data,
+                                label: team.label(),
+                                count: None,
+                                href: Some(Filters { team: Some(team), ..Filters::default() }.href()),
+                                active: filters.team == Some(team),
+                                quiet: false,
+                            )
                         }
                     </ul>
                 </div>
@@ -94,7 +109,7 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
                         <span class="eyebrow-style text-faint block font-medium">(title)</span>
                         <ul class="flex flex-col">
                             for (data, label, count) in items.iter().cloned() {
-                                nav_item(data: data, label: label, count: count, active: false, quiet: false)
+                                nav_item(data: data, label: label, count: count, href: None, active: false, quiet: false)
                             }
                         </ul>
                     </div>
@@ -103,8 +118,6 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>) -> Result<impl View> {
 
             <div class="border-sidebar-border flex shrink-0 flex-col gap-1 border-t border-b p-3">
                 <ul class="flex flex-col">
-                    nav_item(data: icons::USER_PLUS, label: "Invite teammates", count: None, active: false, quiet: true)
-                    nav_item(data: icons::MESSAGE_QUESTION, label: "Help", count: None, active: false, quiet: true)
                     <li>
                         <form method="post" action="/sign-out">
                             <button type="submit" class=(button::nav(false, true))>
@@ -136,6 +149,8 @@ async fn nav_item(
     data: IconData,
     label: &'static str,
     count: Option<usize>,
+    /// `None` while the item has no page yet.
+    href: Option<String>,
     active: bool,
     quiet: bool,
 ) -> Result<impl View> {
@@ -146,19 +161,34 @@ async fn nav_item(
     };
     Ok(view! {
         <li class=(if active { "mb-0.75" } else { "" })>
-            <button
-                type="button"
-                aria-current=(active.then_some("page"))
-                class=(button::nav(active, quiet))
-            >
-                icon(data: data, attrs: attributes! { aria-hidden="true" class=(icon_class) })
-                <span class="min-w-0 flex-1 truncate text-left">(label)</span>
-                if let Some(count) = count {
-                    <span class="caption-style bg-muted text-chip inline-flex h-4 min-w-6 shrink-0 items-center justify-center rounded-full border-[0.5px] border-(--badge-border) px-1 text-center shadow-[0px_0px_0px_0.5px_var(--edge)]">
-                        (count)
-                    </span>
-                }
-            </button>
+            if let Some(href) = href {
+                <a href=(href) aria-current=(active.then_some("page")) class=(button::nav(active, quiet))>
+                    nav_body(data: data, icon_class: icon_class, label: label, count: count)
+                </a>
+            } else {
+                <button type="button" class=(button::nav(active, quiet))>
+                    nav_body(data: data, icon_class: icon_class, label: label, count: count)
+                </button>
+            }
         </li>
+    })
+}
+
+#[component]
+async fn nav_body(
+    cx: &Cx,
+    data: IconData,
+    icon_class: &'static str,
+    label: &'static str,
+    count: Option<usize>,
+) -> Result<impl View> {
+    Ok(view! {
+        icon(data: data, attrs: attributes! { aria-hidden="true" class=(icon_class) })
+        <span class="min-w-0 flex-1 truncate text-left">(label)</span>
+        if let Some(count) = count {
+            <span class="caption-style bg-muted text-chip inline-flex h-4 min-w-6 shrink-0 items-center justify-center rounded-full border-[0.5px] border-(--badge-border) px-1 text-center shadow-[0px_0px_0px_0.5px_var(--edge)]">
+                (count)
+            </span>
+        }
     })
 }
