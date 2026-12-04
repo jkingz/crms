@@ -32,24 +32,6 @@ const MAIN: [Item; 4] = [
 /// Each Team's icon, in [`Team::ALL`] order.
 const TEAM_ICONS: [IconData; 3] = [icons::TARGET_05, icons::TARGET_03, icons::USERS];
 
-const SECTIONS: [(&str, &[Item]); 2] = [
-    (
-        "Reporting",
-        &[
-            (icons::BAR_CHART_10, "Q1 Forecast", None),
-            (icons::ALERT_TRIANGLE, "Slipping Deals", None),
-        ],
-    ),
-    (
-        "Pipelines",
-        &[
-            (icons::DOT_YELLOW, "North America", None),
-            (icons::DOT_PINK, "EMEA Enterprise", None),
-            (icons::DOT_PURPLE, "APAC Expansion", None),
-        ],
-    ),
-];
-
 // shortcut: Esc doesn't close the sheet; add it with the mobile pass (#12).
 #[component]
 pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<impl View> {
@@ -89,7 +71,7 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<i
                         }
                     </ul>
                 </div>
-                <div class="border-sidebar-border flex flex-col gap-1 border-b p-3">
+                <div class="flex flex-col gap-1 p-3">
                     <span class="eyebrow-style text-faint block font-medium">"Team"</span>
                     <ul class="flex flex-col">
                         for (team, data) in Team::ALL.into_iter().zip(TEAM_ICONS) {
@@ -104,16 +86,6 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<i
                         }
                     </ul>
                 </div>
-                for (i, (title, items)) in SECTIONS.into_iter().enumerate() {
-                    <div class=(if i + 1 < SECTIONS.len() { "border-sidebar-border flex flex-col gap-1 border-b p-3" } else { "flex flex-col gap-1 p-3" })>
-                        <span class="eyebrow-style text-faint block font-medium">(title)</span>
-                        <ul class="flex flex-col">
-                            for (data, label, count) in items.iter().cloned() {
-                                nav_item(data: data, label: label, count: count, href: None, active: false, quiet: false)
-                            }
-                        </ul>
-                    </div>
-                }
             </nav>
 
             <div class="border-sidebar-border flex shrink-0 flex-col gap-1 border-t border-b p-3">
@@ -127,17 +99,6 @@ pub async fn sidebar(cx: &Cx, open: &Signal<bool>, filters: Filters) -> Result<i
                         </form>
                     </li>
                 </ul>
-            </div>
-
-            <div class="border-sidebar-border bg-sidebar-accent flex shrink-0 items-center justify-between gap-2 border-b p-4">
-                <div class="flex flex-col gap-2">
-                    <span class="lead-style block font-medium tracking-[-0.01em]">"14 Days"</span>
-                    <span class="caption-style text-subtle block">"Left on trials"</span>
-                </div>
-                <button type="button" class=(button::muted_md())>
-                    icon(data: icons::WALLET, attrs: attributes! { aria-hidden="true" class="size-3.5" })
-                    "Add Billings"
-                </button>
             </div>
         </aside>
     })
