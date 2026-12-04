@@ -10,7 +10,7 @@ use topcoat::{
 
 use crate::{
     app::{button, new_company::SELECT, sheet::FOOTER},
-    features::companies::{ACTIVITY_WINDOWS, Filters, OWNERS, SortKey, Tag},
+    features::companies::{ACTIVITY_WINDOWS, Filters, OWNERS, SortKey, Tag, Team},
     icons,
 };
 
@@ -35,8 +35,18 @@ pub async fn toolbar(
         .chain(OWNERS.iter().map(|o| Some(o.name)))
         .map(|owner| choice(owner.unwrap_or("All Owners"), Filters { owner, ..f }, f))
         .collect();
+    let segments: Vec<Choice> = std::iter::once(None)
+        .chain(Tag::ALL.into_iter().filter(|t| t.is_segment()).map(Some))
+        .map(|segment| {
+            choice(
+                segment.map_or("Any", Tag::label),
+                Filters { segment, ..f },
+                f,
+            )
+        })
+        .collect();
     let stages: Vec<Choice> = std::iter::once(None)
-        .chain(Tag::ALL.into_iter().map(Some))
+        .chain(Tag::ALL.into_iter().filter(|t| !t.is_segment()).map(Some))
         .map(|stage| choice(stage.map_or("Any", Tag::label), Filters { stage, ..f }, f))
         .collect();
     let windows: Vec<Choice> = ACTIVITY_WINDOWS
@@ -49,6 +59,7 @@ pub async fn toolbar(
             <div class="hidden min-w-0 flex-wrap gap-2 sm:flex">
                 filter_menu(id: "sort", label: "Sort by", choices: sorts)
                 filter_menu(id: "owner", label: "Filter", choices: owners)
+                filter_menu(id: "segment", label: "Segment", choices: segments)
                 filter_menu(id: "stage", label: "Stage", choices: stages)
                 filter_menu(id: "window", label: "Last Activity", choices: windows)
                 if !f.is_default() {
@@ -167,10 +178,26 @@ async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl 
                     .map(|o| opt(o.name.into(), o.name.into(), f.owner == Some(o.name))),
             )
             .collect();
+    let teams: Vec<Opt> = std::iter::once(opt("All Teams".into(), String::new(), f.team.is_none()))
+        .chain(
+            Team::ALL
+                .into_iter()
+                .map(|t| opt(t.label().into(), t.slug().into(), f.team == Some(t))),
+        )
+        .collect();
+    let segments: Vec<Opt> = std::iter::once(opt("Any".into(), String::new(), f.segment.is_none()))
+        .chain(
+            Tag::ALL
+                .into_iter()
+                .filter(|t| t.is_segment())
+                .map(|t| opt(t.label().into(), t.label().into(), f.segment == Some(t))),
+        )
+        .collect();
     let stages: Vec<Opt> = std::iter::once(opt("Any".into(), String::new(), f.stage.is_none()))
         .chain(
             Tag::ALL
                 .into_iter()
+                .filter(|t| !t.is_segment())
                 .map(|t| opt(t.label().into(), t.label().into(), f.stage == Some(t))),
         )
         .collect();
@@ -230,6 +257,8 @@ async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl 
                 <div class="flex max-h-[calc(85dvh-118px)] flex-col gap-4 overflow-y-auto p-4">
                     filter_select(id: "mobile-sort", name: "sort", label: "Sort by", options: sorts)
                     filter_select(id: "mobile-owner", name: "owner", label: "Account owner", options: owners)
+                    filter_select(id: "mobile-team", name: "team", label: "Team", options: teams)
+                    filter_select(id: "mobile-segment", name: "segment", label: "Segment", options: segments)
                     filter_select(id: "mobile-stage", name: "stage", label: "Stage", options: stages)
                     filter_select(id: "mobile-activity", name: "window", label: "Last activity", options: windows)
                 </div>
