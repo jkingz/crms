@@ -6,12 +6,23 @@ use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
     context::Cx,
-    router::{content::Json, error::unauthorized, header::AUTHORIZATION, request, route},
+    router::{
+        StatusCode,
+        content::Json,
+        error::{not_found, unauthorized},
+        header::AUTHORIZATION,
+        path_param, request, route,
+    },
     session::{SessionLifetime, Token},
 };
 
 use crate::features::{
-    companies::{Company, filter_companies},
+    companies::{
+        Company, SCORE_CARDS, company_activity, company_by_id, filter_companies, owner,
+        owner_contact, owner_role, pipeline_health, profile_accounts, profile_by_name,
+        profile_totals,
+    },
+    notifications::{NOTIFICATIONS, mark_all_read, mark_read, unread},
     users::{self, User},
 };
 
@@ -106,4 +117,203 @@ async fn companies(cx: &Cx) -> Result<Json<Vec<CompanyRow>>> {
     bearer_user(cx).await?;
     let rows = filter_companies(&super::filters(cx)?);
     Ok(Json(rows.into_iter().map(CompanyRow::from).collect()))
+}
+
+path_param!(id);
+path_param!(name);
+path_param!(index);
+
+#[derive(Serialize)]
+struct Contact {
+    name: &'static str,
+    role: &'static str,
+    email: String,
+    phone: String,
+}
+
+fn contact(name: &'static str) -> Contact {
+    let (email, phone) = owner_contact(name);
+    Contact {
+        name,
+        role: owner_role(name),
+        email,
+        phone,
+    }
+}
+
+#[derive(Serialize)]
+struct PipelineHealth {
+    /// Percents, as the sheet's three bars.
+    discovery: u8,
+    evaluation: u8,
+    procurement: u8,
+}
+
+#[derive(Serialize)]
+struct Activity {
+    total: u32,
+    touches: u32,
+    emails: u32,
+    meetings: u32,
+    calls: u32,
+}
+
+#[derive(Serialize)]
+struct ScoreCardJson {
+    title: &'static str,
+    description: &'static str,
+    reviewer: &'static str,
+    updated: &'static str,
+    verdict: &'static str,
+    stars: usize,
+}
+
+/// What the Company Detail sheet shows.
+#[derive(Serialize)]
+struct CompanyDetail {
+    #[serde(flatten)]
+    company: CompanyRow,
+    owner: Contact,
+    pipeline_health: PipelineHealth,
+    activity: Activity,
+    score_cards: Vec<ScoreCardJson>,
+}
+
+/// One Company's detail; an unknown id is 404.
+#[route(GET "/api/v1/companies/{id}")]
+async fn company(cx: &Cx) -> Result<Json<CompanyDetail>> {
+    bearer_user(cx).await?;
+    let Some(c) = company_by_id(id(cx)) else {
+        return Err(not_found().into());
+    };
+    let [discovery, evaluation, procurement] = pipeline_health(c);
+    let a = company_activity(c);
+    Ok(Json(CompanyDetail {
+        company: c.into(),
+        owner: contact(owner(c.owner).name),
+        pipeline_health: PipelineHealth {
+            discovery,
+            evaluation,
+            procurement,
+        },
+        activity: Activity {
+            total: a.total,
+            touches: a.touches,
+            emails: a.emails,
+            meetings: a.meetings,
+            calls: a.calls,
+        },
+        score_cards: SCORE_CARDS
+            .iter()
+            .map(|s| ScoreCardJson {
+                title: s.title,
+                description: s.description,
+                reviewer: s.reviewer,
+                updated: s.updated,
+                verdict: s.verdict,
+                stars: s.stars,
+            })
+            .collect(),
+    }))
+}
+
+#[derive(Serialize)]
+struct Totals {
+    accounts: usize,
+    open_deals: u32,
+    pipeline_value: u64,
+    /// Average Win Probability, rounded.
+    win_probability: u8,
+}
+
+/// What the Owner Profile sheet shows.
+#[derive(Serialize)]
+struct OwnerProfile {
+    #[serde(flatten)]
+    contact: Contact,
+    totals: Totals,
+    /// By Pipeline Value, largest first.
+    accounts: Vec<CompanyRow>,
+}
+
+/// One Owner's profile; an unknown name is 404.
+// shortcut: no Current User profile ("Team pipeline", every Company); add /api/v1/me when the app
+// shows one.
+#[route(GET "/api/v1/owners/{name}")]
+async fn owner_profile(cx: &Cx) -> Result<Json<OwnerProfile>> {
+    bearer_user(cx).await?;
+    let Some(o) = profile_by_name(name(cx)) else {
+        return Err(not_found().into());
+    };
+    let accounts = profile_accounts(Some(o.name));
+    let (open_deals, pipeline_value, win_probability) = profile_totals(&accounts);
+    Ok(Json(OwnerProfile {
+        contact: contact(o.name),
+        totals: Totals {
+            accounts: accounts.len(),
+            open_deals,
+            pipeline_value,
+            win_probability,
+        },
+        accounts: accounts.into_iter().map(CompanyRow::from).collect(),
+    }))
+}
+
+#[derive(Serialize)]
+struct NotificationJson {
+    /// Its place in the list; mark it read at `/api/v1/notifications/{index}/read`.
+    index: usize,
+    /// An Owner name; alerts have none.
+    actor: Option<&'static str>,
+    company: &'static str,
+    company_name: Option<&'static str>,
+    message: &'static str,
+    quote: Option<&'static str>,
+    time: &'static str,
+    unread: bool,
+}
+
+/// The Notifications popover's list, newest first.
+#[route(GET "/api/v1/notifications")]
+async fn notifications(cx: &Cx) -> Result<Json<Vec<NotificationJson>>> {
+    bearer_user(cx).await?;
+    let bits = unread();
+    Ok(Json(
+        NOTIFICATIONS
+            .iter()
+            .enumerate()
+            .map(|(index, n)| NotificationJson {
+                index,
+                actor: n.actor,
+                company: n.company,
+                company_name: company_by_id(n.company).map(|c| c.name),
+                message: n.message,
+                quote: n.quote,
+                time: n.time,
+                unread: bits >> index & 1 == 1,
+            })
+            .collect(),
+    ))
+}
+
+/// Marks one Notification read; an unknown index is 404. The Demo User changes nothing.
+#[route(POST "/api/v1/notifications/{index}/read")]
+async fn read_notification(cx: &Cx) -> Result<StatusCode> {
+    let user = bearer_user(cx).await?;
+    let Some(i) = index(cx).parse().ok().filter(|i| *i < NOTIFICATIONS.len()) else {
+        return Err(not_found().into());
+    };
+    if !user.is_demo() {
+        mark_read(i).await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Marks every Notification read. The Demo User changes nothing.
+#[route(POST "/api/v1/notifications/read")]
+async fn read_all_notifications(cx: &Cx) -> Result<StatusCode> {
+    if !bearer_user(cx).await?.is_demo() {
+        mark_all_read().await?;
+    }
+    Ok(StatusCode::NO_CONTENT)
 }
