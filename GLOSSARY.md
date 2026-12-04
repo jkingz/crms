@@ -7,7 +7,7 @@ A sales CRM where account executives track the Companies they sell to. Built in 
 ### People
 
 **Owner**:
-The account executive responsible for a Company.
+The account executive responsible for a Company. Belongs to exactly one Team.
 _Avoid_: Rep, assignee, account manager
 
 **User**:
@@ -17,6 +17,10 @@ _Avoid_: Member, login ("account" means a Company here)
 **Current User**:
 The User signed in and viewing the CRM; may or may not be an Owner.
 _Avoid_: Me, viewer
+
+**Team**:
+A group of Owners: Strategic AEs, Mid Market or SDR Team. A Team in the sidebar opens the companies table filtered to its Owners. Not a Segment, even though "Mid Market" sounds like one.
+_Avoid_: Squad, group, pod
 
 ### Companies
 
@@ -36,7 +40,7 @@ _Avoid_: Pipeline stage, status
 The coloured label showing a Company's Segment or one of its Stages.
 
 **Open Deals**:
-The count of deals not yet won or lost with a Company.
+The count of a Company's Deals in an open Phase. For the built-in Companies the Deals add up to the stored figure; Companies added with New Company have no Deals and keep the figure entered.
 
 **Pipeline Value**:
 The summed value of a Company's Open Deals.
@@ -46,14 +50,14 @@ _Avoid_: Revenue, ARR
 The estimated chance, as a percent, that a Company's Open Deals close won.
 
 **Last Interaction**:
-The most recent recorded contact with a Company, with its date and a short label.
+A Company's newest Activity, with its date and a short label. Companies added with New Company have no Activities and keep the one entered.
 _Avoid_: Last activity, last touch
 
 **Trend**:
 A short series of recent activity counts for a Company, drawn as a sparkline.
 
 **Pipeline Health**:
-A Company's Win Probability split across the deal phases Discovery, Evaluation and Procurement, each shown as a percent bar.
+A Company's Win Probability split across the open Phases (Discovery, Evaluation and Procurement), each shown as a percent bar.
 
 **Score Card**:
 A reviewer's rating of a Company on one dimension (such as business or technical fit): a short verdict and zero to five stars.
@@ -72,8 +76,36 @@ The sheet with one Owner's contact details, pipeline totals and Companies, opene
 _Avoid_: User page, account page
 
 **Activity Window**:
-How recently a Company must have had activity to show in the table: 7, 30, 60 or 90 days (default 90). The toolbar labels it "Last Activity". Measured from a Company's own days-since-activity count, not its Last Interaction date.
+How recently a Company must have had activity to show in the table: 7, 30, 60 or 90 days (default 90). The toolbar labels it "Last Activity". Measured in days since a Company's newest Activity.
 _Avoid_: Date range, recency filter
+
+### Deals
+
+**Deal**:
+One sale in progress with a Company: a name, a value, a Win Probability, a close date, a Phase and an Owner.
+_Avoid_: Opportunity, oppty
+
+**Phase**:
+Where a Deal is in the pipeline: Discovery, Evaluation and Procurement are open; Won and Lost are closed. Not a Stage.
+_Avoid_: Pipeline stage, step, status
+
+**Deals Board**:
+The page (`/deals`) with one column per Phase and one card per Deal.
+_Avoid_: Kanban, pipeline view
+
+**Forecast**:
+The page (`/forecast`) that totals Deals closing in one quarter per Owner: Open (summed value of open Deals), Weighted (value times Win Probability) and Won.
+_Avoid_: Projection, quota
+
+### People at Companies
+
+**Contact**:
+A person at one Company: name, job title, email and phone. Listed at `/contacts`.
+_Avoid_: Lead, person, stakeholder
+
+**Activity**:
+A Call, Email, Meeting or Note logged with one Company by one Owner on a date. Listed newest first at `/activities`.
+_Avoid_: Interaction, touch, event
 
 ### Inbox
 
