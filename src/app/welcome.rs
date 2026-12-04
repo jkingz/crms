@@ -73,8 +73,11 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                         "Track Pipeline Value, Win Probability and the last time you talked, for every account you own. Filter to what needs you this week and open any Company in one click."
                     </p>
                     <div class="flex flex-wrap items-center gap-2">
-                        <a href="/sign-up" class=(button::primary_sm())>"Create your account"</a>
-                        <a href=(sign_in.as_str()) class=(button::secondary_sm())>"Sign in"</a>
+                        // A POST, so link prefetchers and crawlers don't open demo sessions.
+                        <form method="post" action="/demo">
+                            <button type="submit" class=(button::primary_sm())>"Try the demo"</button>
+                        </form>
+                        <a href="/sign-up" class=(button::secondary_sm())>"Create your account"</a>
                     </div>
                 </section>
 

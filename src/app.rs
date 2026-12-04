@@ -3,6 +3,7 @@ mod auth;
 mod button;
 mod command_palette;
 mod companies;
+mod demo;
 mod detail;
 mod gate;
 mod header;
@@ -32,7 +33,7 @@ use topcoat::{
     router::{
         BodyLimit, Router, RouterBuilderDiscoverExt, Slot,
         content::multipart::Multipart,
-        error::{SeeOther, bad_request, not_found, see_other},
+        error::{SeeOther, bad_request, forbidden, not_found, see_other},
         layout, module_router, page, path_param, query_params,
         response::IntoResponse,
         route,
@@ -163,8 +164,10 @@ async fn home(cx: &Cx) -> Result<impl View> {
                     user: user.clone(),
                     filters: filters,
                 )
-                toolbar::toolbar(filters: filters, count: count)
-                new_company::new_company(filters: filters)
+                toolbar::toolbar(filters: filters, count: count, demo: user.is_demo())
+                if !user.is_demo() {
+                    new_company::new_company(filters: filters)
+                }
                 companies::companies_table(
                     rows: rows,
                     filters: filters,
@@ -173,7 +176,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
             </section>
         </main>
         // Outside `main`, so an open sheet making `main` inert leaves the palette usable.
-        command_palette::command_palette(filters: filters)
+        command_palette::command_palette(filters: filters, demo: user.is_demo())
         detail::company_detail(company: company, filters: filters)
         profile::owner_profile(person: profile, filters: filters)
     })
@@ -183,7 +186,10 @@ async fn home(cx: &Cx) -> Result<impl View> {
 /// The form already checks the name and logo; this refuses what slips past it with a 400.
 #[route(POST "/companies", with(BodyLimit::max(3 * 1024 * 1024)))]
 async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
-    gate::signed_in(cx).await?;
+    // The Demo User is read-only: everyone shares the Companies (ADR 0003).
+    if gate::signed_in(cx).await?.is_demo() {
+        return Err(forbidden().into());
+    }
     let mut input = NewCompany::default();
     while let Some(field) = form.next_field().await? {
         let name = field.name().unwrap_or_default().to_owned();
@@ -435,6 +441,80 @@ mod tests {
             let want: Vec<_> = filter_companies(&filters).iter().map(|c| c.id).collect();
             assert_eq!(ids, want, "{path}");
         }
+    }
+
+    #[sqlx::test]
+    async fn the_demo_opens_from_the_landing_page_and_changes_nothing(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        assert!(
+            page(app.handle(request("GET", "/welcome")).await)
+                .await
+                .contains(r#"action="/demo""#)
+        );
+
+        let res = app.handle(form("/demo", "")).await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()[header::LOCATION], "/");
+        let demo = cookie(&res);
+        let home = page(app.handle(with(request("GET", "/"), &demo)).await).await;
+        assert!(home.contains("Open profile for Demo User"));
+        assert!(home.contains("Sign up to add") && !home.contains(r#"id="new-company""#));
+
+        // Adding a Company is refused, and none is added.
+        let before = crate::features::companies::companies().len();
+        let mut add = request("POST", "/companies");
+        add.headers_mut().insert(
+            header::CONTENT_TYPE,
+            "multipart/form-data; boundary=x".parse().unwrap(),
+        );
+        *add.body_mut() = Body::from(
+            "--x\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nSpam\r\n--x--\r\n",
+        );
+        assert_eq!(
+            app.handle(with(add, &demo)).await.status(),
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(crate::features::companies::companies().len(), before);
+
+        // A second click is the same Demo User; no password signs in as them, and nobody can
+        // sign up with their email.
+        assert_eq!(
+            crate::features::users::demo_user().await.unwrap(),
+            crate::features::users::demo_user().await.unwrap()
+        );
+        for password in ["!", "", "demo"] {
+            assert!(
+                crate::features::users::sign_in(crate::features::users::DEMO_EMAIL, password)
+                    .await
+                    .unwrap()
+                    .is_none()
+            );
+        }
+        assert!(
+            crate::features::users::sign_up(
+                "Mallory",
+                crate::features::users::DEMO_EMAIL,
+                "correct horse"
+            )
+            .await
+            .unwrap()
+            .is_err()
+        );
+
+        // The sign-up page stays open to the Demo User, so they can make a real account.
+        assert_eq!(
+            app.handle(with(request("GET", "/sign-up"), &demo))
+                .await
+                .status(),
+            StatusCode::OK
+        );
     }
 
     fn form(path: &str, body: &'static str) -> topcoat::router::request::Request {

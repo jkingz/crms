@@ -26,7 +26,8 @@ struct SignUpForm {
 
 #[page]
 async fn sign_up(cx: &Cx) -> Result<impl View> {
-    if gate::current_user(cx).await?.is_some() {
+    // The Demo User may sign up or sign in as themselves; that replaces the demo session.
+    if gate::current_user(cx).await?.is_some_and(|u| !u.is_demo()) {
         return Err(see_other("/").into());
     }
     Ok(view! { sign_up_form(name: String::new(), email: String::new(), error: None) })
