@@ -11,7 +11,7 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, companies::company_logo},
+    app::{button, companies::company_logo, gate},
     features::{
         companies::{Filters, company_by_id, owner},
         notifications::{NOTIFICATIONS, mark_all_read, mark_read, unread},
@@ -26,12 +26,14 @@ const TAB: &str = "group caption-style text-subtle hover:text-soft focus-visible
 
 #[procedure]
 async fn mark_notification_read(cx: &Cx, index: usize) -> Result<()> {
+    gate::signed_in(cx).await?;
     mark_read(index).await?;
     Ok(())
 }
 
 #[procedure]
 async fn mark_all_notifications_read(cx: &Cx) -> Result<()> {
+    gate::signed_in(cx).await?;
     mark_all_read().await?;
     Ok(())
 }

@@ -17,7 +17,7 @@ use crate::{
     icons,
 };
 
-const INPUT: &str = "flex h-9 w-full min-w-0 rounded-lg border border-line-strong bg-secondary px-3 text-[14px] leading-none text-foreground outline-none transition-[border-color] duration-150 ease-power3-out placeholder:text-subtle focus-visible:border-ring";
+pub const INPUT: &str = "flex h-9 w-full min-w-0 rounded-lg border border-line-strong bg-secondary px-3 text-[14px] leading-none text-foreground outline-none transition-[border-color] duration-150 ease-power3-out placeholder:text-subtle focus-visible:border-ring";
 
 /// The select-trigger look on a native `<select>`.
 // shortcut: the open list is the browser's own, not a styled popover with Owner avatars; switch

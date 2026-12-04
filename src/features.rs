@@ -4,3 +4,4 @@
 pub mod companies;
 pub mod db;
 pub mod notifications;
+pub mod users;

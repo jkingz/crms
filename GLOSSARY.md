@@ -10,8 +10,12 @@ A sales CRM where account executives track the Companies they sell to. Built in 
 The account executive responsible for a Company.
 _Avoid_: Rep, assignee, account manager
 
+**User**:
+A person who can sign in: a name, an email and a password. Signing up creates one. Every User sees every Company (ADR 0003).
+_Avoid_: Member, login ("account" means a Company here)
+
 **Current User**:
-The person signed in and viewing the CRM; may or may not be an Owner.
+The User signed in and viewing the CRM; may or may not be an Owner.
 _Avoid_: Me, viewer
 
 ### Companies
