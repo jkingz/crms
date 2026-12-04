@@ -10,6 +10,7 @@ mod profile;
 mod sheet;
 mod sidebar;
 mod toolbar;
+mod welcome;
 
 use crate::features::companies::{
     CURRENT_USER, Filters, Logo, NewCompany, add_company, companies_csv, company_by_id,
