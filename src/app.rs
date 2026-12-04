@@ -89,7 +89,8 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
             <head>
                 <meta charset="utf-8">
                 <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>"crms"</title>
+                <title>"CRMS"</title>
+                <link rel="icon" type="image/svg+xml" href=(asset!("../assets/favicon.svg"))>
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
                 topcoat::font::link(font: GEIST)
                 topcoat::font::link(font: INTER_DISPLAY)
