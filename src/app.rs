@@ -19,8 +19,8 @@ mod toolbar;
 mod welcome;
 
 use crate::features::companies::{
-    CURRENT_USER, Filters, Logo, NewCompany, add_company, companies_csv, company_by_id,
-    filter_companies, profile_by_name,
+    Filters, Logo, NewCompany, add_company, companies_csv, company_by_id, filter_companies,
+    profile_by_name,
 };
 use topcoat::{
     Result,
@@ -129,17 +129,25 @@ fn filters(cx: &Cx) -> Result<Filters> {
 
 #[page]
 async fn home(cx: &Cx) -> Result<impl View> {
-    gate::signed_in(cx).await?;
+    let user = gate::signed_in(cx).await?;
     let filters = filters(cx)?;
     // An unknown id opens nothing, like an unknown filter value.
     let q = query_params::<HomeQuery>(cx)?;
     let company = q.company.as_deref().and_then(company_by_id);
     // One sheet at a time: the app's links never carry both, and a hand-made URL shows the Company.
+    // shortcut: the Current User's profile is `?profile=<their name>`, so a User named like a demo
+    // Owner can't open that Owner's profile; give the Current User its own key if Owners become real.
     let profile = q
         .profile
         .as_deref()
-        .and_then(profile_by_name)
-        .filter(|_| company.is_none());
+        .filter(|_| company.is_none())
+        .and_then(|name| {
+            if name == user.name {
+                Some(profile::Person::CurrentUser(user.clone()))
+            } else {
+                profile_by_name(name).map(profile::Person::Owner)
+            }
+        });
     // Whether the sidebar sheet is open below `lg`.
     let nav_open = signal(cx, || false);
     let rows = filter_companies(&filters);
@@ -150,7 +158,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     nav_open: &nav_open,
-                    profile: filters.href_with_profile(CURRENT_USER.name),
+                    profile: filters.href_with_profile(&user.name),
+                    user: user.clone(),
                     filters: filters,
                 )
                 toolbar::toolbar(filters: filters, count: count)
@@ -346,6 +355,36 @@ mod tests {
                 .status(),
             StatusCode::OK
         );
+    }
+
+    #[sqlx::test]
+    async fn each_user_is_the_current_user_of_their_own_session(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let mut sessions = Vec::new();
+        for body in [
+            "name=Ana&email=ana%40example.com&password=correct+horse",
+            "name=Ben&email=ben%40example.com&password=battery+staple",
+        ] {
+            sessions.push(cookie(&app.handle(form("/sign-up", body)).await));
+        }
+        for (session, (me, other)) in sessions.iter().zip([("Ana", "Ben"), ("Ben", "Ana")]) {
+            // Their own profile opens with their name and email; the other's name is nowhere.
+            let res = app
+                .handle(with(request("GET", &format!("/?profile={me}")), session))
+                .await;
+            let html = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let html = String::from_utf8_lossy(&html);
+            assert!(html.contains(&format!("Open profile for {me}")), "{me}");
+            assert!(html.contains("My Profile"), "{me}");
+            assert!(
+                html.contains(&format!("{}@example.com", me.to_lowercase())),
+                "{me}"
+            );
+            assert!(!html.contains(other), "{me}");
+        }
     }
 
     fn form(path: &str, body: &'static str) -> topcoat::router::request::Request {
