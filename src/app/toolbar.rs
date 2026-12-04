@@ -10,7 +10,7 @@ use topcoat::{
 
 use crate::{
     app::{button, new_company::SELECT, sheet::FOOTER},
-    features::companies::{ACTIVITY_WINDOWS, Filters, OWNERS, SortKey, Tag},
+    features::companies::{ACTIVITY_WINDOWS, Filters, OWNERS, SortKey, Tag, Team},
     icons,
 };
 
@@ -172,6 +172,13 @@ async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl 
                     .map(|o| opt(o.name.into(), o.name.into(), f.owner == Some(o.name))),
             )
             .collect();
+    let teams: Vec<Opt> = std::iter::once(opt("All Teams".into(), String::new(), f.team.is_none()))
+        .chain(
+            Team::ALL
+                .into_iter()
+                .map(|t| opt(t.label().into(), t.slug().into(), f.team == Some(t))),
+        )
+        .collect();
     let segments: Vec<Opt> = std::iter::once(opt("Any".into(), String::new(), f.segment.is_none()))
         .chain(
             Tag::ALL
@@ -244,6 +251,7 @@ async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl 
                 <div class="flex max-h-[calc(85dvh-118px)] flex-col gap-4 overflow-y-auto p-4">
                     filter_select(id: "mobile-sort", name: "sort", label: "Sort by", options: sorts)
                     filter_select(id: "mobile-owner", name: "owner", label: "Account owner", options: owners)
+                    filter_select(id: "mobile-team", name: "team", label: "Team", options: teams)
                     filter_select(id: "mobile-segment", name: "segment", label: "Segment", options: segments)
                     filter_select(id: "mobile-stage", name: "stage", label: "Stage", options: stages)
                     filter_select(id: "mobile-activity", name: "window", label: "Last activity", options: windows)
