@@ -276,6 +276,7 @@ dependencies = [
  "argon2",
  "http",
  "serde",
+ "serde_json",
  "sqlx",
  "tokio",
  "topcoat",
