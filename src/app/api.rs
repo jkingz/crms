@@ -1,16 +1,67 @@
 //! The JSON API under `/api/v1`, for the mobile app: the same `features/` functions the pages call.
 
-use serde::Serialize;
+use std::time::SystemTime;
+
+use serde::{Deserialize, Serialize};
 use topcoat::{
     Result,
     context::Cx,
-    router::{content::Json, error::unauthorized, route},
+    router::{content::Json, error::unauthorized, header::AUTHORIZATION, request, route},
+    session::{SessionLifetime, Token},
 };
 
-use crate::{
-    app::gate,
-    features::companies::{Company, filter_companies},
+use crate::features::{
+    companies::{Company, filter_companies},
+    users::{self, User},
 };
+
+#[derive(Deserialize)]
+struct Credentials {
+    email: String,
+    password: String,
+}
+
+#[derive(Serialize)]
+struct Issued {
+    /// Sent back as `Authorization: Bearer <token>`.
+    token: String,
+}
+
+/// Trades an email and password for a bearer token: a session like a browser's, without the
+/// cookie. Only the token's hash is stored. A wrong email or password gets the same 401.
+#[route(POST "/api/v1/auth")]
+async fn auth(cx: &Cx, Json(input): Json<Credentials>) -> Result<Json<Issued>> {
+    let Some(user_id) = users::sign_in(&input.email, &input.password).await? else {
+        return Err(unauthorized().into());
+    };
+    let token = Token::random();
+    users::start_session(user_id, &token.hash()[..], expires_at()).await?;
+    Ok(Json(Issued {
+        token: token.encode(),
+    }))
+}
+
+/// The User whose bearer token the request carries; anyone else gets 401. Each use pushes the
+/// token a full lifetime ahead, so only idle tokens expire, as with browser sessions.
+async fn bearer_user(cx: &Cx) -> Result<User> {
+    let token = request::headers(cx)
+        .get(AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .and_then(|t| Token::decode(t.trim()).ok());
+    let Some(hash) = token.map(|t| t.hash()) else {
+        return Err(unauthorized().into());
+    };
+    let Some(user) = users::session_user(&hash[..]).await? else {
+        return Err(unauthorized().into());
+    };
+    users::extend_session(&hash[..], expires_at()).await?;
+    Ok(user)
+}
+
+fn expires_at() -> SystemTime {
+    SystemTime::now() + SessionLifetime::DEFAULT.0
+}
 
 /// One row of the Companies table.
 // shortcut: no logo URL; add one when the app's list shows logos.
@@ -49,13 +100,10 @@ impl From<&Company> for CompanyRow {
 }
 
 /// The rows the Companies page shows for the same `sort`, `owner`, `stage` and `window` query.
-/// Signed out gets 401, not the landing page.
+/// Without a valid bearer token, 401.
 #[route(GET "/api/v1/companies")]
 async fn companies(cx: &Cx) -> Result<Json<Vec<CompanyRow>>> {
-    // shortcut: session cookie only; bearer tokens come with /api/v1/auth (#18).
-    if gate::current_user(cx).await?.is_none() {
-        return Err(unauthorized().into());
-    }
+    bearer_user(cx).await?;
     let rows = filter_companies(&super::filters(cx)?);
     Ok(Json(rows.into_iter().map(CompanyRow::from).collect()))
 }
