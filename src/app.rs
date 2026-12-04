@@ -23,7 +23,7 @@ mod welcome;
 
 use crate::features::companies::{
     Filters, Logo, NewCompany, add_company, companies_csv, company_by_id, filter_companies,
-    profile_by_name,
+    keep_selected, profile_by_name, selected_ids,
 };
 use topcoat::{
     Result,
@@ -113,8 +113,10 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
 struct HomeQuery {
     sort: Option<String>,
     owner: Option<String>,
+    segment: Option<String>,
     stage: Option<String>,
     window: Option<String>,
+    team: Option<String>,
     /// Only the page reads these: the open Company Detail or Owner profile.
     company: Option<String>,
     profile: Option<String>,
@@ -127,6 +129,8 @@ fn filters(cx: &Cx) -> Result<Filters> {
         q.owner.as_deref(),
         q.stage.as_deref(),
         q.window.as_deref(),
+        q.team.as_deref(),
+        q.segment.as_deref(),
     ))
 }
 
@@ -157,7 +161,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
     let count = rows.len();
     Ok(view! {
         <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open)
+            sidebar::sidebar(open: &nav_open, filters: filters, current: "Companies")
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     nav_open: &nav_open,
@@ -249,11 +253,14 @@ async fn logo(cx: &Cx) -> Result<impl IntoResponse> {
     ))
 }
 
-/// The rows the table shows for the same query string, as a CSV download.
+/// The rows the table shows for the same query string, as a CSV download; with `id=` values,
+/// only those rows (Export selected).
 #[route(GET "/companies.csv")]
 async fn export_csv(cx: &Cx) -> Result<impl IntoResponse> {
     gate::signed_in(cx).await?;
-    let csv = companies_csv(&filter_companies(&filters(cx)?));
+    let query = topcoat::router::request::uri(cx).query().unwrap_or("");
+    let rows = keep_selected(filter_companies(&filters(cx)?), &selected_ids(query));
+    let csv = companies_csv(&rows);
     Ok((
         [
             ("content-type", "text/csv; charset=utf-8"),
@@ -400,7 +407,7 @@ mod tests {
     #[sqlx::test]
     async fn companies_api_returns_the_table_rows_for_the_same_query(db: sqlx::PgPool) {
         use crate::features::companies::{
-            ACTIVITY_WINDOWS, Filters, SortKey, Tag, filter_companies,
+            ACTIVITY_WINDOWS, Filters, SortKey, Tag, Team, filter_companies,
         };
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
@@ -416,10 +423,30 @@ mod tests {
                 ..Filters::default()
             })
             .collect();
-        cases.push(Filters::parse(None, Some("Noah Lee"), None, None));
-        cases.extend(Tag::ALL.into_iter().map(|stage| Filters {
-            stage: Some(stage),
+        cases.push(Filters::parse(
+            None,
+            Some("Noah Lee"),
+            None,
+            None,
+            None,
+            None,
+        ));
+        cases.extend(Team::ALL.into_iter().map(|team| Filters {
+            team: Some(team),
             ..Filters::default()
+        }));
+        cases.extend(Tag::ALL.into_iter().map(|tag| {
+            if tag.is_segment() {
+                Filters {
+                    segment: Some(tag),
+                    ..Filters::default()
+                }
+            } else {
+                Filters {
+                    stage: Some(tag),
+                    ..Filters::default()
+                }
+            }
         }));
         cases.extend(ACTIVITY_WINDOWS.into_iter().map(|window| Filters {
             window,

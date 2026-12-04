@@ -61,6 +61,10 @@ impl Tag {
         Tag::Stage(Stage::LandAndExpand),
     ];
 
+    pub fn is_segment(self) -> bool {
+        matches!(self, Tag::Segment(_))
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Tag::Segment(Segment::Enterprise) => "Enterprise",
@@ -95,6 +99,36 @@ impl Tag {
 pub struct Owner {
     pub name: &'static str,
     pub avatar: Asset,
+    pub team: Team,
+}
+
+/// A group of Owners; the sidebar's Team items filter the table to one (`?team=`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Team {
+    StrategicAes,
+    MidMarket,
+    Sdr,
+}
+
+impl Team {
+    pub const ALL: [Team; 3] = [Team::StrategicAes, Team::MidMarket, Team::Sdr];
+
+    /// The value in `?team=`.
+    pub fn slug(self) -> &'static str {
+        match self {
+            Team::StrategicAes => "strategic-aes",
+            Team::MidMarket => "mid-market",
+            Team::Sdr => "sdr",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Team::StrategicAes => "Strategic AEs",
+            Team::MidMarket => "Mid Market",
+            Team::Sdr => "SDR Team",
+        }
+    }
 }
 
 pub struct Interaction {
@@ -271,7 +305,11 @@ pub struct Filters {
     pub sort: SortKey,
     /// An Owner's name; `None` is all Owners.
     pub owner: Option<&'static str>,
-    /// A Segment or Stage; `None` is any.
+    /// `None` is every Team; combines with `owner`.
+    pub team: Option<Team>,
+    /// A Segment Tag; `None` is any.
+    pub segment: Option<Tag>,
+    /// A Stage Tag; `None` is any.
     pub stage: Option<Tag>,
     /// The Activity Window in days.
     pub window: u16,
@@ -282,6 +320,8 @@ impl Default for Filters {
         Filters {
             sort: SortKey::default(),
             owner: None,
+            team: None,
+            segment: None,
             stage: None,
             window: 90,
         }
@@ -295,6 +335,8 @@ impl Filters {
         owner: Option<&str>,
         stage: Option<&str>,
         window: Option<&str>,
+        team: Option<&str>,
+        segment: Option<&str>,
     ) -> Self {
         let default = Filters::default();
         Filters {
@@ -303,7 +345,13 @@ impl Filters {
                 .find(|k| Some(k.slug()) == sort)
                 .unwrap_or(default.sort),
             owner: OWNERS.iter().map(|o| o.name).find(|n| Some(*n) == owner),
-            stage: Tag::ALL.into_iter().find(|t| Some(t.label()) == stage),
+            team: Team::ALL.into_iter().find(|t| Some(t.slug()) == team),
+            segment: Tag::ALL
+                .into_iter()
+                .find(|t| t.is_segment() && Some(t.label()) == segment),
+            stage: Tag::ALL
+                .into_iter()
+                .find(|t| !t.is_segment() && Some(t.label()) == stage),
             window: ACTIVITY_WINDOWS
                 .into_iter()
                 .find(|w| window.and_then(|v| v.parse().ok()) == Some(*w))
@@ -320,6 +368,8 @@ impl Filters {
         let default = Filters::default();
         [
             self.owner.is_some(),
+            self.team.is_some(),
+            self.segment.is_some(),
             self.stage.is_some(),
             self.window != default.window,
         ]
@@ -328,22 +378,38 @@ impl Filters {
         .count()
     }
 
-    /// The page URL for these filters, leaving out defaults: `/?sort=name&window=30`.
-    pub fn href(&self) -> String {
+    /// The query values that differ from their default, not yet encoded.
+    pub fn pairs(&self) -> Vec<(&'static str, String)> {
         let default = Filters::default();
         let mut pairs = Vec::new();
         if self.sort != default.sort {
-            pairs.push(format!("sort={}", self.sort.slug()));
+            pairs.push(("sort", self.sort.slug().to_owned()));
         }
         if let Some(owner) = self.owner {
-            pairs.push(format!("owner={}", encode(owner)));
+            pairs.push(("owner", owner.to_owned()));
+        }
+        if let Some(team) = self.team {
+            pairs.push(("team", team.slug().to_owned()));
+        }
+        if let Some(segment) = self.segment {
+            pairs.push(("segment", segment.label().to_owned()));
         }
         if let Some(stage) = self.stage {
-            pairs.push(format!("stage={}", encode(stage.label())));
+            pairs.push(("stage", stage.label().to_owned()));
         }
         if self.window != default.window {
-            pairs.push(format!("window={}", self.window));
+            pairs.push(("window", self.window.to_string()));
         }
+        pairs
+    }
+
+    /// The page URL for these filters, leaving out defaults: `/?sort=name&window=30`.
+    pub fn href(&self) -> String {
+        let pairs: Vec<_> = self
+            .pairs()
+            .into_iter()
+            .map(|(k, v)| format!("{k}={}", encode(&v)))
+            .collect();
         if pairs.is_empty() {
             "/".to_owned()
         } else {
@@ -386,6 +452,8 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
     let mut rows: Vec<_> = companies()
         .into_iter()
         .filter(|c| filters.owner.is_none_or(|o| c.owner == o))
+        .filter(|c| filters.team.is_none_or(|t| owner(c.owner).team == t))
+        .filter(|c| filters.segment.is_none_or(|t| c.tags.contains(&t)))
         .filter(|c| filters.stage.is_none_or(|t| c.tags.contains(&t)))
         .filter(|c| c.activity_days <= filters.window)
         .collect();
@@ -400,6 +468,22 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
         SortKey::Name => rows.sort_by_key(|c| c.name),
     }
     rows
+}
+
+/// The `id=` values of a query string: the rows ticked for Export selected.
+pub fn selected_ids(query: &str) -> Vec<&str> {
+    query
+        .split('&')
+        .filter_map(|pair| pair.strip_prefix("id="))
+        .collect()
+}
+
+/// `rows` limited to `ids`, in table order; no ids keeps every row. Unknown ids match nothing.
+pub fn keep_selected<'a>(rows: Vec<&'a Company>, ids: &[&str]) -> Vec<&'a Company> {
+    if ids.is_empty() {
+        return rows;
+    }
+    rows.into_iter().filter(|c| ids.contains(&c.id)).collect()
 }
 
 /// The Company with this URL id, whatever the filters show (hidden ones open too).
@@ -526,74 +610,92 @@ pub static OWNERS: [Owner; 18] = [
     Owner {
         name: "Sarah Nguyen",
         avatar: asset!("../../assets/avatars/avatar-1.png"),
+        team: Team::StrategicAes,
     },
     Owner {
         name: "James Taylor",
         avatar: asset!("../../assets/avatars/avatar-2.png"),
+        team: Team::StrategicAes,
     },
     Owner {
         name: "Maria Keller",
         avatar: asset!("../../assets/avatars/avatar-3.png"),
+        team: Team::StrategicAes,
     },
     Owner {
         name: "Nia Jameson",
         avatar: asset!("../../assets/avatars/avatar-4.png"),
+        team: Team::StrategicAes,
     },
     Owner {
         name: "Alex Santos",
         avatar: asset!("../../assets/avatars/avatar-5.png"),
+        team: Team::StrategicAes,
     },
     Owner {
         name: "Mark Darnalds",
         avatar: asset!("../../assets/avatars/avatar-6.png"),
+        team: Team::StrategicAes,
     },
     Owner {
         name: "Drew Nash",
         avatar: asset!("../../assets/avatars/avatar-7.png"),
+        team: Team::MidMarket,
     },
     Owner {
         name: "Lina Wong",
         avatar: asset!("../../assets/avatars/avatar-8.png"),
+        team: Team::MidMarket,
     },
     Owner {
         name: "Jamie Fox",
         avatar: asset!("../../assets/avatars/avatar-9.png"),
+        team: Team::MidMarket,
     },
     Owner {
         name: "Kate Chen",
         avatar: asset!("../../assets/avatars/avatar-10.png"),
+        team: Team::MidMarket,
     },
     Owner {
         name: "Ricky Brown",
         avatar: asset!("../../assets/avatars/avatar-1.png"),
+        team: Team::MidMarket,
     },
     Owner {
         name: "Hannah Mills",
         avatar: asset!("../../assets/avatars/avatar-2.png"),
+        team: Team::MidMarket,
     },
     Owner {
         name: "Emma Green",
         avatar: asset!("../../assets/avatars/avatar-3.png"),
+        team: Team::Sdr,
     },
     Owner {
         name: "Oliver Chan",
         avatar: asset!("../../assets/avatars/avatar-4.png"),
+        team: Team::Sdr,
     },
     Owner {
         name: "Ava Brooks",
         avatar: asset!("../../assets/avatars/avatar-5.png"),
+        team: Team::Sdr,
     },
     Owner {
         name: "Noah Lee",
         avatar: asset!("../../assets/avatars/avatar-6.png"),
+        team: Team::Sdr,
     },
     Owner {
         name: "Grace Miller",
         avatar: asset!("../../assets/avatars/avatar-7.png"),
+        team: Team::Sdr,
     },
     Owner {
         name: "Chloe Park",
         avatar: asset!("../../assets/avatars/avatar-8.png"),
+        team: Team::Sdr,
     },
 ];
 
@@ -1286,12 +1388,30 @@ mod tests {
             ..Filters::default()
         });
         assert_eq!(rows, ["Stripe"]);
-        // A Segment is offered in the Stage filter too.
+    }
+
+    #[test]
+    fn filters_by_segment_and_keeps_segments_out_of_stage() {
         let smb = names(Filters {
-            stage: Some(Tag::Segment(Segment::Smb)),
+            segment: Some(Tag::Segment(Segment::Smb)),
             ..Filters::default()
         });
         assert!(smb.contains(&"Google") && smb.len() < 18);
+        for segment in Tag::ALL.into_iter().filter(|t| t.is_segment()) {
+            let f = Filters {
+                segment: Some(segment),
+                ..Filters::default()
+            };
+            assert!(
+                filter_companies(&f)
+                    .iter()
+                    .all(|c| c.tags.contains(&segment))
+            );
+            assert_eq!(f.active_count(), 1);
+        }
+        // Each list accepts only its own kind of Tag.
+        let f = Filters::parse(None, None, Some("SMB"), None, None, Some("Pilot"));
+        assert_eq!((f.stage, f.segment), (None, None));
     }
 
     #[test]
@@ -1310,7 +1430,7 @@ mod tests {
     #[test]
     fn active_count_ignores_sort() {
         assert_eq!(Filters::default().active_count(), 0);
-        let f = Filters::parse(Some("name"), Some("nope"), None, Some("30"));
+        let f = Filters::parse(Some("name"), Some("nope"), None, Some("30"), None, None);
         assert_eq!(f.active_count(), 1);
     }
 
@@ -1321,23 +1441,74 @@ mod tests {
             Some("Noah Lee"),
             Some("Land & Expand"),
             Some("30"),
+            Some("sdr"),
+            Some("SMB"),
         );
         assert_eq!(f.sort, SortKey::Name);
         assert_eq!(f.owner, Some("Noah Lee"));
         assert_eq!(f.stage, Some(Tag::Stage(Stage::LandAndExpand)));
         assert_eq!(f.window, 30);
-        let junk = Filters::parse(Some("price"), Some("Nobody"), Some("x"), Some("45"));
+        assert_eq!(f.team, Some(Team::Sdr));
+        assert_eq!(f.segment, Some(Tag::Segment(Segment::Smb)));
+        let junk = Filters::parse(
+            Some("price"),
+            Some("Nobody"),
+            Some("x"),
+            Some("45"),
+            Some("nope"),
+            Some("y"),
+        );
         assert!(junk.is_default());
     }
 
     #[test]
     fn href_round_trips_and_omits_defaults() {
         assert_eq!(Filters::default().href(), "/");
-        let f = Filters::parse(None, Some("Noah Lee"), Some("Land & Expand"), Some("7"));
+        let f = Filters::parse(
+            None,
+            Some("Noah Lee"),
+            Some("Land & Expand"),
+            Some("7"),
+            Some("mid-market"),
+            Some("Mid-Market"),
+        );
         assert_eq!(
             f.href(),
-            "/?owner=Noah%20Lee&stage=Land%20%26%20Expand&window=7"
+            "/?owner=Noah%20Lee&team=mid-market&segment=Mid-Market&stage=Land%20%26%20Expand&window=7"
         );
+    }
+
+    #[test]
+    fn team_filter_keeps_only_its_owners_companies() {
+        for team in Team::ALL {
+            let f = Filters {
+                team: Some(team),
+                ..Filters::default()
+            };
+            let rows = filter_companies(&f);
+            assert!(!rows.is_empty(), "{team:?}");
+            assert!(rows.iter().all(|c| owner(c.owner).team == team));
+            assert_eq!(f.active_count(), 1);
+        }
+        let all = filter_companies(&Filters::default()).len();
+        let split: usize = Team::ALL
+            .into_iter()
+            .map(|team| {
+                filter_companies(&Filters {
+                    team: Some(team),
+                    ..Filters::default()
+                })
+                .len()
+            })
+            .sum();
+        assert_eq!(split, all);
+        // Team and Owner combine: an Owner outside the Team leaves nothing.
+        let none = filter_companies(&Filters {
+            team: Some(Team::Sdr),
+            owner: Some(OWNERS[0].name),
+            ..Filters::default()
+        });
+        assert!(none.is_empty());
     }
 
     #[test]
@@ -1362,6 +1533,16 @@ mod tests {
         assert!(lines[0].starts_with("\u{FEFF}Company,Segment & Stage,"));
         assert!(lines[1].starts_with("Stripe,"), "{}", lines[1]);
         assert!(lines[1].contains(",Noah Lee,"));
+    }
+
+    #[test]
+    fn export_keeps_only_ticked_rows_in_table_order() {
+        let rows = filter_companies(&Filters::default());
+        assert_eq!(keep_selected(rows.clone(), &[]).len(), rows.len());
+        let ids = selected_ids("sort=name&id=stripe&id=nope&id=apple&idx=zoom");
+        assert_eq!(ids, ["stripe", "nope", "apple"]);
+        let kept: Vec<_> = keep_selected(rows, &ids).iter().map(|c| c.id).collect();
+        assert_eq!(kept, ["apple", "stripe"]); // Pipeline Value order; "nope" ignored
     }
 
     #[test]

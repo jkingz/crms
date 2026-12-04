@@ -56,7 +56,7 @@ async fn deals(cx: &Cx) -> Result<impl View> {
     let table = Filters::default();
     Ok(view! {
         <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open)
+            sidebar::sidebar(open: &nav_open, filters: table, current: "Deals Board")
             <section id="deals" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     nav_open: &nav_open,

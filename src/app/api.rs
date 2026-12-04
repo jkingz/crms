@@ -110,7 +110,7 @@ impl From<&Company> for CompanyRow {
     }
 }
 
-/// The rows the Companies page shows for the same `sort`, `owner`, `stage` and `window` query.
+/// The rows the Companies page shows for the same `sort`, `owner`, `segment`, `stage` and `window` query.
 /// Without a valid bearer token, 401.
 #[route(GET "/api/v1/companies")]
 async fn companies(cx: &Cx) -> Result<Json<Vec<CompanyRow>>> {
