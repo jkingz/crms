@@ -1,4 +1,4 @@
-//! The Owner profile sheet.
+//! The Owner Profile sheet, for an Owner or the Current User.
 
 use topcoat::{
     Result,
@@ -15,28 +15,39 @@ use crate::{
         detail::section,
         sheet::{FOOTER, sheet},
     },
-    features::companies::{
-        CURRENT_USER, Company, Filters, Owner, format_money, owner_contact, owner_role,
-        profile_accounts, profile_totals,
+    features::{
+        companies::{
+            Company, Filters, Owner, format_money, owner_contact, owner_role, profile_accounts,
+            profile_totals,
+        },
+        users::User,
     },
     icons,
 };
 
+/// Whose profile the sheet shows.
+#[derive(Clone)]
+pub enum Person {
+    Owner(&'static Owner),
+    CurrentUser(User),
+}
+
 #[component]
-pub async fn owner_profile(
-    cx: &Cx,
-    person: Option<&'static Owner>,
-    filters: Filters,
-) -> Result<impl View> {
+pub async fn owner_profile(cx: &Cx, person: Option<Person>, filters: Filters) -> Result<impl View> {
     let close = filters.href();
-    let me = person.is_some_and(|p| p.name == CURRENT_USER.name);
-    let accounts = person.map(|p| profile_accounts(p.name)).unwrap_or_default();
+    let open = person.is_some();
+    let owner = match &person {
+        Some(Person::Owner(o)) => Some(o.name),
+        _ => None,
+    };
+    let me = open && owner.is_none();
+    let accounts = if open {
+        profile_accounts(owner)
+    } else {
+        Vec::new()
+    };
     // "Filter table by owner" shows this Owner's rows; the Current User's button shows all.
-    let show = Filters {
-        owner: person.filter(|_| !me).map(|p| p.name),
-        ..filters
-    }
-    .href();
+    let show = Filters { owner, ..filters }.href();
     let action = if me {
         "Show all accounts"
     } else {
@@ -45,7 +56,7 @@ pub async fn owner_profile(
     Ok(view! {
         sheet(
             id: "owner-profile",
-            open: person.is_some(),
+            open: open,
             title: if me { "My Profile" } else { "Owner Profile" },
             glyph: icons::USERS,
             close: close.clone(),
@@ -73,16 +84,19 @@ pub async fn owner_profile(
 #[component]
 async fn profile_body(
     cx: &Cx,
-    person: &'static Owner,
+    person: Person,
     me: bool,
     accounts: Vec<&'static Company>,
     filters: Filters,
 ) -> Result<impl View> {
-    let (email, phone) = owner_contact(person.name);
-    let tel: String = phone
-        .chars()
-        .filter(|c| c.is_ascii_digit() || *c == '+')
-        .collect();
+    // The Current User has no phone number; Owners have demo ones.
+    let (name, email, phone) = match &person {
+        Person::Owner(o) => {
+            let (email, phone) = owner_contact(o.name);
+            (o.name.to_owned(), email, Some(phone))
+        }
+        Person::CurrentUser(u) => (u.name.clone(), u.email.clone(), None),
+    };
     let (deals, pipeline, win) = profile_totals(&accounts);
     let stats = [
         ("Accounts", accounts.len().to_string()),
@@ -92,14 +106,21 @@ async fn profile_body(
     ];
     Ok(view! {
         <div class="flex items-center gap-3 p-5 shadow-[inset_0_-1px_0_var(--line-strong)]">
-            <img
-                src=(person.avatar)
-                alt=""
-                class="size-[50px] shrink-0 rounded-full bg-(--avatar-bg) shadow-[0px_6.25px_6.25px_0px_rgba(15,15,15,0.24),0px_0px_0px_1.563px_var(--border)]"
-            >
+            if let Person::Owner(o) = &person {
+                <img
+                    src=(o.avatar)
+                    alt=""
+                    class="size-[50px] shrink-0 rounded-full bg-(--avatar-bg) shadow-[0px_6.25px_6.25px_0px_rgba(15,15,15,0.24),0px_0px_0px_1.563px_var(--border)]"
+                >
+            } else if let Person::CurrentUser(u) = &person {
+                <span
+                    aria-hidden="true"
+                    class="h2-style text-soft flex size-[50px] shrink-0 items-center justify-center rounded-full bg-(--avatar-bg) shadow-[0px_6.25px_6.25px_0px_rgba(15,15,15,0.24),0px_0px_0px_1.563px_var(--border)]"
+                >(u.initial())</span>
+            }
             <div class="flex min-w-0 flex-col gap-2">
-                <h2 class="truncate">(person.name)</h2>
-                <span class="caption-style text-soft block truncate">(owner_role(person.name))</span>
+                <h2 class="truncate">(name.as_str())</h2>
+                <span class="caption-style text-soft block truncate">(owner_role(&name))</span>
             </div>
         </div>
 
@@ -111,10 +132,12 @@ async fn profile_body(
                     icon(data: icons::MAIL_04, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
                     (email)
                 </a>
-                <a href=(format!("tel:{tel}")) class="hover:text-soft ease-power3-in-out flex items-center gap-1 transition-colors duration-150">
-                    icon(data: icons::PHONE, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
-                    (phone)
-                </a>
+                if let Some(phone) = &phone {
+                    <a href=(format!("tel:{}", phone.chars().filter(|c| c.is_ascii_digit() || *c == '+').collect::<String>())) class="hover:text-soft ease-power3-in-out flex items-center gap-1 transition-colors duration-150">
+                        icon(data: icons::PHONE, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
+                        (phone.as_str())
+                    </a>
+                }
             </div>
         )
 

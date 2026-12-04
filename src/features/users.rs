@@ -132,15 +132,35 @@ fn seconds(at: SystemTime) -> f64 {
         .as_secs_f64()
 }
 
-/// The name of the User a session token hash belongs to, while the session is unexpired.
-pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<String>> {
-    sqlx::query_scalar(
-        "select u.name from sessions s join users u on u.id = s.user_id
+/// A signed-in User: the Current User of their own requests.
+#[derive(Clone)]
+pub struct User {
+    pub name: String,
+    pub email: String,
+}
+
+impl User {
+    /// Shown where an Owner has an avatar.
+    pub fn initial(&self) -> String {
+        self.name
+            .chars()
+            .next()
+            .unwrap_or_default()
+            .to_uppercase()
+            .to_string()
+    }
+}
+
+/// The User a session token hash belongs to, while the session is unexpired.
+pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
+    let row: Option<(String, String)> = sqlx::query_as(
+        "select u.name, u.email from sessions s join users u on u.id = s.user_id
          where s.token_hash = $1 and s.expires_at > now()",
     )
     .bind(token_hash)
     .fetch_optional(pool())
-    .await
+    .await?;
+    Ok(row.map(|(name, email)| User { name, email }))
 }
 
 // shortcut: a shape check, not delivery; confirm addresses by email when sign-in needs it.
@@ -219,7 +239,11 @@ mod tests {
         start_session(id, &old, SystemTime::now() - day)
             .await
             .unwrap();
-        assert_eq!(session_user(&live).await.unwrap(), Some("Ana".into()));
+        let ana = session_user(&live).await.unwrap().unwrap();
+        assert_eq!(
+            (&ana.name[..], &ana.email[..], &ana.initial()[..]),
+            ("Ana", "ana@example.com", "A")
+        );
         assert!(session_user(&old).await.unwrap().is_none());
         assert!(session_user(&[3u8; 32]).await.unwrap().is_none());
 

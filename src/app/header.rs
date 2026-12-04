@@ -10,7 +10,7 @@ use topcoat::{
 
 use crate::{
     app::{button, notifications::notifications, theme::theme_toggle},
-    features::companies::{CURRENT_USER, Filters},
+    features::{companies::Filters, users::User},
     icons,
 };
 
@@ -23,6 +23,7 @@ pub async fn companies_header(
     nav_open: &Signal<bool>,
     /// The Current User's profile.
     profile: String,
+    user: User,
     filters: Filters,
 ) -> Result<impl View> {
     Ok(view! {
@@ -59,15 +60,14 @@ pub async fn companies_header(
                     notifications(filters: filters)
                     <a
                         (link_attrs(cx, profile, prefetch_mode(cx)))
-                        aria-label=(format!("Open profile for {}", CURRENT_USER.name))
+                        aria-label=(format!("Open profile for {}", user.name))
                         class=(format!("{} caption-style h-[30px] gap-1.5 py-[5px] pr-[7px] pl-[5px] font-normal", button::secondary()))
                     >
-                        <img
-                            src=(CURRENT_USER.avatar)
-                            alt=""
-                            class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10"
-                        >
-                        <span class="hidden sm:inline">(CURRENT_USER.name)</span>
+                        <span
+                            aria-hidden="true"
+                            class="text-soft flex size-5 shrink-0 items-center justify-center rounded-full bg-(--avatar-bg) text-[11px] font-medium outline-1 -outline-offset-1 outline-ink/10"
+                        >(user.initial())</span>
+                        <span class="hidden sm:inline">(user.name.as_str())</span>
                     </a>
                 </div>
             </div>
