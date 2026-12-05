@@ -14,12 +14,11 @@ use crate::{
     icons,
 };
 
-// shortcut: Forecast has no page until #62.
 /// (label, page) for each tab.
 const TABS: [(&str, Option<&str>); 3] = [
     ("Companies", Some("/")),
     ("Deals", Some("/deals")),
-    ("Forecast", None),
+    ("Forecast", Some("/forecast")),
 ];
 
 #[component]
