@@ -116,7 +116,8 @@ pub fn filter_deals(owner: Option<&str>, segment: Option<Segment>) -> Vec<&'stat
         .collect()
 }
 
-/// The Deals Board's filters: the page state in the query string (ADR 0001).
+/// The Owner and Segment filters of the Deals Board and Contacts: page state in the query
+/// string (ADR 0001).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct BoardFilters {
     /// An Owner's name; `None` is all Owners.
@@ -144,6 +145,11 @@ impl BoardFilters {
 
     /// The board URL, leaving out defaults: `/deals?owner=Noah%20Lee`.
     pub fn href(&self) -> String {
+        self.href_at("/deals")
+    }
+
+    /// These filters on the page at `path`.
+    pub fn href_at(&self, path: &str) -> String {
         let mut pairs = Vec::new();
         if let Some(owner) = self.owner {
             pairs.push(format!("owner={}", encode(owner)));
@@ -152,18 +158,22 @@ impl BoardFilters {
             pairs.push(format!("segment={}", encode(Tag::Segment(segment).label())));
         }
         if pairs.is_empty() {
-            "/deals".to_owned()
+            path.to_owned()
         } else {
-            format!("/deals?{}", pairs.join("&"))
+            format!("{path}?{}", pairs.join("&"))
         }
     }
 
     /// [`BoardFilters::href`] with a Company Detail open.
     pub fn href_with_company(&self, id: &str) -> String {
-        let href = self.href();
-        let sep = if href.contains('?') { '&' } else { '?' };
-        format!("{href}{sep}company={}", encode(id))
+        with_company(&self.href(), id)
     }
+}
+
+/// `href` with a Company Detail open.
+pub fn with_company(href: &str, id: &str) -> String {
+    let sep = if href.contains('?') { '&' } else { '?' };
+    format!("{href}{sep}company={}", encode(id))
 }
 
 /// The Deals Board badge.

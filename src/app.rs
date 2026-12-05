@@ -3,6 +3,7 @@ mod auth;
 mod button;
 mod command_palette;
 mod companies;
+mod contacts;
 mod deals;
 mod demo;
 mod detail;
