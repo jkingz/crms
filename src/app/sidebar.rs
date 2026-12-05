@@ -22,13 +22,12 @@ use crate::{
 /// The demo counts 223 Companies beyond its built-in ones.
 const BASE_COMPANY_COUNT: usize = 223;
 
-// shortcut: a `None` page has none yet; it becomes a link in its own ticket (#65).
 /// (icon, label, page) for each main nav item; the label doubles as the page's title.
-const MAIN: [(IconData, &str, Option<&str>); 4] = [
-    (icons::CLIPBOARD, "Deals Board", Some("/deals")),
-    (icons::BAR_CHART, "Forecast", Some("/forecast")),
-    (icons::LIST, "Activities", None),
-    (icons::BOOK_CLOSED, "Contacts", Some("/contacts")),
+const MAIN: [(IconData, &str, &str); 4] = [
+    (icons::CLIPBOARD, "Deals Board", "/deals"),
+    (icons::BAR_CHART, "Forecast", "/forecast"),
+    (icons::LIST, "Activities", "/activities"),
+    (icons::BOOK_CLOSED, "Contacts", "/contacts"),
 ];
 
 /// Each Team's icon, in [`Team::ALL`] order.
@@ -76,7 +75,7 @@ pub async fn sidebar(
                             quiet: false,
                         )
                         for (data, label, href) in MAIN {
-                            nav_item(data: data, label: label, count: match label { "Deals Board" => Some(open_deal_count()), "Contacts" => Some(contacts().len()), _ => None }, href: href.map(str::to_owned), active: current == label, quiet: false)
+                            nav_item(data: data, label: label, count: match label { "Deals Board" => Some(open_deal_count()), "Contacts" => Some(contacts().len()), _ => None }, href: Some(href.to_owned()), active: current == label, quiet: false)
                         }
                     </ul>
                 </div>
