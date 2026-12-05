@@ -17,6 +17,7 @@ use topcoat::{
 };
 
 use crate::features::{
+    activities::last_interaction,
     companies::{
         Company, SCORE_CARDS, company_activity, company_by_id, filter_companies, owner,
         owner_contact, owner_role, pipeline_health, profile_accounts, profile_by_name,
@@ -87,13 +88,14 @@ struct CompanyRow {
     pipeline_value: u64,
     win_probability: u8,
     trend: [u8; 14],
-    last_interaction_date: &'static str,
+    last_interaction_date: String,
     last_interaction: &'static str,
     activity_days: u16,
 }
 
 impl From<&Company> for CompanyRow {
     fn from(c: &Company) -> Self {
+        let last = last_interaction(c);
         CompanyRow {
             id: c.id,
             name: c.name,
@@ -103,9 +105,9 @@ impl From<&Company> for CompanyRow {
             pipeline_value: c.pipeline_value,
             win_probability: c.win_probability,
             trend: c.trend,
-            last_interaction_date: c.last_interaction.date,
-            last_interaction: c.last_interaction.label,
-            activity_days: c.activity_days,
+            last_interaction_date: last.0,
+            last_interaction: last.1,
+            activity_days: last.2,
         }
     }
 }

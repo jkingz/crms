@@ -9,8 +9,11 @@ use topcoat::{
 };
 
 use crate::{
-    features::companies::{
-        Company, Filters, Logo, Tag, Tone, format_date, format_money, owner, split_tags,
+    features::{
+        activities::last_interaction,
+        companies::{
+            Company, Filters, Logo, Tag, Tone, format_date, format_money, owner, split_tags,
+        },
     },
     icons,
 };
@@ -133,6 +136,7 @@ async fn company_row(
     active: bool,
 ) -> Result<impl View> {
     let owner = owner(company.owner);
+    let last = last_interaction(company);
     let open = link_attrs(cx, href, prefetch_mode(cx));
     let (shown, hidden) = split_tags(company.tags);
     let cell = |i: usize| {
@@ -208,9 +212,9 @@ async fn company_row(
             <div role="cell" class=(cell(7))>
                 <span class="flex items-center gap-1">
                     icon(data: icons::CALENDAR, attrs: attributes! { class="text-foreground size-3.5 shrink-0" })
-                    <span class="tabular-nums">(format_date(company.last_interaction.date))</span>
+                    <span class="tabular-nums">(format_date(&last.0))</span>
                     <span aria-hidden="true" class="mx-[3px] h-2 w-px bg-ink/15"></span>
-                    (company.last_interaction.label)
+                    (last.1)
                 </span>
             </div>
             <div role="cell" class=(cell(8))>
