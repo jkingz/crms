@@ -7,6 +7,7 @@ mod contacts;
 mod deals;
 mod demo;
 mod detail;
+mod forecast;
 mod gate;
 mod header;
 mod healthz;

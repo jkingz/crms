@@ -3,7 +3,9 @@
 
 use std::sync::OnceLock;
 
-use crate::features::companies::{COMPANIES, Company, OWNERS, Segment, Tag, encode};
+use crate::features::companies::{
+    COMPANIES, Company, OWNERS, Segment, TODAY, Tag, day_number, encode,
+};
 
 /// Where a Deal is in the pipeline: the first three are open, Won and Lost are closed.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,6 +46,10 @@ pub struct Deal {
     pub company: &'static Company,
     pub name: &'static str,
     pub value: u64,
+    /// Percent, 0 to 100: the Company's for an open Deal, 100 if Won, 0 if Lost.
+    pub win_probability: u8,
+    /// Days from the demo's [`TODAY`]; negative is in the past.
+    pub close_in_days: i32,
     pub phase: Phase,
 }
 
@@ -51,6 +57,11 @@ impl Deal {
     /// The Company's Owner.
     pub fn owner(&self) -> &'static str {
         self.company.owner
+    }
+
+    /// The close date as days since 1970-01-01.
+    pub fn close_day(&self) -> i64 {
+        today() + i64::from(self.close_in_days)
     }
 }
 
@@ -93,6 +104,8 @@ fn build(companies: &'static [Company]) -> Vec<Deal> {
                 } else {
                     share
                 },
+                win_probability: c.win_probability,
+                close_in_days: 7 + ((ci * 17 + i * 41) % 170) as i32,
                 phase: OPEN[(ci + i) % OPEN.len()],
             });
         }
@@ -101,6 +114,8 @@ fn build(companies: &'static [Company]) -> Vec<Deal> {
             company: c,
             name: "First contract",
             value: share.max(25_000),
+            win_probability: if won { 100 } else { 0 },
+            close_in_days: -(5 + ((ci * 13) % 80) as i32),
             phase: if won { Phase::Won } else { Phase::Lost },
         });
     }
@@ -174,6 +189,129 @@ impl BoardFilters {
 pub fn with_company(href: &str, id: &str) -> String {
     let sep = if href.contains('?') { '&' } else { '?' };
     format!("{href}{sep}company={}", encode(id))
+}
+
+fn today() -> i64 {
+    day_number(TODAY).expect("TODAY is a valid date")
+}
+
+/// A calendar quarter, `q` from 1 to 4.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Quarter {
+    pub year: i32,
+    pub q: u8,
+}
+
+impl Quarter {
+    /// The quarter holding the demo's [`TODAY`].
+    pub fn current() -> Self {
+        let year = TODAY[0..4].parse().expect("TODAY is a valid date");
+        let month: u8 = TODAY[5..7].parse().expect("TODAY is a valid date");
+        Quarter {
+            year,
+            q: (month - 1) / 3 + 1,
+        }
+    }
+
+    /// `n` quarters later (earlier when negative).
+    pub fn offset(self, n: i32) -> Self {
+        let i = self.year * 4 + i32::from(self.q) - 1 + n;
+        Quarter {
+            year: i.div_euclid(4),
+            q: i.rem_euclid(4) as u8 + 1,
+        }
+    }
+
+    /// The quarters the Forecast offers: last, this and the next two, which hold every Deal.
+    pub fn choices() -> [Quarter; 4] {
+        let now = Quarter::current();
+        [now.offset(-1), now, now.offset(1), now.offset(2)]
+    }
+
+    /// Reads `?quarter=`; anything but a choice falls back to the current quarter.
+    pub fn parse(slug: Option<&str>) -> Self {
+        Quarter::choices()
+            .into_iter()
+            .find(|q| Some(q.slug().as_str()) == slug)
+            .unwrap_or_else(Quarter::current)
+    }
+
+    /// The value in `?quarter=`: `2026-Q3`.
+    pub fn slug(self) -> String {
+        format!("{}-Q{}", self.year, self.q)
+    }
+
+    pub fn label(self) -> String {
+        format!("Q{} {}", self.q, self.year)
+    }
+
+    pub fn href(self) -> String {
+        if self == Quarter::current() {
+            "/forecast".to_owned()
+        } else {
+            format!("/forecast?quarter={}", self.slug())
+        }
+    }
+
+    fn start(self) -> i64 {
+        let month = self.q * 3 - 2;
+        day_number(&format!("{:04}-{month:02}-01", self.year)).expect("a valid quarter start")
+    }
+
+    /// Whether a day (since 1970-01-01) falls in this quarter.
+    pub fn contains(self, day: i64) -> bool {
+        (self.start()..self.offset(1).start()).contains(&day)
+    }
+}
+
+/// One Forecast row: an Owner's Deals closing in a quarter.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ForecastRow {
+    pub owner: &'static str,
+    /// Summed value of open Deals.
+    pub open: u64,
+    /// Open value times Win Probability, in whole dollars.
+    pub weighted: u64,
+    /// Summed value of Won Deals.
+    pub won: u64,
+}
+
+/// One row per Owner with an open or Won Deal closing in `quarter` (in [`OWNERS`] order), and the total.
+pub fn forecast(quarter: Quarter) -> (Vec<ForecastRow>, ForecastRow) {
+    let rows: Vec<ForecastRow> = OWNERS
+        .iter()
+        .filter_map(|o| {
+            let mine: Vec<_> = deals()
+                .iter()
+                .filter(|d| d.owner() == o.name && quarter.contains(d.close_day()))
+                .collect();
+            let open = mine.iter().filter(|d| d.phase.is_open());
+            let row = ForecastRow {
+                owner: o.name,
+                open: open.clone().map(|d| d.value).sum(),
+                weighted: open
+                    .map(|d| d.value * u64::from(d.win_probability))
+                    .sum::<u64>()
+                    / 100,
+                won: mine
+                    .iter()
+                    .filter(|d| d.phase == Phase::Won)
+                    .map(|d| d.value)
+                    .sum(),
+            };
+            // A quarter with only Lost Deals adds nothing to forecast.
+            (row.open + row.won > 0).then_some(row)
+        })
+        .collect();
+    let total = rows
+        .iter()
+        .fold(ForecastRow::default(), |t, r| ForecastRow {
+            owner: "",
+            open: t.open + r.open,
+            weighted: t.weighted + r.weighted,
+            won: t.won + r.won,
+        });
+    (rows, total)
 }
 
 /// The Deals Board badge.
@@ -263,6 +401,86 @@ mod tests {
         assert_eq!(
             BoardFilters::parse(Some("Nobody"), Some("Pilot")),
             BoardFilters::default()
+        );
+    }
+
+    #[test]
+    fn quarters_step_across_years_and_bucket_by_close_date() {
+        let q4 = Quarter { year: 2026, q: 4 };
+        assert_eq!(q4.offset(1), Quarter { year: 2027, q: 1 });
+        assert_eq!(q4.offset(-4), Quarter { year: 2025, q: 4 });
+        let q3 = Quarter { year: 2026, q: 3 };
+        assert!(q3.contains(day_number("2026-09-30").unwrap()));
+        assert!(!q3.contains(day_number("2026-10-01").unwrap()));
+        assert!(q4.contains(day_number("2026-10-01").unwrap()));
+        assert!(!q3.contains(day_number("2026-06-30").unwrap()));
+        assert_eq!(Quarter::current(), q3); // TODAY is 2026-09-14
+        assert_eq!(Quarter::parse(Some("2026-Q4")), q4);
+        assert_eq!(Quarter::parse(Some("1999-Q1")), q3);
+        assert_eq!(Quarter::parse(None).href(), "/forecast");
+        assert_eq!(q4.href(), "/forecast?quarter=2026-Q4");
+        // Every Deal closes in exactly one offered quarter.
+        for d in deals() {
+            let n = Quarter::choices()
+                .into_iter()
+                .filter(|q| q.contains(d.close_day()))
+                .count();
+            assert_eq!(n, 1, "{} {}", d.company.id, d.name);
+        }
+    }
+
+    #[test]
+    fn forecast_sums_open_weighted_and_won_per_owner() {
+        for quarter in Quarter::choices() {
+            let (rows, total) = forecast(quarter);
+            for r in &rows {
+                let mine: Vec<_> = deals()
+                    .iter()
+                    .filter(|d| d.owner() == r.owner && quarter.contains(d.close_day()))
+                    .collect();
+                let open: u64 = mine
+                    .iter()
+                    .filter(|d| d.phase.is_open())
+                    .map(|d| d.value)
+                    .sum();
+                assert_eq!(r.open, open);
+                assert!(r.weighted <= r.open);
+                let won: u64 = mine
+                    .iter()
+                    .filter(|d| d.phase == Phase::Won)
+                    .map(|d| d.value)
+                    .sum();
+                assert_eq!(r.won, won);
+            }
+            assert_eq!(total.open, rows.iter().map(|r| r.open).sum::<u64>());
+            assert_eq!(total.weighted, rows.iter().map(|r| r.weighted).sum::<u64>());
+            assert_eq!(total.won, rows.iter().map(|r| r.won).sum::<u64>());
+        }
+        // Across the offered quarters, open value is every Company's Pipeline Value.
+        let open: u64 = Quarter::choices()
+            .into_iter()
+            .map(|q| forecast(q).1.open)
+            .sum();
+        assert_eq!(
+            open,
+            COMPANIES.iter().map(|c| c.pipeline_value).sum::<u64>()
+        );
+    }
+
+    #[test]
+    fn weighted_is_value_times_win_probability() {
+        // A Company's open Deals share its Win Probability, so Weighted is about value x percent.
+        let (rows, _) = forecast(Quarter::current());
+        let r = rows
+            .iter()
+            .find(|r| r.open > 0 && COMPANIES.iter().filter(|c| c.owner == r.owner).count() == 1)
+            .expect("an Owner of one Company with open Deals");
+        let c = COMPANIES.iter().find(|c| c.owner == r.owner).unwrap();
+        let expected = r.open * u64::from(c.win_probability) / 100;
+        assert!(
+            r.weighted.abs_diff(expected) <= 1,
+            "{} vs {expected}",
+            r.weighted
         );
     }
 }

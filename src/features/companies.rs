@@ -958,7 +958,7 @@ fn slugify(name: &str) -> String {
 }
 
 /// Days since 1970-01-01 for a `YYYY-MM-DD` date (Howard Hinnant's `days_from_civil`).
-fn day_number(iso: &str) -> Option<i64> {
+pub fn day_number(iso: &str) -> Option<i64> {
     let b = iso.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return None;

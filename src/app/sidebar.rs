@@ -22,11 +22,11 @@ use crate::{
 /// The demo counts 223 Companies beyond its built-in ones.
 const BASE_COMPANY_COUNT: usize = 223;
 
-// shortcut: a `None` page has none yet; each becomes a link in its own ticket (#62, #65).
+// shortcut: a `None` page has none yet; it becomes a link in its own ticket (#65).
 /// (icon, label, page) for each main nav item; the label doubles as the page's title.
 const MAIN: [(IconData, &str, Option<&str>); 4] = [
     (icons::CLIPBOARD, "Deals Board", Some("/deals")),
-    (icons::BAR_CHART, "Forecast", None),
+    (icons::BAR_CHART, "Forecast", Some("/forecast")),
     (icons::LIST, "Activities", None),
     (icons::BOOK_CLOSED, "Contacts", Some("/contacts")),
 ];
