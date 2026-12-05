@@ -5,6 +5,8 @@ use std::sync::{PoisonError, RwLock};
 
 use topcoat::asset::{Asset, asset};
 
+use crate::features::activities::last_interaction;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Segment {
     Enterprise,
@@ -455,7 +457,7 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
         .filter(|c| filters.team.is_none_or(|t| owner(c.owner).team == t))
         .filter(|c| filters.segment.is_none_or(|t| c.tags.contains(&t)))
         .filter(|c| filters.stage.is_none_or(|t| c.tags.contains(&t)))
-        .filter(|c| c.activity_days <= filters.window)
+        .filter(|c| last_interaction(c).2 <= filters.window)
         .collect();
     // Stable: ties keep the built-in order.
     match filters.sort {
@@ -463,7 +465,7 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
         SortKey::WinProbability => rows.sort_by_key(|c| std::cmp::Reverse(c.win_probability)),
         SortKey::OpenDeals => rows.sort_by_key(|c| std::cmp::Reverse(c.open_deals)),
         SortKey::LastInteraction => {
-            rows.sort_by_key(|c| std::cmp::Reverse(c.last_interaction.date))
+            rows.sort_by_cached_key(|c| std::cmp::Reverse(last_interaction(c).0))
         }
         SortKey::Name => rows.sort_by_key(|c| c.name),
     }
@@ -506,7 +508,7 @@ pub fn pipeline_health(company: &Company) -> [u8; 3] {
 }
 
 /// Activity counts derived from Open Deals.
-pub struct Activity {
+pub struct ActivityCounts {
     pub total: u32,
     pub touches: u32,
     pub emails: u32,
@@ -514,9 +516,9 @@ pub struct Activity {
     pub calls: u32,
 }
 
-pub fn company_activity(company: &Company) -> Activity {
+pub fn company_activity(company: &Company) -> ActivityCounts {
     let deals = company.open_deals;
-    Activity {
+    ActivityCounts {
         total: deals * 15,
         touches: deals * 4,
         emails: deals + 4,
@@ -582,8 +584,8 @@ pub fn companies_csv(rows: &[&Company]) -> String {
             c.open_deals.to_string(),
             c.pipeline_value.to_string(),
             c.win_probability.to_string(),
-            c.last_interaction.date.to_owned(),
-            c.last_interaction.label.to_owned(),
+            last_interaction(c).0,
+            last_interaction(c).1.to_owned(),
         ];
         let cells: Vec<_> = cells.iter().map(|v| csv_cell(v)).collect();
         out.push_str("\r\n");
@@ -957,6 +959,20 @@ fn slugify(name: &str) -> String {
     out.trim_end_matches('-').to_owned()
 }
 
+/// The `YYYY-MM-DD` date of a day since 1970-01-01 (Howard Hinnant's `civil_from_days`).
+pub fn iso_date(day: i64) -> String {
+    let z = day + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
 /// Days since 1970-01-01 for a `YYYY-MM-DD` date (Howard Hinnant's `days_from_civil`).
 pub fn day_number(iso: &str) -> Option<i64> {
     let b = iso.as_bytes();
@@ -993,7 +1009,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 70,
         trend: [4, 4, 10, 3, 2, 4, 7, 4, 11, 4, 11, 7, 4, 14],
         last_interaction: Interaction {
-            date: "2026-02-21",
+            date: "2026-06-18",
             label: "QBR Call",
         },
         activity_days: 88,
@@ -1012,7 +1028,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 51,
         trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
         last_interaction: Interaction {
-            date: "2026-02-22",
+            date: "2026-06-19",
             label: "Demo",
         },
         activity_days: 87,
@@ -1028,7 +1044,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 22,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-03-12",
+            date: "2026-06-22",
             label: "Security",
         },
         activity_days: 84,
@@ -1047,7 +1063,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 77,
         trend: [4, 4, 5, 12, 5, 7, 11, 3, 11, 3, 11, 3, 7, 14],
         last_interaction: Interaction {
-            date: "2026-03-17",
+            date: "2026-06-25",
             label: "Legal",
         },
         activity_days: 81,
@@ -1063,7 +1079,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 82,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-03-12",
+            date: "2026-06-23",
             label: "Exec",
         },
         activity_days: 83,
@@ -1082,7 +1098,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 86,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-03-15",
+            date: "2026-06-27",
             label: "Pilot",
         },
         activity_days: 79,
@@ -1103,7 +1119,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 51,
         trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
         last_interaction: Interaction {
-            date: "2026-03-18",
+            date: "2026-06-28",
             label: "Pricing",
         },
         activity_days: 78,
@@ -1119,7 +1135,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 61,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-03-28",
+            date: "2026-07-02",
             label: "Product",
         },
         activity_days: 74,
@@ -1140,7 +1156,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 38,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-06-14",
+            date: "2026-07-18",
             label: "Pricing",
         },
         activity_days: 58,
@@ -1160,7 +1176,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 24,
         trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
         last_interaction: Interaction {
-            date: "2026-06-07",
+            date: "2026-07-14",
             label: "Renewal",
         },
         activity_days: 62,
@@ -1176,7 +1192,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 72,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-06-18",
+            date: "2026-07-21",
             label: "Pilot",
         },
         activity_days: 55,
@@ -1196,7 +1212,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 55,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-07-01",
+            date: "2026-07-28",
             label: "Expansion",
         },
         activity_days: 48,
@@ -1216,7 +1232,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 45,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-07-18",
+            date: "2026-08-05",
             label: "Renewal",
         },
         activity_days: 40,
@@ -1237,7 +1253,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 38,
         trend: [4, 4, 5, 12, 5, 7, 11, 3, 11, 3, 11, 3, 7, 14],
         last_interaction: Interaction {
-            date: "2026-08-08",
+            date: "2026-08-18",
             label: "Partner",
         },
         activity_days: 27,
@@ -1253,7 +1269,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 23,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-08-12",
+            date: "2026-08-21",
             label: "Discovery",
         },
         activity_days: 24,
@@ -1274,7 +1290,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 44,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-09-09",
+            date: "2026-09-06",
             label: "Demo",
         },
         activity_days: 8,
@@ -1290,7 +1306,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 24,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-09-11",
+            date: "2026-09-08",
             label: "Pricing",
         },
         activity_days: 6,
@@ -1312,7 +1328,7 @@ pub static COMPANIES: [Company; 18] = [
         win_probability: 52,
         trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
         last_interaction: Interaction {
-            date: "2026-09-18",
+            date: "2026-09-12",
             label: "QBR Call",
         },
         activity_days: 2,

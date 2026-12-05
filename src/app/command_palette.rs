@@ -13,7 +13,10 @@ use topcoat::{
 
 use crate::{
     app::companies::{company_logo, segment_bar, tag_chip},
-    features::companies::{Filters, companies, format_date, format_money, owner, split_tags},
+    features::{
+        activities::last_interaction,
+        companies::{Filters, companies, format_date, format_money, owner, split_tags},
+    },
     icons,
 };
 
@@ -139,6 +142,7 @@ async fn command_row(
     href: String,
 ) -> Result<impl View> {
     let owner = owner(company.owner);
+    let last = last_interaction(company);
     let (shown, hidden) = split_tags(company.tags);
     // What the search matches: name, Owner, Segment and Stages.
     let search = std::iter::once(company.name)
@@ -187,9 +191,9 @@ async fn command_row(
             </span>
             <span class="text-soft hidden min-w-0 items-center gap-1 lg:flex">
                 icon(data: icons::CALENDAR, attrs: attributes! { aria-hidden="true" class="size-3.5 shrink-0" })
-                <span class="shrink-0 tabular-nums">(format_date(company.last_interaction.date))</span>
+                <span class="shrink-0 tabular-nums">(format_date(&last.0))</span>
                 <span aria-hidden="true" class="mx-[3px] h-2 w-px shrink-0 bg-ink/15"></span>
-                <span class="truncate">(company.last_interaction.label)</span>
+                <span class="truncate">(last.1)</span>
             </span>
         </a>
     })
