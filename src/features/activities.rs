@@ -5,8 +5,7 @@
 use std::sync::OnceLock;
 
 use crate::features::companies::{
-    ACTIVITY_WINDOWS, COMPANIES, Company, INTERACTION_TYPES, OWNERS, TODAY, day_number, encode,
-    iso_date,
+    ACTIVITY_WINDOWS, COMPANIES, Company, INTERACTION_TYPES, OWNERS, encode, iso_date, today,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -47,7 +46,7 @@ impl Activity {
 
     /// `YYYY-MM-DD`.
     pub fn date(&self) -> String {
-        iso_date(day_number(TODAY).expect("TODAY is a valid date") - i64::from(self.days_ago))
+        iso_date(today() - i64::from(self.days_ago))
     }
 }
 
@@ -165,7 +164,7 @@ pub fn filter_activities(f: &FeedFilters) -> Vec<&'static Activity> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::companies::{Filters, filter_companies};
+    use crate::features::companies::{Filters, day_number, filter_companies};
 
     #[test]
     fn feed_filters_narrow_and_round_trip() {

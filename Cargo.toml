@@ -26,3 +26,17 @@ debug = "line-tables-only"
 # Speed up compilation by skipping debug information for dependencies.
 [profile.dev.package."*"]
 debug = false
+
+# Rust rules this repo enforces (AGENTS.md, rust-best-practices). CI's `-D warnings` makes each
+# an error. Outside tests, a panic needs `#[expect(clippy::..., reason = "...")]`.
+[lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+dbg_macro = "warn"
+todo = "warn"
+print_stderr = "warn"
+redundant_clone = "warn"
+needless_collect = "warn"
+large_enum_variant = "warn"

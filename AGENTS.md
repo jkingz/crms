@@ -15,6 +15,8 @@ Sales CRM where account executives track the Companies they sell to. Rust on Top
 
 Coding mode: Ponytail (full), the smallest complete change; known limits get a `shortcut:` comment.
 
+Rust: the `rust-best-practices` skill applies where it doesn't conflict with Ponytail. `[lints.clippy]` in Cargo.toml enforces its rules, so CI fails on them: no `unwrap()`/`expect()` outside tests unless `#[expect(clippy::expect_used, reason = "...")]` says why it can't fail, and `#[expect(..., reason)]` instead of `#[allow]`. Not adopted: `clippy::pedantic` as a whole, one assertion per test, `thiserror`/`anyhow`, `deny(missing_docs)`, and `TODO(#n)` (use `shortcut:`).
+
 ## Workflow
 
 | Stage | Skill |
@@ -23,9 +25,9 @@ Coding mode: Ponytail (full), the smallest complete change; known limits get a `
 | Tickets | `/to-tickets` (from the implementation plan or a spec) → GitHub issues |
 | Triage | `/triage` |
 | Domain terms and decisions | `/domain-modeling` → `GLOSSARY.md`, `docs/adr/` |
-| Build | `/implement`, or `/tdd` for risky logic (sorting, filtering, Activity Window, CSV) |
+| Build | `/implement`, or `/tdd` for risky logic (sorting, filtering, Activity Window, CSV); Rust follows `/rust-best-practices` |
 | Bug | `/diagnosing-bugs` |
-| Review | `/code-review` (vs the plan and ADRs), `/ponytail-review` (bloat, safety) |
+| Review | `/code-review` (vs the plan, ADRs and `/rust-best-practices`), `/ponytail-review` (bloat, safety) |
 | Branch, commit, push, PR, merge | `/git-workflow` |
 | PR body | `/pr` |
 | Watch a PR to ready | `/babysitting-a-pr` |

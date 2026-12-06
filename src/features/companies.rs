@@ -704,6 +704,15 @@ pub static OWNERS: [Owner; 18] = [
 /// The demo's fixed "today": a new Company's days since activity is measured from it.
 pub const TODAY: &str = "2026-09-14";
 
+/// [`TODAY`] as a day number.
+#[expect(
+    clippy::expect_used,
+    reason = "TODAY is a compiled-in date; day_number_counts_days parses it"
+)]
+pub fn today() -> i64 {
+    day_number(TODAY).expect("TODAY is a valid date")
+}
+
 /// The Last Interaction kinds the New Company form offers.
 pub const INTERACTION_TYPES: [&str; 12] = [
     "Discovery",
@@ -818,6 +827,10 @@ pub async fn add_company(
 /// Reads the stored Companies into memory, replacing what was there; [`crate::features::db::init`]
 /// calls it at startup. Stored rows pass through the same rules as the form, so they come back
 /// exactly as they were added.
+#[expect(
+    clippy::print_stderr,
+    reason = "no logger yet; stderr is what Render keeps"
+)]
 pub async fn load() -> sqlx::Result<()> {
     let rows: Vec<StoredCompany> = sqlx::query_as(
         "select id, name, segment, stage, owner, open_deals, pipeline_value, win_probability,
@@ -914,7 +927,7 @@ fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
             .filter(|v| v.is_finite())
             .map_or(0, |v| v.max(0.0).round() as u64)
     };
-    let today = day_number(TODAY).expect("TODAY is a valid date");
+    let today = today();
     let date = input.interaction_date.trim();
     let (date, days) = match day_number(date) {
         Some(day) if day <= today => (date.to_owned(), today - day),

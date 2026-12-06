@@ -67,9 +67,9 @@ const INTER_DISPLAY: Font = font! {
     }
 };
 
-/// Builds the application's router.
-pub fn router() -> Router {
-    routes(AssetBundle::load().unwrap().into())
+/// Builds the application's router, with the asset bundle beside the executable.
+pub fn router() -> std::io::Result<Router> {
+    Ok(routes(AssetBundle::load()?.into()))
 }
 
 /// The router with `assets` for its asset URLs; tests pass ones that need no bundle on disk.
