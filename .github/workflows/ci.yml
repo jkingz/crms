@@ -45,6 +45,14 @@ jobs:
       - run: cargo nextest run --no-tests=pass
       - run: cargo build --release && topcoat asset bundle --release
 
+  typescript:
+    name: typescript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Type-checks assets/*.ts and fails if a committed .js is not tsc's output.
+      - run: npx -y -p typescript@7.0.2 tsc && git diff --exit-code -- 'assets/*.js'
+
   audit:
     name: dependency audit
     runs-on: ubuntu-latest

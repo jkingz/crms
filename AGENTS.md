@@ -70,7 +70,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 ## Checks
 
 ```bash
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
+npx -y -p typescript@7.0.2 tsc && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
 ```
 
 Tests need `DATABASE_URL` pointing at a Postgres server where the user can create databases (README §Configuration).

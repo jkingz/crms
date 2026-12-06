@@ -1,0 +1,15 @@
+// Compiles assets/*.ts to the .js beside each file, which asset! serves as is.
+// After editing a .ts run: npx -y -p typescript@7.0.2 tsc   (CI fails if a .js is stale)
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    // Plain scripts, not modules: inline handlers call these functions as globals.
+    "moduleDetection": "legacy",
+    "newLine": "lf"
+  },
+  "include": ["assets/*.ts"]
+}
