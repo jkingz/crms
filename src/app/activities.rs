@@ -5,7 +5,7 @@ use topcoat::{
     context::Cx,
     metadata::Metadata,
     router::{page, query_params},
-    runtime::{link_attrs, prefetch_mode, signal},
+    runtime::{link_attrs, prefetch_mode},
     view::{View, view},
 };
 
@@ -66,16 +66,14 @@ async fn activities(cx: &Cx) -> Result<impl View> {
         .into_iter()
         .map(|window| choice(format!("{window} Days"), FeedFilters { window, ..f }))
         .collect();
-    let nav_open = signal(cx, || false);
     // The other pages' links (profile, palette, Notifications) open on the Companies table.
     let table = Filters::default();
     let here = f.href();
     Ok(view! {
         <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open, filters: table, current: "Activities")
+            sidebar::sidebar(filters: table, current: "Activities")
             <section id="activities" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
-                    nav_open: &nav_open,
                     profile: table.href_with_profile(&user.name),
                     user: user.clone(),
                     filters: table,

@@ -4,12 +4,12 @@ use topcoat::{
     Result,
     context::Cx,
     icon::icon,
-    runtime::{Signal, link_attrs, prefetch_mode},
+    runtime::{link_attrs, prefetch_mode},
     view::{View, attributes, component, view},
 };
 
 use crate::{
-    app::{button, notifications::notifications, theme::theme_toggle},
+    app::{button, notifications::notifications, sidebar, theme::theme_toggle},
     features::{companies::Filters, users::User},
     icons,
 };
@@ -24,7 +24,6 @@ const TABS: [(&str, Option<&str>); 3] = [
 #[component]
 pub async fn companies_header(
     cx: &Cx,
-    nav_open: &Signal<bool>,
     /// The Current User's profile.
     profile: String,
     user: User,
@@ -34,15 +33,29 @@ pub async fn companies_header(
     /// The selected tab, an index into `TABS`.
     tab: usize,
 ) -> Result<impl View> {
+    let nav_closed = sidebar::closed(cx);
     Ok(view! {
         <header class="shrink-0">
             <div class="flex items-center justify-between gap-2 px-4 py-[14px]">
                 <div class="flex min-w-0 items-center gap-2">
+                    // Below lg the sidebar slides in over the page; from lg up it hides (assets/shell.ts).
                     <button
                         type="button"
                         aria-label="Open navigation"
-                        @click=$(|_e| nav_open.set(true))
+                        aria-controls="sidebar"
+                        aria-expanded="false"
+                        onclick="crmsNavOpen(this)"
                         class=(format!("{} lg:hidden", button::secondary_icon()))
+                    >
+                        icon(data: icons::MENU, attrs: attributes! { aria-hidden="true" class="size-3.5" })
+                    </button>
+                    <button
+                        type="button"
+                        aria-label=(if nav_closed { "Open navigation" } else { "Close navigation" })
+                        aria-controls="sidebar"
+                        aria-expanded=(if nav_closed { "false" } else { "true" })
+                        onclick="crmsNavToggle(this)"
+                        class=(format!("{} max-lg:hidden", button::secondary_icon()))
                     >
                         icon(data: icons::MENU, attrs: attributes! { aria-hidden="true" class="size-3.5" })
                     </button>

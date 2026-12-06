@@ -1,11 +1,11 @@
-//! The sidebar. At `lg` and up it sits
-//! beside the page; below that it is a sheet the header's menu button slides in.
+//! The sidebar. At `lg` and up it sits beside the page, and the header's button hides it (the
+//! `nav` cookie); below that it is a sheet the header's menu button slides in (assets/shell.ts).
 
 use topcoat::{
     Result,
     context::Cx,
+    cookie::{Cookies, cookies},
     icon::{IconData, icon},
-    runtime::Signal,
     view::{View, attributes, component, view},
 };
 
@@ -33,27 +33,30 @@ const MAIN: [(IconData, &str, &str); 4] = [
 /// Each Team's icon, in [`Team::ALL`] order.
 const TEAM_ICONS: [IconData; 3] = [icons::TARGET_05, icons::TARGET_03, icons::USERS];
 
-// shortcut: Esc doesn't close the sheet; add it with the mobile pass (#12).
+/// Whether the User hid the sidebar from `lg` up.
+pub fn closed(cx: &Cx) -> bool {
+    cookies(cx)
+        .get("nav")
+        .is_some_and(|c| c.value() == "closed")
+}
+
+/// The class for `<html>` that hides the sidebar from `lg` up, so the first paint is right.
+pub fn html_class(cx: &Cx) -> &'static str {
+    if closed(cx) { "nav-closed" } else { "" }
+}
+
 #[component]
 pub async fn sidebar(
     cx: &Cx,
-    open: &Signal<bool>,
     filters: Filters,
     /// The current page's title, to mark its item.
     current: &'static str,
 ) -> Result<impl View> {
     let on_companies = current == "Companies";
     Ok(view! {
-        <button
-            type="button"
-            aria-label="Close navigation"
-            :hidden=$(!open.get())
-            @click=$(|_e| open.set(false))
-            class="fixed inset-0 z-40 cursor-default bg-black/60 backdrop-blur-[6px] lg:hidden"
-        ></button>
         <aside
-            :data-open=$(open.get())
-            class="border-sidebar-border bg-sidebar fixed inset-y-0 left-0 z-50 flex w-[254px] max-w-[85vw] flex-col border-r transition-[translate,visibility] duration-300 ease-power3-out max-lg:invisible max-lg:-translate-x-full max-lg:data-open:visible max-lg:data-open:translate-x-0 lg:relative lg:z-auto lg:w-(--sidebar-width) lg:max-w-none lg:shrink-0"
+            id="sidebar"
+            class="peer lg:in-[.nav-closed]:hidden border-sidebar-border bg-sidebar fixed inset-y-0 left-0 z-50 flex w-[254px] max-w-[85vw] flex-col border-r transition-[translate,visibility] duration-300 ease-power3-out max-lg:invisible max-lg:-translate-x-full max-lg:data-open:visible max-lg:data-open:translate-x-0 lg:relative lg:z-auto lg:w-(--sidebar-width) lg:max-w-none lg:shrink-0"
         >
             <div class="border-sidebar-border bg-sidebar-accent flex shrink-0 items-center gap-2 border-b p-3">
                 icon(data: icons::LOGO, attrs: attributes! { aria-hidden="true" class="size-8 shrink-0 overflow-visible" })
@@ -109,6 +112,14 @@ pub async fn sidebar(
                 </ul>
             </div>
         </aside>
+        <button
+            type="button"
+            aria-label="Close navigation"
+            data-nav-backdrop="true"
+            tabindex="-1"
+            onclick="crmsNavClose()"
+            class="fixed inset-0 z-40 hidden cursor-default bg-black/60 backdrop-blur-[6px] max-lg:peer-data-open:block"
+        ></button>
     })
 }
 
