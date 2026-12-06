@@ -3,6 +3,7 @@
 use topcoat::{
     Result,
     context::Cx,
+    metadata::Metadata,
     router::{page, query_params},
     runtime::{link_attrs, prefetch_mode, signal},
     view::{View, component, view},
@@ -29,7 +30,7 @@ struct DealsQuery {
     company: Option<String>,
 }
 
-#[page]
+#[page(with(Metadata::new().title("Deals Board · CRMS")))]
 async fn deals(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<DealsQuery>(cx)?;
