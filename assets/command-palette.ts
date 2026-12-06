@@ -2,51 +2,59 @@
 // Enter and reset on close. Each option carries its lowercase search text in data-search.
 // shortcut: substring match in list order, not fuzzy ranking; rank if users ask.
 
+interface Window {
+  crmsPaletteBound?: boolean;
+}
+
 if (!window.crmsPaletteBound) {
   window.crmsPaletteBound = true;
   document.addEventListener("keydown", (event) => {
     if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
     if (event.altKey || event.shiftKey) return;
-    const dialog = document.getElementById("command-palette");
+    const dialog = document.getElementById("command-palette") as HTMLDialogElement | null;
     if (!dialog) return;
     event.preventDefault();
     dialog.open ? dialog.close() : dialog.showModal();
   });
 }
 
-function crmsPaletteOptions(dialog) {
-  return [...dialog.querySelectorAll("[role=option]:not([hidden])")];
+function crmsPaletteInput(dialog: HTMLDialogElement): HTMLInputElement {
+  return dialog.querySelector("input")!;
 }
 
-function crmsPaletteSelect(dialog, option) {
+function crmsPaletteOptions(dialog: HTMLDialogElement): HTMLElement[] {
+  return [...dialog.querySelectorAll<HTMLElement>("[role=option]:not([hidden])")];
+}
+
+function crmsPaletteSelect(dialog: HTMLDialogElement, option: HTMLElement | undefined): void {
   for (const o of dialog.querySelectorAll("[aria-selected=true]")) o.setAttribute("aria-selected", "false");
-  const input = dialog.querySelector("input");
+  const input = crmsPaletteInput(dialog);
   if (!option) return input.removeAttribute("aria-activedescendant");
   option.setAttribute("aria-selected", "true");
   input.setAttribute("aria-activedescendant", option.id);
   option.scrollIntoView({ block: "nearest" });
 }
 
-function crmsPaletteFilter(dialog) {
-  const input = dialog.querySelector("input");
+function crmsPaletteFilter(dialog: HTMLDialogElement): void {
+  const input = crmsPaletteInput(dialog);
   const query = input.value.trim().toLowerCase();
-  for (const option of dialog.querySelectorAll("[role=option]")) {
-    option.hidden = !option.dataset.search.includes(query);
+  for (const option of dialog.querySelectorAll<HTMLElement>("[role=option]")) {
+    option.hidden = !(option.dataset.search ?? "").includes(query);
   }
-  for (const group of dialog.querySelectorAll("[data-group]")) {
+  for (const group of dialog.querySelectorAll<HTMLElement>("[data-group]")) {
     group.hidden = !group.querySelector("[role=option]:not([hidden])");
   }
   const options = crmsPaletteOptions(dialog);
   // Like cmdk: the separator only shows unfiltered, the header and empty text by result count.
-  dialog.querySelector("[data-separator]").hidden = query !== "";
-  dialog.querySelector("[data-header]").hidden = options.length === 0;
-  const empty = dialog.querySelector("[data-empty]");
+  dialog.querySelector<HTMLElement>("[data-separator]")!.hidden = query !== "";
+  dialog.querySelector<HTMLElement>("[data-header]")!.hidden = options.length === 0;
+  const empty = dialog.querySelector<HTMLElement>("[data-empty]")!;
   empty.hidden = options.length > 0;
   empty.textContent = `No results for “${input.value}”`;
   crmsPaletteSelect(dialog, options[0]);
 }
 
-function crmsPaletteKey(event, dialog) {
+function crmsPaletteKey(event: KeyboardEvent, dialog: HTMLDialogElement): void {
   // Esc only closes the palette, not a sheet beneath it (see the layout's onkeydown).
   if (event.key === "Escape") return event.stopPropagation();
   const options = crmsPaletteOptions(dialog);
@@ -57,16 +65,16 @@ function crmsPaletteKey(event, dialog) {
     crmsPaletteSelect(dialog, options[(at + step + options.length) % options.length]);
   } else if (event.key === "Enter" && at >= 0) {
     event.preventDefault();
-    options[at].click();
+    options[at]!.click();
   }
 }
 
-function crmsPaletteHover(event, dialog) {
-  const option = event.target.closest("[role=option]");
+function crmsPaletteHover(event: MouseEvent, dialog: HTMLDialogElement): void {
+  const option = (event.target as Element).closest<HTMLElement>("[role=option]");
   if (option && option.getAttribute("aria-selected") !== "true") crmsPaletteSelect(dialog, option);
 }
 
-function crmsPaletteReset(dialog) {
-  dialog.querySelector("input").value = "";
+function crmsPaletteReset(dialog: HTMLDialogElement): void {
+  crmsPaletteInput(dialog).value = "";
   crmsPaletteFilter(dialog);
 }

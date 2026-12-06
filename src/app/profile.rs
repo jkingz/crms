@@ -71,9 +71,7 @@ pub async fn owner_profile(cx: &Cx, person: Option<Person>, filters: Filters) ->
             }
             <div class=(FOOTER)>
                 <a (link_attrs(cx, close, prefetch_mode(cx))) class=(button::subtle_sm())>"Close"</a>
-                if accounts.is_empty() {
-                    <button type="button" disabled=(true) class=(format!("{} disabled:pointer-events-none disabled:opacity-50", button::primary_sm()))>(action)</button>
-                } else {
+                if !accounts.is_empty() {
                     <a (link_attrs(cx, show, prefetch_mode(cx))) class=(button::primary_sm())>(action)</a>
                 }
             </div>

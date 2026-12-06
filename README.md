@@ -36,7 +36,7 @@ Details and "done when" criteria: [docs/implementation-plan.md](docs/implementat
 
 ## Quick start
 
-Requires Rust stable (pinned by `rust-toolchain.toml`) and a Postgres server (any recent version; CI uses 17).
+Requires Rust stable (pinned by `rust-toolchain.toml`), Node (`build.rs` runs `npx tsc` on `assets/*.ts`) and a Postgres server (any recent version; CI uses 17).
 
 ```sh
 cargo install topcoat-cli cargo-nextest
@@ -55,6 +55,7 @@ The first build downloads the Tailwind CLI (version pinned by Topcoat).
 | `HOST` | `127.0.0.1` | Bind address (the Docker image sets `0.0.0.0`) |
 | `PORT` | `3000` | Listen port (the Docker image sets `10000`) |
 | `DATABASE_URL` | none, required | Postgres connection string. Tests use it too: each `#[sqlx::test]` creates its own database on that server, so the user needs `CREATEDB`. On Render it's Neon's direct (non-pooled) connection string, set in the dashboard |
+| `CLIENT_IP_HEADER` | unset (the connection's address) | Header the nearest proxy sets to the client's IP, read for sign-in, sign-up and demo rate limits. `render.yaml` sets `true-client-ip` (Cloudflare in front of Render; not confirmed in Render's docs). Wrong or missing, every visitor shares one limit |
 
 ### Checks
 
@@ -63,7 +64,6 @@ The same chain CI runs:
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release
 ```
-
 ### Git hooks
 
 `.githooks/pre-commit` refuses staged secrets (`.env*`) and unformatted Rust. `.githooks/commit-msg` requires [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <summary> (#issue)`, 72 characters or fewer, no trailing period.
@@ -75,6 +75,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest 
 | `src/app.rs`, `src/app/` | Routes: the router, layouts and pages (`/`, `/healthz`) |
 | `src/features.rs`, `src/features/` | Each feature's data and rules. Pages use features; features never import from `app` |
 | `src/icons.rs` | Hand-written SVG icons as `IconData` |
+| `assets/*.ts` | Browser scripts, TypeScript only. `build.rs` runs `tsc` to write the git-ignored `.js` beside each, which pages load with `asset!` |
 | `migrations/` | SQL migrations, embedded in the binary and run at startup. A merged migration is never edited |
 | `styles.css` | Tailwind input and design tokens (see docs/design.md) |
 | `docs/` | Implementation plan, ADRs, issue-tracker conventions |

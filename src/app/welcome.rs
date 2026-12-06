@@ -65,7 +65,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <div class="flex min-h-dvh flex-col">
             <header class="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-[14px] sm:px-6">
-                <a href="/welcome" class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+                <a href="/welcome" class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     icon(data: icons::LOGO, attrs: attributes! { aria-hidden="true" class="size-8 shrink-0 overflow-visible" })
                     <span class="lead-style font-medium">"CRMS"</span>
                 </a>
@@ -88,9 +88,9 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                     <div class="flex flex-wrap items-center gap-2">
                         // A POST, so link prefetchers and crawlers don't open demo sessions.
                         <form method="post" action="/demo">
-                            <button type="submit" class=(button::primary_sm())>"Try the demo"</button>
+                            <button type="submit" data-busy="true" class=(button::primary_lg())>"Try the demo"</button>
                         </form>
-                        <a href="/sign-up" class=(button::secondary_sm())>"Create your account"</a>
+                        <a href="/sign-up" class=(button::secondary_lg())>"Create your account"</a>
                     </div>
                 </section>
 

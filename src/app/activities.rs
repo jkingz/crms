@@ -90,7 +90,7 @@ async fn activities(cx: &Cx) -> Result<impl View> {
                     filter_menu(id: "activity-type", label: "Type", choices: kinds)
                     filter_menu(id: "activity-window", label: "Last Activity", choices: windows)
                     if f != FeedFilters::default() {
-                        <a href="/activities" class=(button::ghost_sm())>"Reset"</a>
+                        <a href="/activities" class=(button::ghost_sm())>"Reset filters"</a>
                     }
                 </div>
                 <div class="border-border min-h-0 flex-1 overflow-auto border-t">
@@ -116,7 +116,7 @@ async fn activities(cx: &Cx) -> Result<impl View> {
                                         <a
                                             (link_attrs(cx, with_company(&here, activity.company.id), prefetch_mode(cx)))
                                             aria-label=(format!("Open {} details", activity.company.name))
-                                            class="hover:bg-ink/6 -mx-1.5 inline-flex items-center gap-2 rounded-full px-1.5 py-1 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                                            class="hover:bg-ink/6 -mx-1.5 inline-flex items-center gap-2 rounded-full px-1.5 py-1 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         >
                                             <span class="flex size-5 shrink-0 items-center justify-center">
                                                 company_logo(company: activity.company, alt: String::new(), class: "size-5")

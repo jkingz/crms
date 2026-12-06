@@ -36,11 +36,25 @@ const TREND_BRIGHT: [bool; 14] = [
     false, true, true, false, true, true, false, true, false, true, false, true, true, false,
 ];
 
-const CALCULATIONS: [&str; 3] = ["Sum of pipeline", "Avg win probality", "Add Calculation"];
+/// Pipeline Value, average Win Probability and Open Deals of `rows`, for the table footer.
+fn totals(rows: &[&Company]) -> [(String, &'static str); 3] {
+    let pipeline: u64 = rows.iter().map(|c| c.pipeline_value).sum();
+    let deals: u64 = rows.iter().map(|c| u64::from(c.open_deals)).sum();
+    let win = rows
+        .iter()
+        .map(|c| u64::from(c.win_probability))
+        .sum::<u64>()
+        / (rows.len().max(1) as u64);
+    [
+        (format!("$ {}", format_money(pipeline)), "Pipeline Value"),
+        (format!("{win}%"), "avg Win Probability"),
+        (deals.to_string(), "Open Deals"),
+    ]
+}
 
-const ACTION: &str = "text-foreground hover:bg-ink/6 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 transition-[background-color,color] duration-150 ease-power3-out outline-none select-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring/60";
+const ACTION: &str = "text-foreground hover:bg-ink/6 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full p-0 transition-[background-color,color] duration-150 ease-power3-out outline-none select-none after:absolute after:inset-0 focus-visible:ring-2 focus-visible:ring-ring";
 
-const CHECKBOX: &str = "group peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-(--checkbox) outline-none select-none transition-[color] duration-150 ease-power3-out hover:text-line-strong focus-visible:ring-2 focus-visible:ring-ring/60";
+const CHECKBOX: &str = "group peer inline-flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-[4px] text-(--checkbox) outline-none select-none transition-[color] duration-150 ease-power3-out hover:text-line-strong focus-visible:ring-2 focus-visible:ring-ring";
 
 #[component]
 pub async fn companies_table(
@@ -113,10 +127,11 @@ pub async fn companies_table(
                     <span class="text-foreground">(rows.len())</span>
                     <span class="text-muted-foreground">"Companies in view"</span>
                 </div>
-                for label in CALCULATIONS {
-                    <div class="text-muted-foreground outline-border flex items-center gap-2 p-3 outline-1">
-                        icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="text-muted-foreground size-3" })
-                        (label)
+                // Totals of the rows in view, under the same filters.
+                for (value, label) in totals(&rows) {
+                    <div class="outline-border flex items-center gap-2 p-3 outline-1">
+                        <span class="text-foreground">(value)</span>
+                        <span class="text-muted-foreground">(label)</span>
                     </div>
                 }
             </div>
@@ -330,4 +345,23 @@ pub async fn sparkline(cx: &Cx, values: [u8; 14], class: &'static str) -> Result
             }
         </span>
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::features::companies::company_by_id;
+
+    #[test]
+    fn footer_totals_add_up_the_rows_in_view() {
+        let rows = [
+            company_by_id("apple").unwrap(),
+            company_by_id("snowflake").unwrap(),
+        ];
+        let [pipeline, win, deals] = totals(&rows);
+        assert_eq!(pipeline.0, format!("$ {}", format_money(530_111 + 520_000)));
+        assert_eq!(win.0, "53%"); // (82 + 24) / 2, rounded down
+        assert_eq!(deals.0, "12");
+        assert_eq!(totals(&[])[1].0, "0%");
+    }
 }

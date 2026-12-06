@@ -15,7 +15,9 @@ mod healthz;
 mod new_company;
 mod notifications;
 mod profile;
+mod rate_limit;
 mod robots;
+mod security_headers;
 mod sheet;
 mod sidebar;
 mod sign_in;
@@ -37,7 +39,7 @@ use topcoat::{
     font::{Font, font},
     metadata::{Metadata, Robots},
     router::{
-        BodyLimit, Router, RouterBuilderDiscoverExt, Slot,
+        BodyLimit, ForwardedHeader, Router, RouterBuilderDiscoverExt, Slot, TrustedProxies,
         content::multipart::Multipart,
         error::{SeeOther, bad_request, forbidden, not_found, see_other},
         layout, module_router, page, path_param, query_params,
@@ -82,6 +84,8 @@ fn routes(assets: AssetConfig) -> Router {
         .discover()
         .assets(assets)
         .with(BaseUrl::new(public_url()).expect("PUBLIC_URL is an absolute http(s) URL"))
+        .trusted_proxies(trusted_proxies())
+        .layer(security_headers::layer())
         .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
@@ -96,6 +100,19 @@ fn public_url() -> String {
         .unwrap_or_else(|_| "http://localhost:3000".to_owned())
 }
 
+/// Where the client's IP address comes from, for rate limits. Locally it is the connection;
+/// behind Render's proxy, the header `CLIENT_IP_HEADER` names (README §Configuration).
+fn trusted_proxies() -> TrustedProxies {
+    match std::env::var("CLIENT_IP_HEADER") {
+        Ok(name) => TrustedProxies::new()
+            .nearest(1)
+            .header(ForwardedHeader::Single(
+                name.parse().expect("CLIENT_IP_HEADER is a header name"),
+            )),
+        Err(_) => TrustedProxies::new(),
+    }
+}
+
 /// Every page is kept out of search results unless it says otherwise (only the landing page).
 #[layout(with(Metadata::new().title("CRMS").robots(Robots::new().index(false).follow(false))))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
@@ -108,6 +125,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
                 topcoat::font::link(font: GEIST)
                 topcoat::font::link(font: INTER_DISPLAY)
+                <script src=(asset!("../assets/button.js"))></script>
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
@@ -378,6 +396,129 @@ mod tests {
 
         let robots = body(app.handle(request("GET", "/robots.txt")).await).await;
         assert!(robots.contains("Allow: /welcome") && robots.contains("Disallow: /"));
+    }
+
+    #[sqlx::test]
+    async fn healthz_reports_whether_the_database_answers(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        assert_eq!(
+            app.handle(request("GET", "/healthz")).await.status(),
+            StatusCode::OK
+        );
+        crate::features::db::pool().close().await;
+        assert_eq!(
+            app.handle(request("GET", "/healthz")).await.status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[sqlx::test]
+    async fn repeated_sign_ins_are_refused_before_any_password_check(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        crate::features::users::sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        for _ in 0..10 {
+            let html = page(
+                app.handle(form("/sign-in", "email=ana%40example.com&password=wrong"))
+                    .await,
+            )
+            .await;
+            assert!(html.contains("don&#39;t match") || html.contains("don't match"));
+        }
+        // The 11th attempt is refused even with the right password.
+        let res = app
+            .handle(form(
+                "/sign-in",
+                "email=ana%40example.com&password=correct+horse",
+            ))
+            .await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert!(page(res).await.contains("Too many attempts"));
+        // The API shares the budget and answers 429 with Retry-After.
+        let mut req = request("POST", "/api/v1/auth");
+        req.headers_mut()
+            .insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+        req.headers_mut().remove(header::ORIGIN);
+        *req.body_mut() = Body::from(r#"{"email":"ana@example.com","password":"correct horse"}"#);
+        let res = app.handle(req).await;
+        assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(res.headers().contains_key(header::RETRY_AFTER));
+    }
+
+    #[sqlx::test]
+    async fn every_response_carries_the_security_headers(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        // A page, an API error, a route that matches nothing, and a redirect.
+        for (path, status) in [
+            ("/welcome", StatusCode::OK),
+            ("/api/v1/companies", StatusCode::UNAUTHORIZED),
+            ("/no-such-page", StatusCode::NOT_FOUND),
+            ("/", StatusCode::SEE_OTHER),
+        ] {
+            let res = app.handle(request("GET", path)).await;
+            assert_eq!(res.status(), status, "{path}");
+            let h = res.headers();
+            let csp = h["content-security-policy"].to_str().unwrap();
+            assert!(csp.contains("frame-ancestors 'none'"), "{path}");
+            assert!(csp.contains("object-src 'none'"), "{path}");
+            assert_eq!(h["x-content-type-options"], "nosniff", "{path}");
+            assert_eq!(h["x-frame-options"], "DENY", "{path}");
+            assert_eq!(
+                h["referrer-policy"], "strict-origin-when-cross-origin",
+                "{path}"
+            );
+            assert!(h.contains_key("strict-transport-security"), "{path}");
+            assert_eq!(
+                h.get_all("content-security-policy").iter().count(),
+                1,
+                "{path}"
+            );
+        }
+
+        // An uploaded logo keeps its own sandboxed policy instead of the page one.
+        crate::features::companies::add_company(crate::features::companies::NewCompany {
+            name: "Zeta".into(),
+            logo: Some(("image/png".into(), b"\x89PNG".to_vec())),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        let id = &crate::features::companies::companies()
+            .into_iter()
+            .find(|c| c.name == "Zeta")
+            .unwrap()
+            .id;
+        let session = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let res = app
+            .handle(with(request("GET", &format!("/logos/{id}")), &session))
+            .await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let csps: Vec<_> = res
+            .headers()
+            .get_all("content-security-policy")
+            .iter()
+            .collect();
+        assert_eq!(csps.len(), 1);
+        assert!(csps[0].to_str().unwrap().ends_with("sandbox"));
+        assert_eq!(res.headers()["x-frame-options"], "DENY");
     }
 
     #[sqlx::test]
