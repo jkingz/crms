@@ -68,9 +68,9 @@ mod tests {
 
     async fn add_company(id: &str, workspace: i64) {
         sqlx::query(
-            "insert into companies (id, name, tags, owner, open_deals, pipeline_value,
-                win_probability, interaction_date, interaction_type, workspace_id)
-             values ($1, $1, '{SMB}', 'Ana', 0, 0, 0, current_date, 'Call', $2)",
+            "insert into companies (id, name, tags, owner, win_probability, interaction_date,
+                interaction_type, workspace_id)
+             values ($1, $1, '{SMB}', 'Ana', 0, current_date, 'Call', $2)",
         )
         .bind(id)
         .bind(workspace)
@@ -180,6 +180,48 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(unmatched, 0);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn added_companies_get_deals_that_add_up_to_their_figures(db: PgPool) {
+        for sql in [
+            include_str!("../../migrations/0001_companies_and_read_notifications.sql"),
+            include_str!("../../migrations/0002_users_and_sessions.sql"),
+            include_str!("../../migrations/0003_session_start.sql"),
+            include_str!("../../migrations/0004_workspaces.sql"),
+            include_str!("../../migrations/0005_companies_per_workspace.sql"),
+            "insert into workspaces (name) values ('Ana''s Workspace');
+             insert into companies (workspace_id, id, name, tags, owner, open_deals,
+                pipeline_value, win_probability, interaction_date, interaction_type)
+             select id, 'acme-1', 'Acme', '{SMB}', 'Ana', 3, 100, 50, current_date, 'Call'
+             from workspaces where not demo;
+             insert into companies (workspace_id, id, name, tags, owner, open_deals,
+                pipeline_value, win_probability, interaction_date, interaction_type)
+             select id, 'zeta-2', 'Zeta', '{SMB}', 'Ana', 0, 500, 50, current_date, 'Call'
+             from workspaces where not demo;",
+            include_str!("../../migrations/0006_deals_per_workspace.sql"),
+        ] {
+            sqlx::raw_sql(sql).execute(&db).await.unwrap();
+        }
+        let deals: Vec<(String, i64, String)> =
+            sqlx::query_as("select name, value, phase from deals order by id")
+                .fetch_all(&db)
+                .await
+                .unwrap();
+        let deals: Vec<_> = deals
+            .iter()
+            .map(|(n, v, p)| (n.as_str(), *v, p.as_str()))
+            .collect();
+        assert_eq!(
+            deals,
+            [
+                ("Platform rollout", 34, "Discovery"),
+                ("Seat expansion", 33, "Discovery"),
+                ("Security add-on", 33, "Discovery"),
+                // Zeta had a Pipeline Value but no Open Deals: one Deal keeps the value.
+                ("Platform rollout", 500, "Discovery"),
+            ]
+        );
     }
 
     #[sqlx::test(migrations = false)]

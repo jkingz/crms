@@ -9,6 +9,7 @@ use topcoat::asset::{Asset, asset};
 use crate::features::{
     activities::last_interaction,
     db::{WorkspaceId, in_workspace, pool},
+    deals,
     users::DEMO_EMAIL,
 };
 
@@ -191,7 +192,7 @@ pub struct Company {
     pub activity_days: u16,
 }
 
-/// A built-in Owner, for the pages still on the built-in data (Deals, Activities, Notifications).
+/// A built-in Owner, for the pages still on the built-in data (Activities, Notifications).
 pub fn owner(name: &str) -> &'static Owner {
     OWNERS.iter().find(|o| o.name == name).unwrap_or(&OWNERS[0])
 }
@@ -784,6 +785,9 @@ pub const INTERACTION_TYPES: [&str; 12] = [
 pub const LOGO_TYPES: [&str; 4] = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 pub const LOGO_MAX_BYTES: usize = 2 * 1024 * 1024;
 
+/// The most Open Deals the New Company form takes.
+const MAX_NEW_OPEN_DEALS: u64 = 100;
+
 /// The table's row selection is a 64-bit mask, so it holds 64 Companies at most.
 pub const MAX_COMPANIES: usize = 64;
 
@@ -795,11 +799,19 @@ static ADDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// A Workspace's Companies: the added ones, newest first, then the seeded built-in ones in their
 /// order. Uploaded logo bytes stay in Postgres; `/logos/{id}` serves them.
 pub async fn companies(workspace: WorkspaceId) -> sqlx::Result<Vec<Company>> {
+    // Open Deals and Pipeline Value add up from the Company's open Deals.
     let rows: Vec<StoredCompany> = in_workspace(
-        "select id, name, tags, owner, open_deals, pipeline_value, win_probability, trend,
-                interaction_date::text as interaction_date, interaction_type,
-                logo is not null as uploaded
-         from companies where workspace_id = $1 order by created_at desc, id desc",
+        "select c.id, c.name, c.tags, c.owner, d.open_deals, d.pipeline_value, c.win_probability,
+                c.trend, c.interaction_date::text as interaction_date, c.interaction_type,
+                c.logo is not null as uploaded
+         from companies c
+         cross join lateral (
+             select count(*)::int as open_deals, coalesce(sum(value), 0)::bigint as pipeline_value
+             from deals
+             where workspace_id = c.workspace_id and company_id = c.id
+               and phase in ('Discovery', 'Evaluation', 'Procurement')
+         ) d
+         where c.workspace_id = $1 order by c.created_at desc, c.id desc",
         workspace,
     )
     .fetch_all(pool())
@@ -864,7 +876,7 @@ pub async fn uploaded_logo(
 }
 
 /// Seeds the Demo Workspace with the built-in Owners, as Members no password signs in as, and
-/// the built-in Companies. Idempotent; [`crate::features::db::init`] runs it at startup.
+/// the built-in Companies and their Deals. Idempotent; [`crate::features::db::init`] runs it at startup.
 pub async fn seed_demo() -> sqlx::Result<()> {
     let mut tx = pool().begin().await?;
     for o in OWNERS.iter() {
@@ -889,10 +901,10 @@ pub async fn seed_demo() -> sqlx::Result<()> {
         let trend: Vec<_> = c.trend.iter().map(|v| i16::from(*v)).collect();
         // Older the further down the list, so newest-first keeps the built-in order.
         sqlx::query(
-            "insert into companies (workspace_id, id, name, tags, owner, open_deals, pipeline_value,
-                 win_probability, trend, interaction_date, interaction_type, created_at)
-             select w.id, $1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10,
-                    timestamptz '2000-01-01' - make_interval(secs => $11)
+            "insert into companies (workspace_id, id, name, tags, owner, win_probability, trend,
+                 interaction_date, interaction_type, created_at)
+             select w.id, $1, $2, $3, $4, $5, $6, $7::date, $8,
+                    timestamptz '2000-01-01' - make_interval(secs => $9)
              from workspaces w where w.demo
              on conflict do nothing",
         )
@@ -900,8 +912,6 @@ pub async fn seed_demo() -> sqlx::Result<()> {
         .bind(&c.name)
         .bind(tags)
         .bind(&c.owner)
-        .bind(i32::try_from(c.open_deals).unwrap_or(i32::MAX))
-        .bind(i64::try_from(c.pipeline_value).unwrap_or(i64::MAX))
         .bind(i16::from(c.win_probability))
         .bind(trend)
         .bind(&c.last_interaction.date)
@@ -910,6 +920,7 @@ pub async fn seed_demo() -> sqlx::Result<()> {
         .execute(&mut *tx)
         .await?;
     }
+    deals::seed_demo(&mut tx).await?;
     tx.commit().await
 }
 
@@ -954,25 +965,33 @@ pub async fn add_company(
     };
     let tags: Vec<_> = company.tags.iter().map(|t| t.label()).collect();
     let (logo_type, logo) = logo.unzip();
+    let mut tx = pool().begin().await?;
     sqlx::query(
-        "insert into companies (workspace_id, id, name, tags, owner, open_deals, pipeline_value,
-             win_probability, interaction_date, interaction_type, logo_type, logo)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10, $11, $12)",
+        "insert into companies (workspace_id, id, name, tags, owner, win_probability,
+             interaction_date, interaction_type, logo_type, logo)
+         values ($1, $2, $3, $4, $5, $6, $7::date, $8, $9, $10)",
     )
     .bind(workspace.0)
     .bind(&company.id)
     .bind(&company.name)
     .bind(tags)
     .bind(&company.owner)
-    .bind(i32::try_from(company.open_deals).unwrap_or(i32::MAX))
-    .bind(i64::try_from(company.pipeline_value).unwrap_or(i64::MAX))
     .bind(i16::from(company.win_probability))
     .bind(&company.last_interaction.date)
     .bind(company.last_interaction.label)
     .bind(logo_type)
     .bind(logo)
-    .execute(pool())
+    .execute(&mut *tx)
     .await?;
+    deals::add_open_deals(
+        &mut tx,
+        workspace,
+        &company.id,
+        company.open_deals,
+        company.pipeline_value,
+    )
+    .await?;
+    tx.commit().await?;
     Ok(Ok(company))
 }
 
@@ -1083,6 +1102,15 @@ fn build(
             .filter(|v| v.is_finite())
             .map_or(0, |v| v.max(0.0).round() as u64)
     };
+    // Each Open Deal becomes a row, so a typo can't add millions.
+    let open_deals = whole(&input.open_deals);
+    if open_deals > MAX_NEW_OPEN_DEALS {
+        return Err("Enter at most 100 open deals.");
+    }
+    // Pipeline Value is the sum of open Deals, so a value with none would be dropped.
+    if open_deals == 0 && whole(&input.pipeline_value) > 0 {
+        return Err("Add at least one open deal to hold the Pipeline Value.");
+    }
     let today = today();
     let date = input.interaction_date.trim();
     let (date, days) = match day_number(date) {
@@ -1099,8 +1127,13 @@ fn build(
         },
         tags: vec![segment, stage],
         owner: owner.name.clone(),
-        open_deals: u32::try_from(whole(&input.open_deals)).unwrap_or(u32::MAX),
-        pipeline_value: whole(&input.pipeline_value),
+        open_deals: u32::try_from(open_deals).unwrap_or(0),
+        // Pipeline Value is the sum of the open Deals, so with none there is none.
+        pipeline_value: if open_deals == 0 {
+            0
+        } else {
+            whole(&input.pipeline_value)
+        },
         win_probability: input
             .win_probability
             .trim()
@@ -1826,6 +1859,18 @@ mod tests {
         };
         assert!(add_company(ws, bad_logo).await.unwrap().is_err());
 
+        // A Pipeline Value needs an open Deal to hold it.
+        let no_deals = NewCompany {
+            name: "Acme".into(),
+            pipeline_value: "250000".into(),
+            open_deals: "-3".into(),
+            ..NewCompany::default()
+        };
+        assert_eq!(
+            add_company(ws, no_deals).await.unwrap().err(),
+            Some("Add at least one open deal to hold the Pipeline Value.")
+        );
+
         let acme = add_company(
             ws,
             NewCompany {
@@ -1834,7 +1879,7 @@ mod tests {
                 stage: "Nope".into(),
                 owner: "Ana".into(),
                 pipeline_value: "250000.4".into(),
-                open_deals: "-3".into(),
+                open_deals: "2".into(),
                 win_probability: "250".into(),
                 interaction_date: "2026-08-15".into(),
                 interaction_type: "Demo".into(),
@@ -1852,7 +1897,7 @@ mod tests {
         assert_eq!(acme.owner, "Ana");
         assert_eq!(
             (acme.pipeline_value, acme.open_deals, acme.win_probability),
-            (250_000, 0, 100)
+            (250_000, 2, 100)
         );
         assert_eq!(
             (acme.last_interaction.label, acme.activity_days),

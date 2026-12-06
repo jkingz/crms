@@ -17,7 +17,7 @@ use crate::{
         toolbar::{Choice, filter_menu},
     },
     features::{
-        companies::{Filters, OWNERS, Tag, company_by_id, format_money, owner},
+        companies::{Filters, OWNERS, Owner, Tag, company_by_id, format_money, owner_of, owners},
         deals::{BoardFilters, Deal, Phase, filter_deals, segments},
     },
 };
@@ -39,7 +39,8 @@ async fn deals(cx: &Cx) -> Result<impl View> {
         Some(id) => company_by_id(user.workspace, id).await?,
         None => None,
     };
-    let rows = filter_deals(f.owner, f.segment);
+    let rows = filter_deals(user.workspace, f.owner, f.segment).await?;
+    let members = owners(user.workspace).await?;
     let owners: Vec<Choice> = std::iter::once(None)
         .chain(OWNERS.iter().map(|o| Some(o.name.as_str())))
         .map(|owner| {
@@ -81,7 +82,8 @@ async fn deals(cx: &Cx) -> Result<impl View> {
                     for phase in Phase::ALL {
                         column(
                             phase: phase,
-                            items: rows.iter().copied().filter(|d| d.phase == phase).collect(),
+                            items: rows.iter().filter(|d| d.phase == phase).cloned().collect(),
+                            owners: &members,
                             filters: f,
                         )
                     }
@@ -97,7 +99,8 @@ async fn deals(cx: &Cx) -> Result<impl View> {
 async fn column(
     cx: &Cx,
     phase: Phase,
-    items: Vec<&'static Deal>,
+    items: Vec<Deal>,
+    owners: &[Owner],
     filters: BoardFilters,
 ) -> Result<impl View> {
     let total: u64 = items.iter().map(|d| d.value).sum();
@@ -118,7 +121,7 @@ async fn column(
             <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
                 for deal in items {
                     <li>
-                        deal_card(deal: deal, href: filters.href_with_company(&deal.company.id))
+                        deal_card(owner: owner_of(owners, deal.owner()), href: filters.href_with_company(&deal.company.id), deal: deal)
                     </li>
                 }
             </ul>
@@ -127,8 +130,7 @@ async fn column(
 }
 
 #[component]
-async fn deal_card(cx: &Cx, deal: &'static Deal, href: String) -> Result<impl View> {
-    let owner = owner(deal.owner());
+async fn deal_card(cx: &Cx, deal: Deal, owner: Owner, href: String) -> Result<impl View> {
     Ok(view! {
         <a
             (link_attrs(cx, href, prefetch_mode(cx)))
@@ -137,15 +139,17 @@ async fn deal_card(cx: &Cx, deal: &'static Deal, href: String) -> Result<impl Vi
         >
             <span class="flex items-center gap-2">
                 <span class="flex size-5 shrink-0 items-center justify-center">
-                    company_logo(company: deal.company, alt: String::new(), class: "size-5")
+                    company_logo(company: &deal.company, alt: String::new(), class: "size-5")
                 </span>
                 <span class="caption-style text-soft truncate">(deal.company.name.as_str())</span>
             </span>
-            <span class="text-[14px] leading-tight">(deal.name)</span>
+            <span class="text-[14px] leading-tight">(deal.name.as_str())</span>
             <span class="caption-style flex items-center justify-between gap-2">
                 <span class="text-foreground tabular-nums">"$" (format_money(deal.value))</span>
                 <span class="text-subtle flex min-w-0 items-center gap-1.5">
-                    <img src=(owner.avatar) alt="" class="size-4 shrink-0 rounded-full bg-(--avatar-bg)">
+                    if let Some(avatar) = owner.avatar {
+                        <img src=(avatar) alt="" class="size-4 shrink-0 rounded-full bg-(--avatar-bg)">
+                    }
                     <span class="truncate">(owner.name.as_str())</span>
                 </span>
             </span>

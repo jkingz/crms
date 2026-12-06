@@ -18,7 +18,7 @@ use crate::{
         companies::{
             Filters, companies, encode, filter_companies, format_money, owners, profile_totals,
         },
-        db::demo_workspace,
+        db::{WorkspaceId, demo_workspace},
         deals::{Phase, deals},
     },
     icons,
@@ -193,7 +193,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                             "The whole pipeline, one page each"
                         </h2>
                         <div data-reveal="">
-                            deals_board_card()
+                            deals_board_card(workspace: demo)
                         </div>
                     </div>
                     <ul data-reveal="" class="flex flex-col">
@@ -285,11 +285,12 @@ async fn feature(
 /// The Deals Board card: a Deal travelling its Phases to Won (`assets/landing.ts`), over the
 /// demo's Deal count in each of those Phases.
 #[component]
-async fn deals_board_card(cx: &Cx) -> Result<impl View> {
+async fn deals_board_card(cx: &Cx, workspace: WorkspaceId) -> Result<impl View> {
+    let all = deals(workspace).await?;
     let phases: Vec<_> = Phase::ALL
         .into_iter()
         .filter(|p| *p != Phase::Lost)
-        .map(|p| (p.label(), deals().iter().filter(|d| d.phase == p).count()))
+        .map(|p| (p.label(), all.iter().filter(|d| d.phase == p).count()))
         .collect();
     Ok(view! {
         <div class="bg-card border-border flex flex-col gap-6 rounded-xl border p-6">
