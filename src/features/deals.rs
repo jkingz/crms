@@ -6,8 +6,8 @@ use sqlx::PgConnection;
 
 use crate::features::{
     companies::{
-        COMPANIES, Company, OWNERS, Owner, Segment, TODAY, Tag, companies, day_number, encode,
-        iso_date, today,
+        COMPANIES, Company, Owner, Segment, TODAY, Tag, companies, day_number, encode, iso_date,
+        today,
     },
     db::{WorkspaceId, in_workspace, pool},
 };
@@ -226,12 +226,10 @@ pub async fn filter_deals(
 
 /// The Owner and Segment filters of the Deals Board and Contacts: page state in the query
 /// string (ADR 0001).
-// shortcut: Owners are the built-in ones, so another Workspace's Owner menu lists them and its
-// own Members can't be picked; parse against the Workspace's Owners when Contacts move too (#118).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct BoardFilters {
-    /// An Owner's name; `None` is all Owners.
-    pub owner: Option<&'static str>,
+    /// One of the Workspace's Owners; `None` is all Owners.
+    pub owner: Option<String>,
     /// `None` is any Segment.
     pub segment: Option<Segment>,
 }
@@ -245,13 +243,14 @@ pub fn segments() -> impl Iterator<Item = Segment> {
 }
 
 impl BoardFilters {
-    /// Reads the query values; anything unknown falls back to its default.
-    pub fn parse(owner: Option<&str>, segment: Option<&str>) -> Self {
+    /// Reads the query values; anything unknown, such as an Owner not in `owners`, falls back to
+    /// its default.
+    pub fn parse(owner: Option<&str>, segment: Option<&str>, owners: &[Owner]) -> Self {
         BoardFilters {
-            owner: OWNERS
+            owner: owners
                 .iter()
-                .map(|o| o.name.as_str())
-                .find(|n| Some(*n) == owner),
+                .find(|o| Some(o.name.as_str()) == owner)
+                .map(|o| o.name.clone()),
             segment: segments().find(|s| Some(Tag::Segment(*s).label()) == segment),
         }
     }
@@ -264,7 +263,7 @@ impl BoardFilters {
     /// These filters on the page at `path`.
     pub fn href_at(&self, path: &str) -> String {
         let mut pairs = Vec::new();
-        if let Some(owner) = self.owner {
+        if let Some(owner) = &self.owner {
             pairs.push(format!("owner={}", encode(owner)));
         }
         if let Some(segment) = self.segment {
@@ -444,7 +443,10 @@ pub async fn open_deal_count(workspace: WorkspaceId) -> sqlx::Result<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::{companies::owners, db::demo_workspace};
+    use crate::features::{
+        companies::{OWNERS, owners},
+        db::demo_workspace,
+    };
 
     /// The Demo Workspace's Deals as the seed builds them.
     fn demo() -> &'static [Deal] {
@@ -584,7 +586,7 @@ mod tests {
     #[test]
     fn board_filters_round_trip_and_ignore_junk() {
         assert_eq!(BoardFilters::default().href(), "/deals");
-        let f = BoardFilters::parse(Some("Noah Lee"), Some("Mid-Market"));
+        let f = BoardFilters::parse(Some("Noah Lee"), Some("Mid-Market"), &OWNERS[..]);
         assert_eq!(f.href(), "/deals?owner=Noah%20Lee&segment=Mid-Market");
         assert_eq!(
             f.href_with_company("apple"),
@@ -596,7 +598,7 @@ mod tests {
         );
         // A Stage is not a Segment.
         assert_eq!(
-            BoardFilters::parse(Some("Nobody"), Some("Pilot")),
+            BoardFilters::parse(Some("Nobody"), Some("Pilot"), &OWNERS[..]),
             BoardFilters::default()
         );
     }

@@ -8,6 +8,7 @@ use topcoat::asset::{Asset, asset};
 
 use crate::features::{
     activities::last_interaction,
+    contacts,
     db::{WorkspaceId, in_workspace, pool},
     deals,
     users::DEMO_EMAIL,
@@ -921,6 +922,7 @@ pub async fn seed_demo() -> sqlx::Result<()> {
         .await?;
     }
     deals::seed_demo(&mut tx).await?;
+    contacts::seed_demo(&mut tx).await?;
     tx.commit().await
 }
 
