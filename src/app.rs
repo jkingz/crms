@@ -15,6 +15,7 @@ mod healthz;
 mod new_company;
 mod notifications;
 mod profile;
+mod rate_limit;
 mod security_headers;
 mod sheet;
 mod sidebar;
@@ -36,7 +37,7 @@ use topcoat::{
     cookie::CookieLayer,
     font::{Font, font},
     router::{
-        BodyLimit, Router, RouterBuilderDiscoverExt, Slot,
+        BodyLimit, ForwardedHeader, Router, RouterBuilderDiscoverExt, Slot, TrustedProxies,
         content::multipart::Multipart,
         error::{SeeOther, bad_request, forbidden, not_found, see_other},
         layout, module_router, page, path_param, query_params,
@@ -80,11 +81,25 @@ fn routes(assets: AssetConfig) -> Router {
     module_router!()
         .discover()
         .assets(assets)
+        .trusted_proxies(trusted_proxies())
         .layer(security_headers::layer())
         .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
         .build()
+}
+
+/// Where the client's IP address comes from, for rate limits. Locally it is the connection;
+/// behind Render's proxy, the header `CLIENT_IP_HEADER` names (README §Configuration).
+fn trusted_proxies() -> TrustedProxies {
+    match std::env::var("CLIENT_IP_HEADER") {
+        Ok(name) => TrustedProxies::new()
+            .nearest(1)
+            .header(ForwardedHeader::Single(
+                name.parse().expect("CLIENT_IP_HEADER is a header name"),
+            )),
+        Err(_) => TrustedProxies::new(),
+    }
 }
 
 #[layout]
@@ -319,6 +334,48 @@ mod tests {
             .header(header::ORIGIN, "http://localhost")
             .body(Body::empty())
             .unwrap()
+    }
+
+    #[sqlx::test]
+    async fn repeated_sign_ins_are_refused_before_any_password_check(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        crate::features::users::sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        for _ in 0..10 {
+            let html = page(
+                app.handle(form("/sign-in", "email=ana%40example.com&password=wrong"))
+                    .await,
+            )
+            .await;
+            assert!(html.contains("don&#39;t match") || html.contains("don't match"));
+        }
+        // The 11th attempt is refused even with the right password.
+        let res = app
+            .handle(form(
+                "/sign-in",
+                "email=ana%40example.com&password=correct+horse",
+            ))
+            .await;
+        assert_eq!(res.status(), StatusCode::OK);
+        assert!(page(res).await.contains("Too many attempts"));
+        // The API shares the budget and answers 429 with Retry-After.
+        let mut req = request("POST", "/api/v1/auth");
+        req.headers_mut()
+            .insert(header::CONTENT_TYPE, "application/json".parse().unwrap());
+        req.headers_mut().remove(header::ORIGIN);
+        *req.body_mut() = Body::from(r#"{"email":"ana@example.com","password":"correct horse"}"#);
+        let res = app.handle(req).await;
+        assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert!(res.headers().contains_key(header::RETRY_AFTER));
     }
 
     #[sqlx::test]
