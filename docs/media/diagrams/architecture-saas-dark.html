@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CRMS today and after the SaaS milestones · Architecture delta</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      color-scheme: dark;
+      --color-paper:   #161616;
+      --color-ink:     #f9fbff;
+      --color-muted:   #878787;
+      --color-accent:  #7b6aff;
+      --font-sans:     'Geist', ui-sans-serif, system-ui, sans-serif;
+      --font-title:    'InterDisplay', 'Geist', ui-sans-serif, system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-title); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 1.75rem); font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+    .scroll-hint { display: none; margin: 1rem 0 0; font-size: 0.8125rem; color: var(--color-muted); }
+    @media (max-width: 700px) { body { padding: 2rem 1rem; } .scroll-hint { display: block; } }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h1>CRMS today and after M19–M27</h1>
+
+    <div class="diagram-container" role="region" aria-label="Before, changes, and after architecture comparison; scroll horizontally on narrow screens" tabindex="0">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" data-diagram="architecture-delta" role="img" aria-labelledby="architecture-saas-dark-title architecture-saas-dark-desc">
+        <title id="architecture-saas-dark-title">CRMS today and after M19–M27</title>
+        <desc id="architecture-saas-dark-desc">Architecture delta: Neon Postgres becomes Workspaces with workspace_id on every row, and a /mcp endpoint, a mobile app and outbound services for email, billing and AI summaries join the crms binary, with the browser and crms unchanged; seven changes are listed between the snapshots.</desc>
+        <defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#878787"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#7b6aff"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#16c89e"/></marker>
+<marker id="arrow-d" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto" markerUnits="userSpaceOnUse"><polygon points="0 0, 8 3, 0 6" fill="#878787"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#161616"/>
+<text x="40" y="64" fill="#f9fbff" font-size="14" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600">Before · today (M0–M18)</text>
+<text x="40" y="84" fill="#878787" font-size="10" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Every User sees every Company (ADR 0003)</text>
+<text x="468" y="64" fill="#f9fbff" font-size="14" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600">Changes</text>
+<text x="468" y="84" fill="#878787" font-size="10" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Seven: one changed, six added</text>
+<text x="840" y="64" fill="#f9fbff" font-size="14" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600">After · M19–M27</text>
+<text x="840" y="84" fill="#878787" font-size="10" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">One Workspace per team; new entrances and services</text>
+<path d="M 454 104 V 592 M 826 104 V 592" stroke="rgba(249,251,255,0.12)" stroke-width="1"/>
+<g data-snapshot="before" data-grid="400 480 4" transform="translate(40 112)">
+<rect x="0" y="0" width="400" height="480" rx="8" fill="rgba(249,251,255,0.02)" stroke="rgba(249,251,255,0.1)" stroke-width="0.8"/>
+<path data-kind="relationship" data-object-id="r-web" data-status="unchanged" data-signature="https" data-from="browser" data-to="crms" d="M 76 120 V 192" fill="none" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow-d)"/>
+<path data-kind="relationship" data-object-id="r-sql" data-status="unchanged" data-signature="sqlx" data-from="crms" data-to="db" d="M 104 288 V 352" fill="none" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow-d)"/>
+<rect x="84" y="150" width="36" height="12" rx="2" fill="#161616"/>
+<text x="102" y="159" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+<rect x="112" y="314" width="32" height="12" rx="2" fill="#161616"/>
+<text x="128" y="323" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">SQLX</text>
+<g data-kind="component" data-object-id="browser" data-status="unchanged" data-signature="web:ssr">
+<rect x="24" y="40" width="104" height="80" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="24" y="40" width="104" height="80" rx="6" fill="rgba(135,135,135,0.1)" stroke="#a4a4a4" stroke-width="1"/>
+<rect x="32" y="46" width="40" height="12" rx="2" fill="none" stroke="rgba(164,164,164,0.4)" stroke-width="0.8"/>
+<text x="52" y="55" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+<text x="76" y="78" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Browser</text>
+<text x="76" y="94" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">server-rendered</text>
+<text x="76" y="108" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">pages + TS</text>
+</g>
+<g data-kind="component" data-object-id="crms" data-status="unchanged" data-signature="crms:render-docker">
+<rect x="24" y="192" width="352" height="96" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="24" y="192" width="352" height="96" rx="6" fill="#1b1d20" stroke="#f9fbff" stroke-width="1"/>
+<rect x="32" y="198" width="28" height="12" rx="2" fill="none" stroke="rgba(249,251,255,0.4)" stroke-width="0.8"/>
+<text x="46" y="207" fill="#f9fbff" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+<text x="200" y="230" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">crms binary</text>
+<text x="200" y="246" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">src/app → src/features</text>
+<text x="200" y="260" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Rust · Topcoat 0.12</text>
+<text x="200" y="274" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Render · Docker · free plan</text>
+</g>
+<g data-kind="component" data-object-id="db" data-status="changed" data-signature="neon-postgres;demo-data-in-binary">
+<rect x="24" y="352" width="160" height="96" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="24" y="352" width="160" height="96" rx="6" fill="rgba(249,251,255,0.05)" stroke="#878787" stroke-width="1"/>
+<path d="M 25 364 V 436" fill="none" stroke="#878787" stroke-width="3"/>
+<rect x="32" y="358" width="36" height="12" rx="2" fill="none" stroke="rgba(135,135,135,0.5)" stroke-width="0.8"/>
+<text x="50" y="367" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+<text x="104" y="390" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Neon Postgres</text>
+<text x="104" y="406" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">sqlx · migrations/</text>
+<text x="104" y="420" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">demo data in the binary</text>
+<text x="104" y="434" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">since M8 · ADR 0002</text>
+<rect x="160" y="358" width="16" height="12" rx="2" fill="none" stroke="#a4a4a4" stroke-width="0.8"/>
+<text x="168" y="367" fill="#a4a4a4" font-size="8" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600" text-anchor="middle">Δ</text>
+</g>
+</g>
+<g data-snapshot="after" data-grid="400 480 4" transform="translate(840 112)">
+<rect x="0" y="0" width="400" height="480" rx="8" fill="rgba(249,251,255,0.02)" stroke="rgba(249,251,255,0.1)" stroke-width="0.8"/>
+<path data-kind="relationship" data-object-id="r-web" data-status="unchanged" data-signature="https" data-from="browser" data-to="crms" d="M 76 120 V 192" fill="none" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow-d)"/>
+<path data-kind="relationship" data-object-id="r-sql" data-status="unchanged" data-signature="sqlx" data-from="crms" data-to="db" d="M 104 288 V 352" fill="none" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow-d)"/>
+<path data-kind="relationship" data-object-id="r-mobile" data-status="added" data-signature="api-v1-bearer" data-from="mobile" data-to="crms" d="M 200 120 V 192" fill="none" stroke="#878787" stroke-width="2" marker-end="url(#arrow-d)"/>
+<path data-kind="relationship" data-object-id="r-mcp" data-status="added" data-signature="mcp-tools" data-from="mcp" data-to="crms" d="M 324 120 V 192" fill="none" stroke="#878787" stroke-width="2" marker-end="url(#arrow-d)"/>
+<path data-kind="relationship" data-object-id="r-out" data-status="added" data-signature="outbound-http" data-from="crms" data-to="services" d="M 296 288 V 352" fill="none" stroke="#878787" stroke-width="2" marker-end="url(#arrow-d)"/>
+<rect x="84" y="150" width="36" height="12" rx="2" fill="#161616"/>
+<text x="102" y="159" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+<rect x="112" y="314" width="32" height="12" rx="2" fill="#161616"/>
+<text x="128" y="323" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">SQLX</text>
+<rect x="208" y="150" width="48" height="12" rx="2" fill="#161616"/>
+<text x="232" y="159" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">/API/V1</text>
+<rect x="332" y="150" width="36" height="12" rx="2" fill="#161616"/>
+<text x="350" y="159" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">TOOLS</text>
+<rect x="304" y="314" width="52" height="12" rx="2" fill="#161616"/>
+<text x="330" y="323" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">HTTP API</text>
+<g data-kind="component" data-object-id="browser" data-status="unchanged" data-signature="web:ssr">
+<rect x="24" y="40" width="104" height="80" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="24" y="40" width="104" height="80" rx="6" fill="rgba(135,135,135,0.1)" stroke="#a4a4a4" stroke-width="1"/>
+<rect x="32" y="46" width="40" height="12" rx="2" fill="none" stroke="rgba(164,164,164,0.4)" stroke-width="0.8"/>
+<text x="52" y="55" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+<text x="76" y="78" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Browser</text>
+<text x="76" y="94" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">server-rendered</text>
+<text x="76" y="108" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">pages + TS</text>
+</g>
+<g data-kind="component" data-object-id="mobile" data-status="added" data-signature="exact:api-v1;paused">
+<rect x="148" y="40" width="104" height="80" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="148" y="40" width="104" height="80" rx="6" fill="rgba(135,135,135,0.1)" stroke="#a4a4a4" stroke-width="1"/>
+<rect x="152" y="44" width="96" height="72" rx="4" fill="none" stroke="rgba(249,251,255,0.3)" stroke-width="0.8"/>
+<rect x="156" y="46" width="40" height="12" rx="2" fill="none" stroke="rgba(164,164,164,0.4)" stroke-width="0.8"/>
+<text x="176" y="55" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+<text x="200" y="78" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Mobile app</text>
+<text x="200" y="94" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Exact · paused</text>
+<text x="200" y="108" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">uses /api/v1</text>
+<rect x="228" y="46" width="16" height="12" rx="2" fill="none" stroke="#f9fbff" stroke-width="0.8"/>
+<text x="236" y="55" fill="#f9fbff" font-size="8" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600" text-anchor="middle">+</text>
+</g>
+<g data-kind="component" data-object-id="mcp" data-status="added" data-signature="mcp:oauth-own">
+<rect x="272" y="40" width="104" height="80" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="272" y="40" width="104" height="80" rx="6" fill="#1b1d20" stroke="#f9fbff" stroke-width="1"/>
+<rect x="276" y="44" width="96" height="72" rx="4" fill="none" stroke="rgba(249,251,255,0.3)" stroke-width="0.8"/>
+<rect x="280" y="46" width="36" height="12" rx="2" fill="none" stroke="rgba(249,251,255,0.4)" stroke-width="0.8"/>
+<text x="298" y="55" fill="#f9fbff" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">ENTRY</text>
+<text x="324" y="78" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">/mcp</text>
+<text x="324" y="94" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Claude, MCP</text>
+<text x="324" y="108" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">own OAuth</text>
+<rect x="352" y="46" width="16" height="12" rx="2" fill="none" stroke="#f9fbff" stroke-width="0.8"/>
+<text x="360" y="55" fill="#f9fbff" font-size="8" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600" text-anchor="middle">+</text>
+</g>
+<g data-kind="component" data-object-id="crms" data-status="unchanged" data-signature="crms:render-docker">
+<rect x="24" y="192" width="352" height="96" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="24" y="192" width="352" height="96" rx="6" fill="#1b1d20" stroke="#f9fbff" stroke-width="1"/>
+<rect x="32" y="198" width="28" height="12" rx="2" fill="none" stroke="rgba(249,251,255,0.4)" stroke-width="0.8"/>
+<text x="46" y="207" fill="#f9fbff" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+<text x="200" y="230" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">crms binary</text>
+<text x="200" y="246" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">src/app → src/features</text>
+<text x="200" y="260" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Rust · Topcoat 0.12</text>
+<text x="200" y="274" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Render · Docker · free plan</text>
+</g>
+<g data-kind="component" data-object-id="db" data-status="changed" data-signature="workspaces-in-postgres;workspace_id">
+<rect x="24" y="352" width="160" height="96" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="24" y="352" width="160" height="96" rx="6" fill="rgba(123,106,255,0.12)" stroke="#7b6aff" stroke-width="1.4"/>
+<path d="M 25 364 V 436" fill="none" stroke="#7b6aff" stroke-width="3"/>
+<rect x="32" y="358" width="36" height="12" rx="2" fill="none" stroke="rgba(123,106,255,0.5)" stroke-width="0.8"/>
+<text x="50" y="367" fill="#f9fbff" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">STORE</text>
+<text x="104" y="390" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Workspaces</text>
+<text x="104" y="406" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Neon Postgres · ADR 0005</text>
+<text x="104" y="420" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">workspace_id on every row</text>
+<text x="104" y="434" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">M19 · next</text>
+<rect x="160" y="358" width="16" height="12" rx="2" fill="none" stroke="#f9fbff" stroke-width="0.8"/>
+<text x="168" y="367" fill="#f9fbff" font-size="8" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600" text-anchor="middle">Δ</text>
+</g>
+<g data-kind="component" data-object-id="services" data-status="added" data-signature="resend;paymongo;anthropic">
+<rect x="216" y="352" width="160" height="96" rx="6" fill="#161616"/>
+<rect data-role="bounds" x="216" y="352" width="160" height="96" rx="6" fill="rgba(249,251,255,0.03)" stroke="rgba(249,251,255,0.3)" stroke-width="1"/>
+<rect x="220" y="356" width="152" height="88" rx="4" fill="none" stroke="rgba(249,251,255,0.3)" stroke-width="0.8"/>
+<rect x="224" y="358" width="52" height="12" rx="2" fill="none" stroke="rgba(249,251,255,0.22)" stroke-width="0.8"/>
+<text x="250" y="367" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">OUTBOUND</text>
+<text x="296" y="390" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Outbound services</text>
+<text x="296" y="406" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Resend · email</text>
+<text x="296" y="420" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">PayMongo · billing</text>
+<text x="296" y="434" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Anthropic · Haiku</text>
+<rect x="352" y="358" width="16" height="12" rx="2" fill="none" stroke="#f9fbff" stroke-width="0.8"/>
+<text x="360" y="367" fill="#f9fbff" font-size="8" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-weight="600" text-anchor="middle">+</text>
+</g>
+</g>
+<text x="468" y="142" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">01</text>
+<text x="496" y="140" data-change="CHANGED" data-target="db" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.06em">CHANGED · db<tspan x="496" y="159" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">Postgres holds all data, scoped by workspace_id</tspan><tspan x="496" y="175" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">on every row (M19, ADR 0005)</tspan></text>
+<path d="M 496 186 H 812" stroke="rgba(249,251,255,0.12)" stroke-width="0.8"/>
+<text x="468" y="202" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">02</text>
+<text x="496" y="200" data-change="ADDED" data-target="mcp" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.06em">ADDED · mcp<tspan x="496" y="219" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">/mcp endpoint, CRMS as its own OAuth server</tspan><tspan x="496" y="235" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">for Claude and MCP clients (M23, ADR 0007)</tspan></text>
+<path d="M 496 246 H 812" stroke="rgba(249,251,255,0.12)" stroke-width="0.8"/>
+<text x="468" y="262" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">03</text>
+<text x="496" y="260" data-change="ADDED" data-target="mobile" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.06em">ADDED · mobile<tspan x="496" y="279" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">Mobile app (Exact) calls /api/v1; paused</tspan><tspan x="496" y="295" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">until billing ships (M22)</tspan></text>
+<path d="M 496 306 H 812" stroke="rgba(249,251,255,0.12)" stroke-width="0.8"/>
+<text x="468" y="322" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">04</text>
+<text x="496" y="320" data-change="ADDED" data-target="services" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.06em">ADDED · services<tspan x="496" y="339" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">Resend email (M20), PayMongo billing (M22),</tspan><tspan x="496" y="355" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">Anthropic Haiku summaries (M27)</tspan></text>
+<path d="M 496 366 H 812" stroke="rgba(249,251,255,0.12)" stroke-width="0.8"/>
+<text x="468" y="382" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">05</text>
+<text x="496" y="380" data-change="ADDED" data-target="r-mcp" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.06em">ADDED · r-mcp<tspan x="496" y="399" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">mcp → crms: tools call the same features/</tspan><tspan x="496" y="415" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">functions as the pages do</tspan></text>
+<path d="M 496 426 H 812" stroke="rgba(249,251,255,0.12)" stroke-width="0.8"/>
+<text x="468" y="442" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">06</text>
+<text x="496" y="440" data-change="ADDED" data-target="r-mobile" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.06em">ADDED · r-mobile<tspan x="496" y="459" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">mobile → crms: JSON over /api/v1 with</tspan><tspan x="496" y="475" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">a bearer token</tspan></text>
+<path d="M 496 486 H 812" stroke="rgba(249,251,255,0.12)" stroke-width="0.8"/>
+<text x="468" y="502" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">07</text>
+<text x="496" y="500" data-change="ADDED" data-target="r-out" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.06em">ADDED · r-out<tspan x="496" y="519" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">crms → services: outbound HTTP APIs;</tspan><tspan x="496" y="535" fill="#f9fbff" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" letter-spacing="0">PayMongo reports back by webhook</tspan></text>
+<text x="468" y="568" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.14em">UNCHANGED</text>
+<text x="468" y="584" fill="#878787" font-size="11" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Browser · crms binary · r-web · r-sql</text>
+<line x1="40" y1="616" x2="1240" y2="616" stroke="rgba(249,251,255,0.1)" stroke-width="0.8"/>
+<text x="40" y="632" fill="#878787" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="639" width="20" height="12" rx="3" fill="#1b1d20" stroke="#f9fbff" stroke-width="1"/>
+<text x="68" y="648" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Unchanged</text>
+<rect x="200" y="639" width="20" height="12" rx="3" fill="#1b1d20" stroke="#f9fbff" stroke-width="1"/>
+<rect x="204" y="643" width="12" height="4" rx="1" fill="none" stroke="rgba(249,251,255,0.3)" stroke-width="0.8"/>
+<text x="228" y="648" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">+ Added</text>
+<rect x="340" y="639" width="20" height="12" rx="3" fill="rgba(249,251,255,0.05)" stroke="#878787" stroke-width="1"/>
+<path d="M 341 642 V 648" stroke="#878787" stroke-width="3"/>
+<text x="368" y="648" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Δ Changed</text>
+<rect x="500" y="639" width="20" height="12" rx="3" fill="rgba(123,106,255,0.12)" stroke="#7b6aff" stroke-width="1"/>
+<text x="528" y="648" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Focal: Workspaces (M19, next)</text>
+<line x1="760" y1="645" x2="788" y2="645" stroke="#878787" stroke-width="2" marker-end="url(#arrow-d)"/>
+<text x="800" y="648" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Added link (thicker stroke)</text>
+<text x="40" y="688" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">IDs persist across snapshots. Condensed: UptimeRobot, GitHub Actions and the Render zone are unchanged and left out.</text>
+<text x="1240" y="688" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">6 components · 5 relationships · 7 changes</text>
+
+      </svg>
+    </div>
+    <p class="scroll-hint">Scroll the diagram horizontally to compare both snapshots and the change ledger.</p>
+  </div>
+</body>
+</html>
