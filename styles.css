@@ -104,7 +104,8 @@
   --destructive: light-dark(#d12f2f, #f97373);
   --border: light-dark(#e8e8ea, #232323);
   --input: light-dark(#d4d4d8, #393939);
-  --ring: light-dark(#a1a1aa, #676767);
+  /* Focus rings: 3:1 or more on every surface (WCAG 2.2 non-text contrast), used at full strength. */
+  --ring: light-dark(#85858d, #6a6a6a);
   --sidebar: light-dark(#fafafa, #171717);
   --sidebar-foreground: light-dark(#66666d, #878787);
   --sidebar-primary: light-dark(#ececee, #2a2a2a);
@@ -112,7 +113,7 @@
   --sidebar-accent: light-dark(#f4f4f5, #181818);
   --sidebar-accent-foreground: light-dark(#16181d, #f9fbff);
   --sidebar-border: light-dark(#e8e8ea, #232323);
-  --sidebar-ring: light-dark(#a1a1aa, #676767);
+  --sidebar-ring: light-dark(#85858d, #6a6a6a);
   --line-strong: light-dark(#d4d4d8, #393939);
   --subtle: light-dark(#6b6b72, #858585);
   --faint: light-dark(#a1a1aa, #454545);
@@ -138,6 +139,11 @@
   --card-hover: light-dark(#f0f0f2, #252525);
   --avatar-bg: light-dark(#f2f2f2, #f2f2f2);
   --primary-hover: light-dark(#5a40ff, #4b30ff);
+  /* The CRMS mark keeps its dark tile and green Won dot in both themes. */
+  --brand-tile: #2a2a2a;
+  --brand-dot: #4ade80;
+  /* A ticked row checkbox: 3:1 or more on the table in both themes. */
+  --checkbox-on: light-dark(#a16207, #ffdb4b);
   /* Button edges at 3:1 or more on background, card and sidebar (docs/design.md, button rule 03). */
   --button-edge: light-dark(#85858d, #6a6a6a);
   --primary-edge: light-dark(#3418e6, #7b6aff);
@@ -225,7 +231,7 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
     scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--ink) 20%, transparent) transparent;
   }

@@ -131,7 +131,7 @@ async fn deal_card(cx: &Cx, deal: &'static Deal, href: String) -> Result<impl Vi
         <a
             (link_attrs(cx, href, prefetch_mode(cx)))
             aria-label=(format!("{}, {}: open {} details", deal.name, deal.company.name, deal.company.name))
-            class="border-border bg-card hover:bg-muted flex flex-col gap-3 rounded-md border p-3 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            class="border-border bg-card hover:bg-muted flex flex-col gap-3 rounded-md border p-3 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <span class="flex items-center gap-2">
                 <span class="flex size-5 shrink-0 items-center justify-center">
