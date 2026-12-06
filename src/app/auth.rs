@@ -52,7 +52,7 @@ pub async fn auth_card(
     Ok(view! {
         <div class="flex min-h-dvh flex-col">
             <header class="flex shrink-0 items-center justify-between gap-2 px-4 py-[14px] sm:px-6">
-                <a href=(gate::WELCOME) class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+                <a href=(gate::WELCOME) class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     icon(data: icons::LOGO, attrs: attributes! { aria-hidden="true" class="size-8 shrink-0 overflow-visible" })
                     <span class="lead-style font-medium">"CRMS"</span>
                 </a>

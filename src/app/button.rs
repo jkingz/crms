@@ -4,7 +4,7 @@
 /// Shape, focus and motion shared by every button. Feedback lands within 100ms; a press
 /// sinks 1px. On touch screens the tap area grows to at least 44px. No font weight: each
 /// size sets its own, since Tailwind would apply two weights without class merging.
-pub const BASE: &str = "inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full leading-none outline-none select-none transition-[background-color,color,box-shadow,translate] duration-100 ease-power3-out active:translate-y-px motion-reduce:transition-none motion-reduce:active:translate-y-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:ring-2 focus-visible:ring-ring/60";
+pub const BASE: &str = "inline-flex shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full leading-none outline-none select-none transition-[background-color,color,box-shadow,translate] duration-100 ease-power3-out active:translate-y-px motion-reduce:transition-none motion-reduce:active:translate-y-0 pointer-coarse:min-h-11 pointer-coarse:min-w-11 focus-visible:ring-2 focus-visible:ring-ring";
 
 const SECONDARY: &str = "shadow-raised bg-secondary text-secondary-foreground hover:bg-muted";
 const PRIMARY: &str =
@@ -71,16 +71,9 @@ pub fn subtle_sm() -> String {
 
 /// `variant="item" size="none"`. Not built on [`BASE`]: its alignment, weight and wrapping
 /// replace BASE's, and Tailwind would apply both without class merging.
-pub const ITEM: &str = "inline-flex w-full shrink-0 cursor-pointer items-start justify-start gap-3 rounded-lg p-0 text-left font-normal leading-none whitespace-normal text-foreground outline-none select-none transition-[background-color,color,box-shadow] duration-100 ease-power3-out hover:bg-ink/4 focus-visible:ring-2 focus-visible:ring-ring/60";
+pub const ITEM: &str = "inline-flex w-full shrink-0 cursor-pointer items-start justify-start gap-3 rounded-lg p-0 text-left font-normal leading-none whitespace-normal text-foreground outline-none select-none transition-[background-color,color,box-shadow] duration-100 ease-power3-out hover:bg-ink/4 focus-visible:ring-2 focus-visible:ring-ring";
 
 /// `variant="ghost" size="icon-sm"`.
 pub fn ghost_icon_sm() -> String {
     format!("{BASE} text-subtle hover:bg-ink/6 hover:text-foreground size-6 p-0 font-medium")
-}
-
-/// `variant="link" size="none"`.
-pub fn link() -> String {
-    format!(
-        "{BASE} rounded-none text-foreground underline decoration-from-font underline-offset-2 hover:text-soft p-0 font-medium"
-    )
 }
