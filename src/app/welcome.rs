@@ -12,7 +12,7 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, companies::companies_table, theme::theme_toggle},
+    app::{button, companies::companies_table, legal, theme::theme_toggle},
     features::companies::{Filters, encode, filter_companies},
     icons,
 };
@@ -114,7 +114,12 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
 
             <footer class="border-border caption-style text-subtle flex shrink-0 items-center justify-between gap-2 border-t px-4 py-4 sm:px-6">
                 <span>"CRMS"</span>
-                <a href=(sign_in.as_str()) class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Sign in"</a>
+                <nav aria-label="Footer" class="flex flex-wrap items-center gap-4">
+                    <a href="/privacy" class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Privacy"</a>
+                    <a href="/terms" class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Terms"</a>
+                    <a href=(legal::CONTACT_HREF) class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Contact"</a>
+                    <a href=(sign_in.as_str()) class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Sign in"</a>
+                </nav>
             </footer>
         </div>
     })

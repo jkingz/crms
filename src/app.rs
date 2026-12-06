@@ -12,6 +12,7 @@ mod forecast;
 mod gate;
 mod header;
 mod healthz;
+mod legal;
 mod new_company;
 mod notifications;
 mod profile;
@@ -404,6 +405,32 @@ mod tests {
 
         let robots = body(app.handle(request("GET", "/robots.txt")).await).await;
         assert!(robots.contains("Allow: /welcome") && robots.contains("Disallow: /"));
+    }
+
+    #[sqlx::test]
+    async fn privacy_and_terms_are_public_and_linked_from_landing_and_sign_up(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let body = |res: topcoat::router::response::Response| async {
+            let b = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&b).into_owned()
+        };
+        for (path, title) in [("/privacy", "Privacy · CRMS"), ("/terms", "Terms · CRMS")] {
+            let res = app.handle(request("GET", path)).await;
+            assert_eq!(res.status(), StatusCode::OK, "{path}");
+            let html = body(res).await;
+            assert!(html.contains(&format!("<title>{title}</title>")), "{path}");
+            assert!(html.contains(super::legal::CONTACT_EMAIL), "{path}");
+        }
+        for path in ["/welcome", "/sign-up"] {
+            let html = body(app.handle(request("GET", path)).await).await;
+            assert!(
+                html.contains(r#"href="/privacy""#) && html.contains(r#"href="/terms""#),
+                "{path}"
+            );
+        }
     }
 
     #[sqlx::test]
