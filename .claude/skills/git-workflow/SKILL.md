@@ -25,7 +25,7 @@ Three hooks enforce part of this. `.githooks/pre-commit` refuses staged secrets 
   - Omit `(#<issue>)` only for work with no issue.
 - **Body:** why the change exists, then the defect or gap it closes, so `git log` alone explains it. A short bullet list of the moving parts is fine when there are several.
 - **Trailer:** end with the `Co-Authored-By` line the session gives.
-- **Migrations:** a merged file in `migrations/` is never edited. Schema change = new numbered file + updated `server/tests/check.sql`, same commit.
+- **Migrations:** a merged file in `migrations/` is never edited. Schema change = new numbered file + rebuilt ERD (`UPDATE_DIAGRAMS=1 cargo nextest run erd`, commits `docs/media/erd*.svg`), same commit.
 - Never `--no-verify`, never `--no-gpg-sign`.
 
 Write the message with a heredoc:

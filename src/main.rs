@@ -1,4 +1,6 @@
 mod app;
+#[cfg(test)]
+mod erd;
 mod features;
 mod icons;
 
