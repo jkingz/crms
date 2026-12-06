@@ -70,7 +70,7 @@ The UI should work when the user scans instead of reads. If a screen needs instr
 3. **Contrast.** Label at least 4.5:1 on its fill, and the edge at least 3:1 on the surface beneath (`--button-edge`, `--primary-edge`), in both themes. A flat grey fill with no edge sits near 1.1:1 and vanishes. `ghost` and `link` have no fill, so only the label rule applies.
 4. **Depth.** Light from above: a lit top edge, a shadow falling down, and a recessed track behind any segmented control.
 5. **Detail.** Pills (`rounded-full`), so the radius always covers height + 2. At most one icon; 10px from the label at `lg`, 6px at `sm`.
-6. **Motion.** Feedback within 100ms: hover changes colour, press sinks 1px. A `data-busy` submit button swaps its label for a spinner while its form posts (`assets/button.ts`). Reduced motion drops the press and slows the spinner.
+6. **Motion.** Feedback within 100ms: hover changes colour, press sinks 1px. A `data-busy` submit button swaps its label for a spinner and stays pressed while its form posts (`assets/button.ts`). Reduced motion drops the press and slows the spinner.
 
 ## Screenshots
 
