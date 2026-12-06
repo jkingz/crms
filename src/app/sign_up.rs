@@ -77,6 +77,13 @@ async fn sign_up_form(
                 <input id="sign-up-password" name="password" type="password" required="required" minlength="8" maxlength="1024" autocomplete="new-password" aria-describedby="sign-up-password-hint" class=(INPUT)>
                 <span id="sign-up-password-hint" class="caption-style text-subtle">"At least 8 characters."</span>
             )
+            <p class="caption-style text-soft leading-[1.4]">
+                "By signing up you agree to the "
+                <a href="/terms" class="text-foreground underline-offset-2 hover:underline">"Terms"</a>
+                " and the "
+                <a href="/privacy" class="text-foreground underline-offset-2 hover:underline">"Privacy policy"</a>
+                "."
+            </p>
         )
     })
 }
