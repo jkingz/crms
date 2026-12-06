@@ -14,8 +14,7 @@ use crate::{
     features::users,
 };
 
-// shortcut: every click adds a sessions row, and expired rows are never deleted; add a cleanup
-// job if the table grows.
+// Each click adds a sessions row; ended rows go on the next sign-in (users::start_session).
 #[route(POST "/demo")]
 async fn try_demo(cx: &Cx) -> Result<SeeOther> {
     rate_limit::check(rate_limit::Action::Demo, &rate_limit::client(cx))
