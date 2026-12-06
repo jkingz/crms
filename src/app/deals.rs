@@ -72,7 +72,7 @@ async fn deals(cx: &Cx) -> Result<impl View> {
                     filter_menu(id: "deal-owner", label: "Filter", choices: owners)
                     filter_menu(id: "deal-segment", label: "Segment", choices: segment_choices)
                     if f != BoardFilters::default() {
-                        <a href="/deals" class=(crate::app::button::ghost_sm())>"Reset"</a>
+                        <a href="/deals" class=(crate::app::button::ghost_sm())>"Reset filters"</a>
                     }
                 </div>
                 <div class="border-border flex min-h-0 flex-1 gap-3 overflow-x-auto border-t p-4">

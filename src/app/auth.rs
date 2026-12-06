@@ -72,7 +72,7 @@ pub async fn auth_card(
                         <p role="alert" class="caption-style border-danger/40 text-danger rounded-lg border px-3 py-2.5">(message)</p>
                     }
                     (child)
-                    <button type="submit" class=(format!("{} h-9 w-full text-[14px]", button::primary_sm()))>(submit)</button>
+                    <button type="submit" data-busy="true" class=(format!("{} w-full", button::primary_lg()))>(submit)</button>
                     <p class="caption-style text-soft text-center">
                         (other.0) " "
                         <a href=(other.2) class="text-foreground underline-offset-2 hover:underline">(other.1)</a>

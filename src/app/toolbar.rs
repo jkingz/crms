@@ -63,7 +63,7 @@ pub async fn toolbar(
                 filter_menu(id: "stage", label: "Stage", choices: stages)
                 filter_menu(id: "window", label: "Last Activity", choices: windows)
                 if !f.is_default() {
-                    <a href="/" class=(button::ghost_sm())>"Reset"</a>
+                    <a href="/" class=(button::ghost_sm())>"Reset filters"</a>
                 }
             </div>
             <div class="flex shrink-0 items-center gap-1">
@@ -74,18 +74,18 @@ pub async fn toolbar(
                     }
                     <button type="submit" class=(button::secondary_sm())>
                         icon(data: icons::SHARE, attrs: attributes! { aria-hidden="true" class="size-3" })
-                        "Export"
+                        "Export CSV"
                     </button>
                 </form>
                 if demo {
                     <a href="/sign-up" class=(button::primary_sm())>
                         icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
-                        "Sign up to add"
+                        "Sign up to add Companies"
                     </a>
                 } else {
                     <button type="button" commandfor="new-company" command="show-modal" class=(button::primary_sm())>
                         icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
-                        "New Company"
+                        "Add Company"
                     </button>
                 }
             </div>
@@ -231,7 +231,7 @@ async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl 
             class=(format!("{} data-active:bg-muted sm:hidden", button::secondary_sm()))
         >
             icon(data: icons::FILTER, attrs: attributes! { aria-hidden="true" class="size-3" })
-            "Filters"
+            "Show filters"
             if active > 0 {
                 <span class="caption-style bg-muted text-chip inline-flex h-4 min-w-6 shrink-0 items-center justify-center rounded-full border-[0.5px] border-(--count-border) px-1 text-center shadow-[0px_0px_0px_0.5px_var(--count-edge)]">(active)</span>
             }
@@ -264,11 +264,11 @@ async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl 
                 </div>
                 <div class=(format!("{FOOTER} px-4"))>
                     if f.is_default() {
-                        <button type="button" disabled="disabled" class=(format!("{} -ml-1.5 cursor-default opacity-50", button::ghost_sm()))>"Reset"</button>
+                        <button type="button" disabled="disabled" class=(format!("{} -ml-1.5 cursor-default opacity-50", button::ghost_sm()))>"Reset filters"</button>
                     } else {
-                        <a href="/" class=(format!("{} -ml-1.5", button::ghost_sm()))>"Reset"</a>
+                        <a href="/" class=(format!("{} -ml-1.5", button::ghost_sm()))>"Reset filters"</a>
                     }
-                    <button type="submit" class=(button::primary_sm())>"Show " (count) " " (noun)</button>
+                    <button type="submit" data-busy="true" class=(button::primary_lg())>"Show " (count) " " (noun)</button>
                 </div>
             </form>
         </dialog>

@@ -58,6 +58,9 @@
 
 @theme static {
   --shadow-overlay: 0px 16px 40px 0px var(--overlay-shadow), 0px 0px 0px 1px var(--edge);
+  /* Buttons, lit from above: an edge of at least 3:1, a lit top line, a shadow falling below. */
+  --shadow-raised: 0px 0px 0px 1px var(--button-edge), inset 0px 1px 0px 0px var(--button-lit), 0px 1px 2px 0px var(--button-drop);
+  --shadow-primary: 0px 0px 0px 1px var(--primary-edge), inset 0px 1px 0px 0px rgba(255, 255, 255, 0.25), inset 0px -8px 14px 0px rgba(0, 0, 0, 0.15), 0px 2px 4px 0px var(--button-drop);
 
   --ease-power1-in: cubic-bezier(0.11, 0, 0.5, 0);
   --ease-power1-out: cubic-bezier(0.5, 1, 0.89, 1);
@@ -135,6 +138,11 @@
   --card-hover: light-dark(#f0f0f2, #252525);
   --avatar-bg: light-dark(#f2f2f2, #f2f2f2);
   --primary-hover: light-dark(#5a40ff, #4b30ff);
+  /* Button edges at 3:1 or more on background, card and sidebar (docs/design.md, button rule 03). */
+  --button-edge: light-dark(#85858d, #6a6a6a);
+  --primary-edge: light-dark(#3418e6, #7b6aff);
+  --button-lit: light-dark(rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0.1));
+  --button-drop: light-dark(rgba(0, 0, 0, 0.1), rgba(0, 0, 0, 0.5));
   /* Overlay tint for hover and separators: black on light, white on dark. */
   --ink: light-dark(#000000, #ffffff);
   /* The 1px outline and shadow of raised buttons and overlays. */
@@ -294,6 +302,35 @@ select:autofill {
 }
 
 @layer components {
+  /* A large submit button while its form posts (assets/button.ts): the label gives way to a
+     spinner in --busy, set per variant, and further clicks are ignored. */
+  .busy[aria-busy="true"] {
+    color: transparent;
+    pointer-events: none;
+  }
+  .busy[aria-busy="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 18px;
+    height: 18px;
+    border-radius: 9999px;
+    border: 2px solid color-mix(in srgb, var(--busy) 30%, transparent);
+    border-top-color: var(--busy);
+    animation: busy-spin 600ms linear infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .busy[aria-busy="true"]::after {
+      animation-duration: 2400ms;
+    }
+  }
+  @keyframes busy-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
   /* White logo artwork (Logo::Mono), darkened wherever the light theme applies. */
   :root.light .logo-mono {
     filter: invert(1);
