@@ -16,6 +16,7 @@ mod new_company;
 mod notifications;
 mod profile;
 mod rate_limit;
+mod security_headers;
 mod sheet;
 mod sidebar;
 mod sign_in;
@@ -81,6 +82,7 @@ fn routes(assets: AssetConfig) -> Router {
         .discover()
         .assets(assets)
         .trusted_proxies(trusted_proxies())
+        .layer(security_headers::layer())
         .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
@@ -113,6 +115,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
                 topcoat::font::link(font: GEIST)
                 topcoat::font::link(font: INTER_DISPLAY)
+                <script src=(asset!("../assets/button.js"))></script>
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
@@ -373,6 +376,72 @@ mod tests {
         let res = app.handle(req).await;
         assert_eq!(res.status(), StatusCode::TOO_MANY_REQUESTS);
         assert!(res.headers().contains_key(header::RETRY_AFTER));
+    }
+
+    #[sqlx::test]
+    async fn every_response_carries_the_security_headers(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        // A page, an API error, a route that matches nothing, and a redirect.
+        for (path, status) in [
+            ("/welcome", StatusCode::OK),
+            ("/api/v1/companies", StatusCode::UNAUTHORIZED),
+            ("/no-such-page", StatusCode::NOT_FOUND),
+            ("/", StatusCode::SEE_OTHER),
+        ] {
+            let res = app.handle(request("GET", path)).await;
+            assert_eq!(res.status(), status, "{path}");
+            let h = res.headers();
+            let csp = h["content-security-policy"].to_str().unwrap();
+            assert!(csp.contains("frame-ancestors 'none'"), "{path}");
+            assert!(csp.contains("object-src 'none'"), "{path}");
+            assert_eq!(h["x-content-type-options"], "nosniff", "{path}");
+            assert_eq!(h["x-frame-options"], "DENY", "{path}");
+            assert_eq!(
+                h["referrer-policy"], "strict-origin-when-cross-origin",
+                "{path}"
+            );
+            assert!(h.contains_key("strict-transport-security"), "{path}");
+            assert_eq!(
+                h.get_all("content-security-policy").iter().count(),
+                1,
+                "{path}"
+            );
+        }
+
+        // An uploaded logo keeps its own sandboxed policy instead of the page one.
+        crate::features::companies::add_company(crate::features::companies::NewCompany {
+            name: "Zeta".into(),
+            logo: Some(("image/png".into(), b"\x89PNG".to_vec())),
+            ..Default::default()
+        })
+        .await
+        .unwrap()
+        .unwrap();
+        let id = &crate::features::companies::companies()
+            .into_iter()
+            .find(|c| c.name == "Zeta")
+            .unwrap()
+            .id;
+        let session = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let res = app
+            .handle(with(request("GET", &format!("/logos/{id}")), &session))
+            .await;
+        assert_eq!(res.status(), StatusCode::OK);
+        let csps: Vec<_> = res
+            .headers()
+            .get_all("content-security-policy")
+            .iter()
+            .collect();
+        assert_eq!(csps.len(), 1);
+        assert!(csps[0].to_str().unwrap().ends_with("sandbox"));
+        assert_eq!(res.headers()["x-frame-options"], "DENY");
     }
 
     #[sqlx::test]

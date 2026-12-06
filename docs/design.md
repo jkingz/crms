@@ -29,12 +29,12 @@ Every colour token is `light-dark(<light>, <dark>)`; the hex values below are th
 - **Rhythm:** 4px steps. Page gutters are 16px (`px-4`); sheets and dialogs pad 24px (`px-6`). Header row 14px vertical padding, sheet header 56px tall, sheet footer 62px.
 - **Shell:** a 254px sidebar beside the page from `lg` up; below `lg` it slides in as a sheet from the menu button.
 - **Breakpoints:** Tailwind's defaults. `sm` switches the toolbar menus for the mobile filter sheet and widens sheets; `md` and `lg` add command-palette columns.
-- **Depth:** raised buttons use a 1px dark outline plus faint inner highlights; overlays use `shadow-overlay` and a `black/60` backdrop with a 6px blur.
+- **Depth:** light comes from above. Buttons use `shadow-raised` or `shadow-primary`: an edge, a lit top line and a shadow falling below. Overlays use `shadow-overlay` and a `black/60` backdrop with a 6px blur.
 
 ## Motion
 
 - **Curves:** the `ease-power1` to `ease-power4` families and `ease-smooth-in-out`. Enter on `-out`, leave on `-in`.
-- **Durations:** 150ms for hover and colour, 200 to 250ms for popovers and dialogs, 350ms in and 250ms out for sheets.
+- **Durations:** 100ms for button hover and press, 150ms for other hover and colour, 200 to 250ms for popovers and dialogs, 350ms in and 250ms out for sheets.
 - **How:** CSS only, with `@starting-style` and `transition-behavior: allow-discrete` on native `<dialog>` and `popover`. No JS animation library.
 
 ## Parts
@@ -48,6 +48,15 @@ Every colour token is `light-dark(<light>, <dark>)`; the hex values below are th
 | Tag | `app/companies.rs` | Segment or Stage label in its tone; at most two per row, then `+n` |
 | Field and select | New Company, mobile filters | 12px `soft` label over a 36px control on `secondary` with a `line-strong` edge |
 | Count badge | Sidebar, Notifications, mobile filters | 16px pill on `muted` with `chip` text |
+
+### Button rules
+
+1. **Size.** `lg` (`primary_lg`, `secondary_lg`) is 48px tall with 24px side padding: the landing page actions, sign-in and sign-up, and the submit row of a dialog or sheet. `sm` stays compact for dense toolbars and rows, and every button grows to at least 44px on touch screens (`pointer-coarse`), where thumbs miss anything smaller.
+2. **Label.** `lg` is 17px semibold, `sm` 12px medium. Sentence case, a verb plus an object: "Add Company", "Export CSV", "Reset filters". Glossary terms keep their capitals. Exempt: Cancel, Sign in and Sign up, sidebar pages, and icon buttons (they carry an `aria-label`).
+3. **Contrast.** Label at least 4.5:1 on its fill, and the edge at least 3:1 on the surface beneath (`--button-edge`, `--primary-edge`), in both themes. A flat grey fill with no edge sits near 1.1:1 and vanishes. `ghost` and `link` have no fill, so only the label rule applies.
+4. **Depth.** Light from above: a lit top edge, a shadow falling down, and a recessed track behind any segmented control.
+5. **Detail.** Pills (`rounded-full`), so the radius always covers height + 2. At most one icon; 10px from the label at `lg`, 6px at `sm`.
+6. **Motion.** Feedback within 100ms: hover changes colour, press sinks 1px. A `data-busy` submit button swaps its label for a spinner while its form posts (`assets/button.ts`). Reduced motion drops the press and slows the spinner.
 
 ## Screenshots
 

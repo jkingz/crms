@@ -1,0 +1,14 @@
+// build.rs compiles assets/*.ts to the git-ignored .js beside each, which asset! serves as is.
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    // Plain scripts, not modules: inline handlers call these functions as globals.
+    "moduleDetection": "legacy",
+    "newLine": "lf"
+  },
+  "include": ["assets/*.ts"]
+}

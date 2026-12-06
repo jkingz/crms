@@ -83,7 +83,7 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
                     filter_menu(id: "contact-owner", label: "Filter", choices: owners)
                     filter_menu(id: "contact-segment", label: "Segment", choices: segment_choices)
                     if f != BoardFilters::default() {
-                        <a href=(PATH) class=(button::ghost_sm())>"Reset"</a>
+                        <a href=(PATH) class=(button::ghost_sm())>"Reset filters"</a>
                     }
                 </div>
                 <div class="border-border min-h-0 flex-1 overflow-auto border-t">

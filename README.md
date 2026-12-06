@@ -36,7 +36,7 @@ Details and "done when" criteria: [docs/implementation-plan.md](docs/implementat
 
 ## Quick start
 
-Requires Rust stable (pinned by `rust-toolchain.toml`) and a Postgres server (any recent version; CI uses 17).
+Requires Rust stable (pinned by `rust-toolchain.toml`), Node (`build.rs` runs `npx tsc` on `assets/*.ts`) and a Postgres server (any recent version; CI uses 17).
 
 ```sh
 cargo install topcoat-cli cargo-nextest
@@ -64,7 +64,6 @@ The same chain CI runs:
 ```sh
 cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release
 ```
-
 ### Git hooks
 
 `.githooks/pre-commit` refuses staged secrets (`.env*`) and unformatted Rust. `.githooks/commit-msg` requires [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <summary> (#issue)`, 72 characters or fewer, no trailing period.
@@ -76,6 +75,7 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest 
 | `src/app.rs`, `src/app/` | Routes: the router, layouts and pages (`/`, `/healthz`) |
 | `src/features.rs`, `src/features/` | Each feature's data and rules. Pages use features; features never import from `app` |
 | `src/icons.rs` | Hand-written SVG icons as `IconData` |
+| `assets/*.ts` | Browser scripts, TypeScript only. `build.rs` runs `tsc` to write the git-ignored `.js` beside each, which pages load with `asset!` |
 | `migrations/` | SQL migrations, embedded in the binary and run at startup. A merged migration is never edited |
 | `styles.css` | Tailwind input and design tokens (see docs/design.md) |
 | `docs/` | Implementation plan, ADRs, issue-tracker conventions |
