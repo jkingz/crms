@@ -82,6 +82,13 @@ One Rust binary serves everything. Pages are rendered on the server by [Topcoat]
 - **`src/features/`**: the data and rules for each feature. It never imports from `app` (checked: `grep -rn "crate::app" src/features` finds nothing). The most connected types are `Filters` and `Company` in `features/companies.rs`; `features/db.rs` holds the connection pool.
 - **`migrations/`**: SQL embedded in the binary and run at startup.
 
+The database schema, drawn by a test from the migrated database (`src/erd.rs`):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/erd-dark.svg">
+  <img src="docs/media/erd.svg" alt="Entity-relationship diagram of the Postgres tables: companies, read_notifications, users, and sessions whose user_id references users" width="900">
+</picture>
+
 | Concern | Choice |
 | --- | --- |
 | Framework | Topcoat 0.12: module routing, `view!` macro, reactive signals in the browser |
@@ -119,6 +126,7 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 | `CLIENT_IP_HEADER` | unset (the connection's address) | Header the nearest proxy sets to the client's IP, read for sign-in, sign-up and demo rate limits. `render.yaml` sets `true-client-ip` (Cloudflare in front of Render; not confirmed in Render's docs). Wrong or missing, every visitor shares one limit |
 | `PUBLIC_URL` | `RENDER_EXTERNAL_URL`, else `http://localhost:3000` | Base URL for absolute links in link previews |
 | `RENDER_EXTERNAL_URL` | set by Render | Fallback for `PUBLIC_URL` |
+| `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` instead of failing when they're stale |
 
 ## Development
 
@@ -131,6 +139,8 @@ sh scripts/check-env-example.sh && cargo fmt --check && cargo clippy --all-targe
 ```
 
 CI also runs `cargo audit`, and on pull requests `scripts/check-readme-touched.sh`: a PR that changes `.env.example`, `render.yaml`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` must update this README.
+
+A PR that changes `migrations/` rebuilds the ERD above with `UPDATE_DIAGRAMS=1 cargo nextest run erd` and commits `docs/media/erd*.svg`; otherwise the `erd` test fails.
 
 Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` outside tests unless an `#[expect(..., reason = "...")]` says why it can't fail.
 
@@ -147,6 +157,7 @@ Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` 
 | `src/icons.rs` | Hand-written SVG icons as `IconData` |
 | `assets/*.ts` | Browser scripts, TypeScript only. `build.rs` writes the git-ignored `.js` beside each |
 | `migrations/` | SQL migrations, embedded in the binary and run at startup. A merged migration is never edited |
+| `src/erd.rs` | Test that draws `docs/media/erd*.svg` from the migrated schema |
 | `styles.css` | Tailwind input and design tokens (see docs/design.md) |
 | `scripts/` | CI checks for `.env.example` and README |
 | `docs/` | Implementation plan, design, ADRs, issue-tracker conventions; `docs/media/` holds this README's images |

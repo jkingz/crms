@@ -78,6 +78,8 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 sh scripts/check-env-example.sh && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
 ```
 
+A PR that changes `migrations/` rebuilds the ERD (`UPDATE_DIAGRAMS=1 cargo nextest run erd`) and commits `docs/media/erd*.svg`; the `erd` test fails otherwise.
+
 Tests need `DATABASE_URL` pointing at a Postgres server where the user can create databases: copy `.env.example` to `.env` and load it (README §Configuration).
 
 ## Where things are decided
