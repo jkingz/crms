@@ -8,7 +8,7 @@ CRMS is a sales CRM in Rust on Topcoat 0.12. Its look is described in [design.md
 - **Fonts:** vendored `Geist-latin.woff2` and `InterDisplay-Medium.woff2`, loaded from local files. No remote fonts.
 - **Icons:** SVGs as `IconData` constants in `src/icons.rs` (`currentColor` where CSS colours them); images (avatars, logos, detail pictures) are `asset!`s.
 - **Overlays:** the browser's `<dialog>` and `popover`, opened by Topcoat signals, animated with CSS (`@starting-style`, `transition-behavior: allow-discrete`) on the easing curves in `styles.css`. No JS UI or animation library.
-- **Animation:** all CSS, including `SlidingNumber` (a column of digits a signal slides). Rive/Lottie runtimes only when a real file needs one.
+- **Animation:** all CSS in the app, including `SlidingNumber` (a column of digits a signal slides). The landing page alone uses GSAP and Lenis (ADR 0004). Rive/Lottie runtimes only when a real file needs one.
 - **Demo data:** the built-in Companies, Owners and Notifications are compiled in and kept for client demos (one Segment, zero or more Stages per Company). Changes (new Companies, uploaded logos, read Notifications) are stored in Neon Postgres from M8 (ADR 0002).
 - **Deploy:** Docker on Render, deploying every merge to `main` from M0. The database is Neon Postgres, reached through `DATABASE_URL`.
 - **Done when (every UI milestone):** the Checks chain in AGENTS.md is green, and screenshots at 1440 and 390 wide match [design.md](design.md) by eye.
