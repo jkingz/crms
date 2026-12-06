@@ -3,5 +3,9 @@
 /assets/*.js
 .env
 .env.*
+!.env.example
 .claude/settings.local.json
 .DS_Store
+
+# graphify output
+/graphify-out/
