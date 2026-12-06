@@ -3,8 +3,10 @@
 
 use topcoat::{
     Result,
+    asset::asset,
     context::Cx,
     icon::{IconData, icon},
+    metadata::{Image, Metadata, OpenGraph, Robots, Twitter, TwitterCard, Url},
     router::{page, query_params},
     view::{View, attributes, component, view},
 };
@@ -39,7 +41,18 @@ struct WelcomeQuery {
     next: Option<String>,
 }
 
-#[page]
+/// The one page search engines may index, with the link preview other sites show for it.
+#[page(with(Metadata::new()
+    .title("CRMS: a quiet sales CRM for small B2B teams")
+    .description("Track Companies, Deals, Forecast and Activities in one fast table. Free while in preview; try the read-only demo with sample data.")
+    .canonical(Url::Current)
+    .robots(Robots::new().index(true).follow(true))
+    .open_graph(OpenGraph::new().site_name("CRMS").image(
+        Image::new(asset!("../../assets/og.png"))
+            .size(1200, 630)
+            .alt("The CRMS Companies table: Pipeline Value, Win Probability and Activity Trend per Company"),
+    ))
+    .twitter(Twitter::new().card(TwitterCard::SummaryLargeImage))))]
 async fn welcome(cx: &Cx) -> Result<impl View> {
     let sign_in = match &query_params::<WelcomeQuery>(cx)?.next {
         Some(next) => format!("/sign-in?next={}", encode(next)),

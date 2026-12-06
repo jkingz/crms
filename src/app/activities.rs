@@ -3,6 +3,7 @@
 use topcoat::{
     Result,
     context::Cx,
+    metadata::Metadata,
     router::{page, query_params},
     runtime::{link_attrs, prefetch_mode, signal},
     view::{View, view},
@@ -35,7 +36,7 @@ struct ActivitiesQuery {
 const CELL: &str = "border-border h-[42px] border-b px-3 text-left whitespace-nowrap";
 const HEAD: &str = "caption-style text-subtle border-border h-[38px] border-b px-3 text-left font-normal whitespace-nowrap";
 
-#[page]
+#[page(with(Metadata::new().title("Activities · CRMS")))]
 async fn activities(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<ActivitiesQuery>(cx)?;

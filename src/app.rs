@@ -16,6 +16,7 @@ mod new_company;
 mod notifications;
 mod profile;
 mod rate_limit;
+mod robots;
 mod security_headers;
 mod sheet;
 mod sidebar;
@@ -33,9 +34,10 @@ use crate::features::companies::{
 use topcoat::{
     Result,
     asset::{AssetBundle, AssetConfig, RouterBuilderAssetExt, asset},
-    context::Cx,
+    context::{BaseUrl, Cx},
     cookie::CookieLayer,
     font::{Font, font},
+    metadata::{Metadata, Robots},
     router::{
         BodyLimit, ForwardedHeader, Router, RouterBuilderDiscoverExt, Slot, TrustedProxies,
         content::multipart::Multipart,
@@ -81,12 +83,21 @@ fn routes(assets: AssetConfig) -> Router {
     module_router!()
         .discover()
         .assets(assets)
+        .with(BaseUrl::new(public_url()).expect("PUBLIC_URL is an absolute http(s) URL"))
         .trusted_proxies(trusted_proxies())
         .layer(security_headers::layer())
         .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
         .build()
+}
+
+/// Where the app is publicly reachable, for absolute URLs in link previews: `PUBLIC_URL`, else
+/// the URL Render gives the service, else the local server.
+fn public_url() -> String {
+    std::env::var("PUBLIC_URL")
+        .or_else(|_| std::env::var("RENDER_EXTERNAL_URL"))
+        .unwrap_or_else(|_| "http://localhost:3000".to_owned())
 }
 
 /// Where the client's IP address comes from, for rate limits. Locally it is the connection;
@@ -102,15 +113,14 @@ fn trusted_proxies() -> TrustedProxies {
     }
 }
 
-#[layout]
+/// Every page is kept out of search results unless it says otherwise (only the landing page).
+#[layout(with(Metadata::new().title("CRMS").robots(Robots::new().index(false).follow(false))))]
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
         <!DOCTYPE html>
         <html lang="en" class=(theme::html_class(cx))>
             <head>
-                <meta charset="utf-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>"CRMS"</title>
+                topcoat::metadata::tags()
                 <link rel="icon" type="image/svg+xml" href=(asset!("../assets/favicon.svg"))>
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
                 topcoat::font::link(font: GEIST)
@@ -156,7 +166,7 @@ fn filters(cx: &Cx) -> Result<Filters> {
     ))
 }
 
-#[page]
+#[page(with(Metadata::new().title("Companies · CRMS")))]
 async fn home(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let filters = filters(cx)?;
@@ -334,6 +344,58 @@ mod tests {
             .header(header::ORIGIN, "http://localhost")
             .body(Body::empty())
             .unwrap()
+    }
+
+    #[sqlx::test]
+    async fn pages_have_their_own_titles_and_only_the_landing_page_is_indexed(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let body = |res: topcoat::router::response::Response| async {
+            let b = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&b).into_owned()
+        };
+        let landing = body(app.handle(request("GET", "/welcome")).await).await;
+        assert!(landing.contains("<title>CRMS: a quiet sales CRM for small B2B teams</title>"));
+        assert!(landing.contains(r#"<meta name="description""#));
+        assert!(landing.contains(r#"<meta property="og:image" content="http"#));
+        assert!(landing.contains(r#"<meta property="og:image:width" content="1200""#));
+        assert!(landing.contains(r#"<meta name="twitter:card" content="summary_large_image""#));
+        assert!(!landing.contains("noindex"));
+
+        let session = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let mut titles = std::collections::HashSet::new();
+        for path in ["/", "/deals", "/forecast", "/contacts", "/activities"] {
+            let html = body(app.handle(with(request("GET", path), &session)).await).await;
+            assert!(html.contains("noindex"), "{path}");
+            let title = html
+                .split("<title>")
+                .nth(1)
+                .unwrap()
+                .split("</title>")
+                .next()
+                .unwrap();
+            assert!(title.ends_with(" · CRMS"), "{path}: {title}");
+            assert!(titles.insert(title.to_owned()), "{path}: {title}");
+        }
+        for path in ["/sign-in", "/sign-up"] {
+            assert!(
+                body(app.handle(request("GET", path)).await)
+                    .await
+                    .contains("noindex"),
+                "{path}"
+            );
+        }
+
+        let robots = body(app.handle(request("GET", "/robots.txt")).await).await;
+        assert!(robots.contains("Allow: /welcome") && robots.contains("Disallow: /"));
     }
 
     #[sqlx::test]
