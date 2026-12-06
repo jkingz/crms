@@ -372,6 +372,8 @@ mod tests {
         assert!(landing.contains(r#"<meta property="og:image:width" content="1200""#));
         assert!(landing.contains(r#"<meta name="twitter:card" content="summary_large_image""#));
         assert!(!landing.contains("noindex"));
+        // GSAP and Lenis load on the landing page and nowhere else (ADR 0004).
+        assert!(landing.contains("gsap") && landing.contains("lenis"));
 
         let session = cookie(
             &app.handle(form(
@@ -384,6 +386,7 @@ mod tests {
         for path in ["/", "/deals", "/forecast", "/contacts", "/activities"] {
             let html = body(app.handle(with(request("GET", path), &session)).await).await;
             assert!(html.contains("noindex"), "{path}");
+            assert!(!html.contains("gsap") && !html.contains("lenis"), "{path}");
             let title = html
                 .split("<title>")
                 .nth(1)

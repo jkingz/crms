@@ -365,3 +365,22 @@ html[data-sidebar-resizing] * {
     font-size: 12px;
   }
 }
+
+/* Lenis smooth scrolling on the landing page (assets/landing.ts), from lenis.css. */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+/* Full page loads cross-fade between pages in browsers that support it. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
