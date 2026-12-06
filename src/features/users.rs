@@ -62,6 +62,10 @@ pub async fn sign_up(
 /// hash check, so timing doesn't tell which emails have Users.
 pub async fn sign_in(email: &str, password: &str) -> topcoat::Result<Option<i64>> {
     /// A hash of a random password, checked when the email has no User.
+    #[expect(
+        clippy::expect_used,
+        reason = "hashing a fresh random password with default parameters cannot fail"
+    )]
     static NO_USER: LazyLock<String> = LazyLock::new(|| {
         let random = topcoat::session::Token::random().encode();
         Argon2::default()

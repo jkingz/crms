@@ -3,13 +3,10 @@ mod features;
 mod icons;
 
 #[tokio::main]
-async fn main() {
-    let url = std::env::var("DATABASE_URL").expect("DATABASE_URL is set");
-    let pool = sqlx::PgPool::connect(&url)
-        .await
-        .expect("Postgres is reachable");
-    features::db::init(pool)
-        .await
-        .expect("migrations and loading succeed");
-    topcoat::start(app::router()).await.unwrap();
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let url = std::env::var("DATABASE_URL").map_err(|_| "DATABASE_URL is not set")?;
+    let pool = sqlx::PgPool::connect(&url).await?;
+    features::db::init(pool).await?;
+    topcoat::start(app::router()?).await?;
+    Ok(())
 }

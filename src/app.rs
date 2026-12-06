@@ -71,12 +71,16 @@ const INTER_DISPLAY: Font = font! {
     }
 };
 
-/// Builds the application's router.
-pub fn router() -> Router {
-    routes(AssetBundle::load().unwrap().into())
+/// Builds the application's router, with the asset bundle beside the executable.
+pub fn router() -> std::io::Result<Router> {
+    Ok(routes(AssetBundle::load()?.into()))
 }
 
 /// The router with `assets` for its asset URLs; tests pass ones that need no bundle on disk.
+#[expect(
+    clippy::expect_used,
+    reason = "a malformed PUBLIC_URL is a deploy mistake; failing at startup surfaces it"
+)]
 fn routes(assets: AssetConfig) -> Router {
     // The pages and layouts of this module and its submodules, with paths derived
     // from the module tree.
@@ -102,6 +106,10 @@ fn public_url() -> String {
 
 /// Where the client's IP address comes from, for rate limits. Locally it is the connection;
 /// behind Render's proxy, the header `CLIENT_IP_HEADER` names (README §Configuration).
+#[expect(
+    clippy::expect_used,
+    reason = "a malformed CLIENT_IP_HEADER is a deploy mistake; failing at startup surfaces it"
+)]
 fn trusted_proxies() -> TrustedProxies {
     match std::env::var("CLIENT_IP_HEADER") {
         Ok(name) => TrustedProxies::new()

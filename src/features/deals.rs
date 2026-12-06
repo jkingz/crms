@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 
 use crate::features::companies::{
-    COMPANIES, Company, OWNERS, Segment, TODAY, Tag, day_number, encode,
+    COMPANIES, Company, OWNERS, Segment, TODAY, Tag, day_number, encode, today,
 };
 
 /// Where a Deal is in the pipeline: the first three are open, Won and Lost are closed.
@@ -191,10 +191,6 @@ pub fn with_company(href: &str, id: &str) -> String {
     format!("{href}{sep}company={}", encode(id))
 }
 
-fn today() -> i64 {
-    day_number(TODAY).expect("TODAY is a valid date")
-}
-
 /// A calendar quarter, `q` from 1 to 4.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Quarter {
@@ -204,6 +200,10 @@ pub struct Quarter {
 
 impl Quarter {
     /// The quarter holding the demo's [`TODAY`].
+    #[expect(
+        clippy::expect_used,
+        reason = "TODAY is a compiled-in date; a test checks the quarter it falls in"
+    )]
     pub fn current() -> Self {
         let year = TODAY[0..4].parse().expect("TODAY is a valid date");
         let month: u8 = TODAY[5..7].parse().expect("TODAY is a valid date");
@@ -253,6 +253,10 @@ impl Quarter {
         }
     }
 
+    #[expect(
+        clippy::expect_used,
+        reason = "the first day of a quarter in a parsed year is always a valid date"
+    )]
     fn start(self) -> i64 {
         let month = self.q * 3 - 2;
         day_number(&format!("{:04}-{month:02}-01", self.year)).expect("a valid quarter start")
