@@ -311,8 +311,15 @@ select:autofill {
   /* A large submit button while its form posts (assets/button.ts): the label gives way to a
      spinner in --busy, set per variant, and further clicks are ignored. */
   .busy[aria-busy="true"] {
-    color: transparent;
+    /* !important: the variant's text-* utility is in a later layer and would show the label. */
+    color: transparent !important;
     pointer-events: none;
+  }
+  /* Stays pressed until the next page arrives, so the click reads as taken. */
+  @media (prefers-reduced-motion: no-preference) {
+    .busy[aria-busy="true"] {
+      translate: 0 1px;
+    }
   }
   .busy[aria-busy="true"]::after {
     content: "";
