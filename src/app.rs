@@ -337,6 +337,21 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn healthz_reports_whether_the_database_answers(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        assert_eq!(
+            app.handle(request("GET", "/healthz")).await.status(),
+            StatusCode::OK
+        );
+        crate::features::db::pool().close().await;
+        assert_eq!(
+            app.handle(request("GET", "/healthz")).await.status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[sqlx::test]
     async fn repeated_sign_ins_are_refused_before_any_password_check(db: sqlx::PgPool) {
         crate::features::db::init(db).await.unwrap();
         crate::features::users::sign_up("Ana", "ana@example.com", "correct horse")
