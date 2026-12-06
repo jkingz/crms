@@ -1,0 +1,1 @@
+Screenshots and clips for PR bodies (git-workflow skill §Media).
