@@ -75,9 +75,9 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                     <div class="flex flex-wrap items-center gap-2">
                         // A POST, so link prefetchers and crawlers don't open demo sessions.
                         <form method="post" action="/demo">
-                            <button type="submit" class=(button::primary_sm())>"Try the demo"</button>
+                            <button type="submit" data-busy="true" class=(button::primary_lg())>"Try the demo"</button>
                         </form>
-                        <a href="/sign-up" class=(button::secondary_sm())>"Create your account"</a>
+                        <a href="/sign-up" class=(button::secondary_lg())>"Create your account"</a>
                     </div>
                 </section>
 

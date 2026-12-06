@@ -89,7 +89,7 @@ async fn activities(cx: &Cx) -> Result<impl View> {
                     filter_menu(id: "activity-type", label: "Type", choices: kinds)
                     filter_menu(id: "activity-window", label: "Last Activity", choices: windows)
                     if f != FeedFilters::default() {
-                        <a href="/activities" class=(button::ghost_sm())>"Reset"</a>
+                        <a href="/activities" class=(button::ghost_sm())>"Reset filters"</a>
                     }
                 </div>
                 <div class="border-border min-h-0 flex-1 overflow-auto border-t">

@@ -98,6 +98,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 <link rel="stylesheet" href=(tailwind::stylesheet!())>
                 topcoat::font::link(font: GEIST)
                 topcoat::font::link(font: INTER_DISPLAY)
+                <script src=(asset!("../assets/button.js"))></script>
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
