@@ -319,6 +319,21 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn healthz_reports_whether_the_database_answers(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        assert_eq!(
+            app.handle(request("GET", "/healthz")).await.status(),
+            StatusCode::OK
+        );
+        crate::features::db::pool().close().await;
+        assert_eq!(
+            app.handle(request("GET", "/healthz")).await.status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[sqlx::test]
     async fn signed_out_visitors_go_to_welcome_and_new_users_get_in(db: sqlx::PgPool) {
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
