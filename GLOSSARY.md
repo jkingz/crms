@@ -80,7 +80,7 @@ _Avoid_: Pipeline stage, status
 The coloured label showing a Company's Segment or one of its Stages.
 
 **Open Deals**:
-The count of a Company's Deals in an open Phase. For the built-in Companies the Deals add up to the stored figure; Companies added with New Company have no Deals and keep the figure entered.
+The count of a Company's Deals in an open Phase. New Company creates that many Discovery Deals, sharing the Pipeline Value entered.
 
 **Pipeline Value**:
 The summed value of a Company's Open Deals.

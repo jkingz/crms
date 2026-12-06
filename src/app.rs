@@ -953,6 +953,88 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn a_workspaces_deals_stay_on_its_own_board_forecast_and_badge(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        // The Deals Board badge: the first number after its label.
+        let badge = |html: &str| -> String {
+            html.split(">Deals Board</span>")
+                .nth(1)
+                .unwrap()
+                .split('<')
+                .map(|s| s.rsplit('>').next().unwrap().trim())
+                .find(|s| !s.is_empty())
+                .unwrap()
+                .to_owned()
+        };
+        let ana = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let ben = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ben&email=ben%40example.com&password=battery+staple",
+            ))
+            .await,
+        );
+        let mut add = request("POST", "/companies");
+        add.headers_mut().insert(
+            header::CONTENT_TYPE,
+            "multipart/form-data; boundary=x".parse().unwrap(),
+        );
+        *add.body_mut() = Body::from(concat!(
+            "--x\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nAcme Rockets\r\n",
+            "--x\r\nContent-Disposition: form-data; name=\"deals\"\r\n\r\n3\r\n",
+            "--x\r\nContent-Disposition: form-data; name=\"pipeline\"\r\n\r\n90000\r\n--x--\r\n",
+        ));
+        assert_eq!(
+            app.handle(with(add, &ana)).await.status(),
+            StatusCode::SEE_OTHER
+        );
+
+        // Ana's Company adds up from its three Deals.
+        let acme = crate::features::companies::company_by_id(
+            workspace_of("ana@example.com").await,
+            "acme-rockets-1",
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert_eq!((acme.open_deals, acme.pipeline_value), (3, 90_000));
+        let home = page(app.handle(with(request("GET", "/"), &ana)).await).await;
+        assert!(home.contains("90,000"));
+
+        let board = page(app.handle(with(request("GET", "/deals"), &ana)).await).await;
+        assert!(board.contains("Acme Rockets") && !board.contains("Apple"));
+        assert_eq!(badge(&board), "3");
+        let forecast = page(app.handle(with(request("GET", "/forecast"), &ana)).await).await;
+        assert!(forecast.contains("$90,000"));
+
+        // Ben sees none of them.
+        let board = page(app.handle(with(request("GET", "/deals"), &ben)).await).await;
+        assert!(!board.contains("Acme Rockets"));
+        assert_eq!(badge(&board), "0");
+        let forecast = page(app.handle(with(request("GET", "/forecast"), &ben)).await).await;
+        assert!(!forecast.contains("$90,000") && forecast.contains("No Deals close this quarter."));
+
+        // The demo keeps its 90 open Deals, without Ana's.
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        let board = page(app.handle(with(request("GET", "/deals"), &demo)).await).await;
+        assert_eq!(badge(&board), "90");
+        assert!(board.contains("Apple") && !board.contains("Acme Rockets"));
+    }
+
+    #[sqlx::test]
     async fn api_auth_trades_a_password_for_a_token_the_api_needs(db: sqlx::PgPool) {
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());

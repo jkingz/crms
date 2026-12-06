@@ -10,11 +10,13 @@ use topcoat::{
 
 use crate::{
     app::{
-        command_palette, gate, header, sidebar,
+        command_palette,
+        companies::owner_avatar,
+        gate, header, sidebar,
         toolbar::{Choice, filter_menu},
     },
     features::{
-        companies::{Filters, format_money, owner},
+        companies::{Filters, format_money, owner_of, owners},
         deals::{Quarter, forecast as forecast_rows},
     },
 };
@@ -33,7 +35,12 @@ const HEAD: &str =
 async fn forecast(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let quarter = Quarter::parse(query_params::<ForecastQuery>(cx)?.quarter.as_deref());
-    let (rows, total) = forecast_rows(quarter);
+    let owners = owners(user.workspace).await?;
+    let (rows, total) = forecast_rows(user.workspace, &owners, quarter).await?;
+    let rows: Vec<_> = rows
+        .into_iter()
+        .map(|r| (owner_of(&owners, &r.owner), r))
+        .collect();
     let quarters: Vec<Choice> = Quarter::choices()
         .into_iter()
         .map(|q| (q.label(), q.href(), q == quarter))
@@ -65,12 +72,12 @@ async fn forecast(cx: &Cx) -> Result<impl View> {
                             </tr>
                         </thead>
                         <tbody>
-                            for row in rows.iter().copied() {
+                            for (owner, row) in &rows {
                                 <tr class="hover:bg-card/60 transition-colors duration-150 ease-power3-out">
                                     <th scope="row" class=(format!("{CELL} text-left font-normal"))>
                                         <span class="flex items-center gap-1.5">
-                                            <img src=(owner(row.owner).avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
-                                            (row.owner)
+                                            owner_avatar(owner: owner)
+                                            (row.owner.as_str())
                                         </span>
                                     </th>
                                     <td class=(format!("{CELL} text-right"))>(money(row.open))</td>
