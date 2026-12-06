@@ -1,4 +1,3 @@
-// Written in new-company.ts; new-company.js is tsc's output, never edited by hand (see tsconfig.json).
 // The New Company dialog's browser-only parts: logo preview, drop and checks,
 // the live initial, the Win Probability readout, and reset on close.
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];

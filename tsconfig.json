@@ -1,5 +1,4 @@
-// Compiles assets/*.ts to the .js beside each file, which asset! serves as is.
-// After editing a .ts run: npx -y -p typescript@7.0.2 tsc   (CI fails if a .js is stale)
+// build.rs compiles assets/*.ts to the git-ignored .js beside each, which asset! serves as is.
 {
   "compilerOptions": {
     "target": "es2022",

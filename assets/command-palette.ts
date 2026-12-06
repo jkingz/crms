@@ -1,4 +1,3 @@
-// Written in command-palette.ts; command-palette.js is tsc's output, never edited by hand (see tsconfig.json).
 // The command palette's browser-only parts: Cmd/Ctrl+K, filtering, arrow keys,
 // Enter and reset on close. Each option carries its lowercase search text in data-search.
 // shortcut: substring match in list order, not fuzzy ranking; rank if users ask.

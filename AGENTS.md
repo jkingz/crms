@@ -70,7 +70,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 ## Checks
 
 ```bash
-npx -y -p typescript@7.0.2 tsc && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
+cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
 ```
 
 Tests need `DATABASE_URL` pointing at a Postgres server where the user can create databases (README §Configuration).
@@ -81,6 +81,7 @@ Tests need `DATABASE_URL` pointing at a Postgres server where the user can creat
 - **Build order:** [docs/implementation-plan.md](docs/implementation-plan.md), milestones M0–M8, each with a "done when".
 - **Decisions:** [docs/adr/](docs/adr/). Reversing one takes a new ADR that supersedes it.
 - **UI:** [docs/design.md](docs/design.md) describes the look (tokens, type, layout, motion, parts). New screens follow it and the screens already built. Each UI milestone ends with screenshots at 1440 and 390 wide, checked against it.
+- **Browser code:** TypeScript only, in `assets/*.ts`. `build.rs` compiles it to the `.js` that `asset!` serves; that `.js` is git-ignored build output, never written or committed. Never add a `.js` file.
 - **Styling:** use only class names generated from the tokens in `styles.css` (see docs/design.md); raw hex colours live in `styles.css` only. A Tailwind class with no matching token generates no CSS and fails silently.
 
 ## Before a new feature
