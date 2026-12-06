@@ -36,8 +36,20 @@ Every colour token is `light-dark(<light>, <dark>)`; the hex values below are th
 - **Curves:** the `ease-power1` to `ease-power4` families and `ease-smooth-in-out`. Enter on `-out`, leave on `-in`.
 - **Durations:** 100ms for button hover and press, 150ms for other hover and colour, 200 to 250ms for popovers and dialogs, 350ms in and 250ms out for sheets.
 - **Reduced motion:** in the app, one rule in `styles.css` limits transitions to opacity, colour and visibility, so sheets, dialogs, popovers and counters change state without sliding or zooming; the page cross-fade is off.
+- **Properties:** transitions animate `translate`, `scale`, `opacity`, colour and visibility; never `width`, `height`, `top` or `left`, which make the browser redo layout every frame.
 - **How:** CSS only in the app, with `@starting-style` and `transition-behavior: allow-discrete` on native `<dialog>` and `popover`. Full page loads cross-fade with `@view-transition`.
 - **Landing page:** `/welcome` alone uses GSAP and Lenis (ADR 0004), from `assets/landing.ts`: a word-by-word headline, sections revealed once on scroll, and smooth scrolling. Same curves (`power3.out` enters). With reduced motion nothing animates and nothing starts hidden.
+
+## UX rules
+
+The UI should work when the user scans instead of reads. If a screen needs instructions, fix the screen, not the copy.
+
+1. **Constraints before helper text.** Input types, `required`, `min`/`max`, `maxlength` and `inputmode` stop bad input; a hint under a field is for a rule the control can't show ("At least 8 characters.").
+2. **Errors at the field.** A field's error sits under that field with `aria-invalid` on the control (New Company's name). Only an error that belongs to no single field (wrong email or password, too many attempts) goes in the alert above the submit button.
+3. **Defaults decide for the user.** Preselect the common choice: New Company starts with one Deal and today's date.
+4. **App screens are workspaces.** Hero type and marketing copy belong on `/welcome` and the public pages. Once signed in, pixels go to the Companies and the next action, not to headers that repeat the sidebar.
+5. **One sentence.** When something must be explained, one short sentence. Needing more means the screen should change.
+6. **Deletion pass.** Before a new screen is styled, mark every visible element keep, shrink, move or delete. Delete boxes inside boxes and labels that repeat what the layout already says; keep the accessible name (`aria-label`, region label) when a visible label goes.
 
 ## Parts
 
