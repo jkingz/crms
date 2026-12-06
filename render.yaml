@@ -10,3 +10,7 @@ services:
       # Neon's direct connection string, set in the Render dashboard (ADR 0002).
       - key: DATABASE_URL
         sync: false
+      # The client's IP for rate limits: Render fronts services with Cloudflare, which sets this
+      # header (unverified against Render's docs; see README §Configuration).
+      - key: CLIENT_IP_HEADER
+        value: true-client-ip

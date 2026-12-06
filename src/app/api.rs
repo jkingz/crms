@@ -9,7 +9,7 @@ use topcoat::{
     router::{
         StatusCode,
         content::Json,
-        error::{not_found, unauthorized},
+        error::{not_found, too_many_requests, unauthorized},
         header::AUTHORIZATION,
         path_param, request, route,
     },
@@ -43,6 +43,7 @@ struct Issued {
 /// cookie. Only the token's hash is stored. A wrong email or password gets the same 401.
 #[route(POST "/api/v1/auth")]
 async fn auth(cx: &Cx, Json(input): Json<Credentials>) -> Result<Json<Issued>> {
+    super::rate_limit::check_sign_in(cx, &input.email).map_err(too_many_requests)?;
     let Some(user_id) = users::sign_in(&input.email, &input.password).await? else {
         return Err(unauthorized().into());
     };
@@ -54,7 +55,8 @@ async fn auth(cx: &Cx, Json(input): Json<Credentials>) -> Result<Json<Issued>> {
 }
 
 /// The User whose bearer token the request carries; anyone else gets 401. Each use pushes the
-/// token a full lifetime ahead, so only idle tokens expire, as with browser sessions.
+/// token a full lifetime ahead, so it ends when idle or 30 days after it was issued, as with
+/// browser sessions.
 async fn bearer_user(cx: &Cx) -> Result<User> {
     let token = request::headers(cx)
         .get(AUTHORIZATION)
