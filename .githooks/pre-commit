@@ -1,7 +1,8 @@
 #!/bin/sh
 # Refuse to commit secrets (AGENTS.md rule 6) or unformatted Rust. Enable once per clone:
 #   git config core.hooksPath .githooks
-bad=$(git diff --cached --name-only --diff-filter=ACR | grep -E '(^|/)\.env(\.|$)|^\.claude/settings\.local\.json$')
+# .env.example is the one .env file that belongs in git: it holds placeholders, never values.
+bad=$(git diff --cached --name-only --diff-filter=ACR | grep -E '(^|/)\.env(\.|$)|^\.claude/settings\.local\.json$' | grep -vE '(^|/)\.env\.example$')
 if [ -n "$bad" ]; then
   echo "pre-commit: refusing to commit secrets:" >&2; echo "$bad" >&2
   echo "Unstage with: git restore --staged <file>" >&2

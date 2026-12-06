@@ -1,37 +1,95 @@
+<div align="center">
+
 # CRMS
 
+**A fast, server-rendered sales CRM for account executives, written in Rust.**
+
+Track the Companies you sell to, run the pipeline from a Deals Board, forecast the quarter, and jump anywhere with ⌘K.
+
 [![CI](https://github.com/jkingz/crms/actions/workflows/ci.yml/badge.svg)](https://github.com/jkingz/crms/actions/workflows/ci.yml)
+![Rust 2024](https://img.shields.io/badge/rust-2024_edition-000?logo=rust)
+![Topcoat 0.12](https://img.shields.io/badge/topcoat-0.12-4124fb)
+![Postgres 17](https://img.shields.io/badge/postgres-17-336791?logo=postgresql&logoColor=white)
 
-A sales CRM where account executives track the Companies they sell to: filter and sort a pipeline, open a Company's detail, jump anywhere with a command palette. Written in Rust on [Topcoat](https://github.com/tokio-rs/topcoat) 0.12, server-rendered with a small browser runtime.
+<img src="docs/media/tour.gif" alt="Opening a Company's detail sheet from the companies table, closing it, then finding Disney with the command palette" width="900">
 
-The look is described in [docs/design.md](docs/design.md). The app ships with demo Companies, Owners and Notifications compiled in.
+</div>
 
-## Status
+## Contents
 
-Progress lives in [GitHub Issues](https://github.com/jkingz/crms/issues); the milestones are below.
+- [Features](#features)
+- [Status and roadmap](#status-and-roadmap)
+- [Architecture](#architecture)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Development](#development)
+- [JSON API](#json-api)
+- [Security and privacy](#security-and-privacy)
+- [Deploy](#deploy)
+- [Contributing](#contributing)
+- [License](#license)
 
-| Milestone | Scope |
+## Features
+
+| | |
 | --- | --- |
-| M0 | Setup: design tokens, fonts, CI, Docker, first Render deploy |
-| M1 | Sidebar and companies table |
-| M2 | Sort, filters, CSV export |
-| M3 | Company detail and Owner profile sheets |
-| M4 | New-company dialog and logo upload |
-| M5 | Command palette |
-| M6 | Notifications |
-| M7 | Mobile parity |
-| M8 | Database and sign-in |
+| <img src="docs/media/companies.png" alt="Companies table with Segment and Stage Tags, Owners, Pipeline Value, Win Probability and Activity Trend" width="440"> | **Companies table.** Sort by five keys; filter by Owner, Team, Segment, Stage and Activity Window. Every filter lives in the URL, so a view is a link you can share (ADR 0001). Export the filtered rows, or only the ticked ones, as CSV. |
+| <img src="docs/media/company-detail.png" alt="Company Detail sheet for LVMH with Score Cards and Pipeline Health" width="440"> | **Company Detail.** A sheet over the table with the account summary, Pipeline Health per Phase, activity trend and Score Cards. Esc and the back button close it. |
+| <img src="docs/media/deals-board.png" alt="Deals Board with one column per Phase" width="440"> | **Deals Board.** One column per Phase (Discovery, Evaluation, Procurement, Won, Lost), and the Deals add up to the table's Open Deals and Pipeline Value. |
+| <img src="docs/media/forecast.png" alt="Forecast table per Owner for one quarter" width="440"> | **Forecast.** Open, Weighted and Won per Owner for the Deals closing in a quarter. |
+| <img src="docs/media/command-palette.png" alt="Command palette filtering Company names" width="440"> | **Command palette.** ⌘K / Ctrl+K finds any Company and opens it. |
+| <img src="docs/media/mobile-companies.png" alt="Companies table at 390 pixels wide" width="200"> | **Works at 390 px.** Every screen is checked at 1440 and 390 wide against [docs/design.md](docs/design.md): filters move into a sheet, the Deals Board scrolls sideways. |
 
-Details and "done when" criteria: [docs/implementation-plan.md](docs/implementation-plan.md).
+Also: Contacts and Activities pages, Notifications with unread counts, New Company with logo upload, light and dark themes, email and password sign-in, and a one-click read-only demo from the landing page.
 
-## Stack
+<details>
+<summary>Landing page</summary>
+
+<img src="docs/media/landing.png" alt="CRMS landing page with a live preview of the companies table" width="900">
+
+</details>
+
+The words used here (Company, Owner, Segment, Stage, Deal, Phase, Activity Window and the rest) are defined in [GLOSSARY.md](GLOSSARY.md).
+
+## Status and roadmap
+
+The web app (M0–M8, M14–M18) is built. Next, CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU and the US: separate Workspaces per team, billing, compliance, an MCP endpoint so customers can connect Claude and other assistants to their Workspace, and in-product automation (Reminders, Rules, AI summaries). The public demo stays as it is.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/roadmap-dark.svg">
+  <img src="docs/media/roadmap.svg" alt="Roadmap in build order: M0–M8 and M14–M18 shipped; M19 Workspaces next; then email and invites, compliance, billing, mobile resuming after billing, MCP read tools, Reminders and Rules, MCP write tools and AI summaries" width="900">
+</picture>
+
+Each milestone and its "done when" is in [docs/implementation-plan.md](docs/implementation-plan.md); decisions are in [docs/adr/](docs/adr/); progress is tracked in [GitHub Issues](https://github.com/jkingz/crms/issues).
+
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-today-dark.svg">
+  <img src="docs/media/architecture-today.svg" alt="Architecture today: the browser and UptimeRobot reach src/app in the crms binary on Render; src/app calls src/features, which talks to Neon Postgres through sqlx; Render deploys every merge to main after GitHub Actions checks" width="900">
+</picture>
+
+How it changes with the SaaS plan (M19–M27):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-saas-dark.svg">
+  <img src="docs/media/architecture-saas.svg" alt="Before and after: Postgres becomes Workspaces with workspace_id on every row; /mcp, the mobile app and outbound services (Resend, PayMongo, Anthropic) are added" width="900">
+</picture>
+
+One Rust binary serves everything. Pages are rendered on the server by [Topcoat](https://github.com/tokio-rs/topcoat), and a small browser runtime reruns them when a signal changes, so page state lives in the URL (ADR 0001) and there is no client-side framework.
+
+- **`src/app/`**: routes, layouts and pages. It calls `src/features/`.
+- **`src/features/`**: the data and rules for each feature. It never imports from `app` (checked: `grep -rn "crate::app" src/features` finds nothing). The most connected types are `Filters` and `Company` in `features/companies.rs`; `features/db.rs` holds the connection pool.
+- **`migrations/`**: SQL embedded in the binary and run at startup.
 
 | Concern | Choice |
 | --- | --- |
-| Framework | Topcoat 0.12 (module routing, `view!` macro, reactive signals in the browser) |
+| Framework | Topcoat 0.12: module routing, `view!` macro, reactive signals in the browser |
 | Styling | Tailwind CSS v4 through Topcoat's `tailwind` feature; tokens in `styles.css` ([docs/design.md](docs/design.md)) |
-| Overlays | Native `<dialog>` and `popover`, animated with CSS |
-| Data | Built-in sample data compiled in; added Companies and read Notifications in Neon Postgres via sqlx ([ADR 0002](docs/adr/0002-neon-postgres-stores-what-users-change.md)) |
+| Overlays | Native `<dialog>` and `popover`, animated with CSS; no JS UI library |
+| Browser code | TypeScript in `assets/*.ts`, compiled by `build.rs` |
+| Data | Neon Postgres through sqlx; the built-in demo data is compiled in ([ADR 0002](docs/adr/0002-neon-postgres-stores-what-users-change.md), moving fully into Postgres with [ADR 0005](docs/adr/0005-workspaces-keep-each-teams-data-apart.md)) |
+| Auth | Email and password (Argon2id), cookie sessions storing only a SHA-256 of the token |
 | Hosting | Docker on Render, deployed on every merge to `main` |
 
 ## Quick start
@@ -40,55 +98,94 @@ Requires Rust stable (pinned by `rust-toolchain.toml`), Node (`build.rs` runs `n
 
 ```sh
 cargo install topcoat-cli cargo-nextest
-git config core.hooksPath .githooks   # once per clone
-createdb crms                         # once; the app runs its migrations at startup
-export DATABASE_URL=postgres://localhost/crms
-topcoat dev                           # http://127.0.0.1:3000, rebuilds on save
+git config core.hooksPath .githooks          # once per clone
+cp .env.example .env                         # then edit if your Postgres isn't on localhost
+set -a && . ./.env && set +a                 # load it into this shell
+createdb crms                                # once; the app runs its migrations at startup
+topcoat dev                                  # http://127.0.0.1:3000, rebuilds on save
 ```
 
-The first build downloads the Tailwind CLI (version pinned by Topcoat).
+Open the landing page and click the demo button to look around as the read-only Demo User, or sign up. The first build downloads the Tailwind CLI (version pinned by Topcoat).
 
-### Configuration
+## Configuration
+
+Every variable the code reads is listed in [`.env.example`](.env.example); CI fails if one is missing (`scripts/check-env-example.sh`).
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
+| `DATABASE_URL` | none, required | Postgres connection string. Tests use it too: each `#[sqlx::test]` creates its own database on that server, so the user needs `CREATEDB`. On Render it's Neon's direct (non-pooled) connection string, set in the dashboard |
 | `HOST` | `127.0.0.1` | Bind address (the Docker image sets `0.0.0.0`) |
 | `PORT` | `3000` | Listen port (the Docker image sets `10000`) |
-| `DATABASE_URL` | none, required | Postgres connection string. Tests use it too: each `#[sqlx::test]` creates its own database on that server, so the user needs `CREATEDB`. On Render it's Neon's direct (non-pooled) connection string, set in the dashboard |
 | `CLIENT_IP_HEADER` | unset (the connection's address) | Header the nearest proxy sets to the client's IP, read for sign-in, sign-up and demo rate limits. `render.yaml` sets `true-client-ip` (Cloudflare in front of Render; not confirmed in Render's docs). Wrong or missing, every visitor shares one limit |
+| `PUBLIC_URL` | `RENDER_EXTERNAL_URL`, else `http://localhost:3000` | Base URL for absolute links in link previews |
+| `RENDER_EXTERNAL_URL` | set by Render | Fallback for `PUBLIC_URL` |
+
+## Development
 
 ### Checks
 
 The same chain CI runs:
 
 ```sh
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release
+sh scripts/check-env-example.sh && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release
 ```
+
+CI also runs `cargo audit`, and on pull requests `scripts/check-readme-touched.sh`: a PR that changes `.env.example`, `render.yaml`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` must update this README.
+
+Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` outside tests unless an `#[expect(..., reason = "...")]` says why it can't fail.
+
 ### Git hooks
 
-`.githooks/pre-commit` refuses staged secrets (`.env*`) and unformatted Rust. `.githooks/commit-msg` requires [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <summary> (#issue)`, 72 characters or fewer, no trailing period.
+`.githooks/pre-commit` refuses staged secrets (`.env*` except `.env.example`) and unformatted Rust. `.githooks/commit-msg` requires [Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <summary> (#issue)`, 72 characters or fewer, no trailing period.
 
-## Project layout
+### Project layout
 
 | Path | Contents |
 | --- | --- |
-| `src/app.rs`, `src/app/` | Routes: the router, layouts and pages (`/`, `/healthz`) |
-| `src/features.rs`, `src/features/` | Each feature's data and rules. Pages use features; features never import from `app` |
+| `src/app.rs`, `src/app/` | Routes: the router, layouts, pages, `/api/v1`, sign-in, rate limits, security headers |
+| `src/features.rs`, `src/features/` | Each feature's data and rules: companies, deals, contacts, activities, notifications, users, db |
 | `src/icons.rs` | Hand-written SVG icons as `IconData` |
-| `assets/*.ts` | Browser scripts, TypeScript only. `build.rs` runs `tsc` to write the git-ignored `.js` beside each, which pages load with `asset!` |
+| `assets/*.ts` | Browser scripts, TypeScript only. `build.rs` writes the git-ignored `.js` beside each |
 | `migrations/` | SQL migrations, embedded in the binary and run at startup. A merged migration is never edited |
 | `styles.css` | Tailwind input and design tokens (see docs/design.md) |
-| `docs/` | Implementation plan, ADRs, issue-tracker conventions |
-| `GLOSSARY.md` | The domain vocabulary: Company, Segment, Stage, Owner and the rest |
+| `scripts/` | CI checks for `.env.example` and README |
+| `docs/` | Implementation plan, design, ADRs, issue-tracker conventions; `docs/media/` holds this README's images |
+| `GLOSSARY.md` | The domain vocabulary |
 
-## Docker and deploy
+## JSON API
+
+`/api/v1` serves the same `features/` functions as the pages, for the (paused) mobile app. Trade an email and password for a bearer token, then send `Authorization: Bearer <token>`; a token ends when idle or 30 days after it was issued.
+
+| Method | Path | Returns |
+| --- | --- | --- |
+| `POST` | `/api/v1/auth` | `{ "token": "..." }`; a wrong email or password gets 401 |
+| `GET` | `/api/v1/companies` | Companies, with the same filters as the table |
+| `GET` | `/api/v1/companies/{id}` | One Company with its detail |
+| `GET` | `/api/v1/owners/{name}` | An Owner Profile |
+| `GET` | `/api/v1/notifications` | Notifications and the unread count |
+| `POST` | `/api/v1/notifications/{index}/read` | Marks one read |
+| `POST` | `/api/v1/notifications/read` | Marks all read |
+
+A remote MCP endpoint at `/mcp`, with CRMS as its own OAuth server, is planned for M23 ([ADR 0007](docs/adr/0007-crms-is-its-own-oauth-server-for-mcp.md)).
+
+## Security and privacy
+
+- Passwords hashed with Argon2id; session and API tokens stored only as SHA-256 hashes, ending 30 days after sign-in at the latest.
+- Rate limits on sign-in, sign-up and the demo button.
+- Content-Security-Policy, HSTS and a strict referrer policy on every response, errors included (`src/app/security_headers.rs`).
+- No analytics, advertising or third-party scripts; the only cookies are the session, the theme and the sidebar state ([/privacy](src/app/legal.rs)).
+- `cargo audit` on every CI run; secrets never enter git (pre-commit hook, `.gitignore`).
+
+The SaaS compliance work (export and deletion, audit log, DPA, privacy notice for the Philippine Data Privacy Act, GDPR and US law) is milestone M21 in the [plan](docs/implementation-plan.md). Found a vulnerability? Email the contact address on the [/privacy](src/app/legal.rs) page rather than opening a public issue.
+
+## Deploy
 
 ```sh
 docker build -t crms .
 docker run --rm -p 3000:10000 -e DATABASE_URL=postgres://host.docker.internal/crms crms   # http://127.0.0.1:3000
 ```
 
-The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. `render.yaml` describes the Render service (health check `/healthz`, auto-deploy from `main`) with `DATABASE_URL` pointing at the Neon database; see ADR 0002.
+The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. `render.yaml` describes the Render service (health check `/healthz`, auto-deploy from `main`), with `DATABASE_URL` pointing at Neon (ADR 0002). The service is on Render's free plan, kept awake by an UptimeRobot monitor on `/healthz` until the first paying customer.
 
 ## Contributing
 
@@ -96,8 +193,9 @@ Read [AGENTS.md](AGENTS.md) first: working rules, the skill for each stage, and 
 
 - Use the words in [GLOSSARY.md](GLOSSARY.md) in code, UI copy and docs.
 - Decisions are recorded in [docs/adr/](docs/adr/); reversing one needs a new ADR.
-- Work is tracked in [GitHub Issues](https://github.com/jkingz/crms/issues), one branch and one PR per issue.
-- Each UI milestone ends with screenshots at 1440 and 390 px wide, checked against [docs/design.md](docs/design.md).
+- One issue, one branch, one PR, merged with a merge commit.
+- A PR that changes anything visible shows before/after screenshots at 1440 and 390 wide, and a short GIF when something moves.
+- A PR that changes setup, configuration or deploy updates this README.
 
 ## License
 

@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CRMS today: where it runs · Architecture</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      color-scheme: dark;
+      --color-paper:   #161616;
+      --color-ink:     #f9fbff;
+      --color-muted:   #878787;
+      --color-accent:  #7b6aff;
+      --font-sans:     'Geist', ui-sans-serif, system-ui, sans-serif;
+      --font-title:    'InterDisplay', 'Geist', ui-sans-serif, system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-title); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 1.75rem); font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    .scroll-hint { display: none; margin: 1rem 0 0; font-size: 0.8125rem; color: var(--color-muted); }
+    @media (max-width: 700px) { body { padding: 2rem 1rem; }  }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h1>CRMS today: where it runs</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-today-dark-title architecture-today-dark-desc">
+        <title id="architecture-today-dark-title">CRMS today: where it runs</title>
+        <desc id="architecture-today-dark-desc">Architecture of CRMS today: the browser and UptimeRobot call the crms binary on Render, where src/app uses src/features, the focal data and rules layer, which reads and writes Neon Postgres; GitHub Actions checks each change and Render deploys main.</desc>
+        <defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#878787"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#7b6aff"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#16c89e"/></marker>
+
+        </defs>
+        <rect width="100%" height="100%" fill="#161616"/>
+<!-- Zone: Render (drawn before arrows and nodes) -->
+<rect x="272" y="184" width="384" height="300" rx="8" fill="rgba(249,251,255,0.02)" stroke="rgba(249,251,255,0.1)" stroke-width="0.8"/>
+<rect x="280" y="188" width="152" height="12" rx="2" fill="#161616"/>
+<text x="284" y="197" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.14em">RENDER · DOCKER · FREE PLAN</text>
+<!-- Arrows first -->
+<path d="M560,136 V184" fill="none" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M200,268 H296" fill="none" stroke="#16c89e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M200,404 H240 Q248,404 248,396 V308 Q248,300 256,300 H296" fill="none" stroke="#16c89e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<path d="M464,316 V380" fill="none" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow)"/>
+<path d="M632,420 H720" fill="none" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="568" y="154" width="68" height="12" rx="2" fill="#161616"/>
+<text x="602" y="163" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">AUTO-DEPLOY</text>
+<rect x="218" y="248" width="36" height="12" rx="2" fill="#161616"/>
+<text x="236" y="257" fill="#16c89e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">HTTPS</text>
+<rect x="160" y="346" width="80" height="12" rx="2" fill="#161616"/>
+<text x="200" y="355" fill="#16c89e" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">PING /HEALTHZ</text>
+<rect x="472" y="342" width="36" height="12" rx="2" fill="#161616"/>
+<text x="490" y="351" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">CALLS</text>
+<rect x="672" y="400" width="32" height="12" rx="2" fill="#161616"/>
+<text x="688" y="409" fill="#a4a4a4" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.06em">SQLX</text>
+<rect x="416" y="40" width="240" height="96" rx="6" fill="#161616"/>
+<rect x="416" y="40" width="240" height="96" rx="6" fill="rgba(249,251,255,0.03)" stroke="rgba(249,251,255,0.3)" stroke-width="1"/>
+<rect x="424" y="46" width="20" height="12" rx="2" fill="none" stroke="rgba(249,251,255,0.22)" stroke-width="0.8"/>
+<text x="434" y="55" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CI</text>
+<text x="536" y="78" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">GitHub Actions</text>
+<text x="536" y="94" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">fmt · clippy · nextest (Postgres 17)</text>
+<text x="536" y="108" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">release build · cargo audit</text>
+<text x="536" y="122" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">merge to main → auto-deploy</text>
+<rect x="40" y="236" width="160" height="80" rx="6" fill="#161616"/>
+<rect x="40" y="236" width="160" height="80" rx="6" fill="rgba(135,135,135,0.1)" stroke="#a4a4a4" stroke-width="1"/>
+<rect x="48" y="242" width="40" height="12" rx="2" fill="none" stroke="rgba(164,164,164,0.4)" stroke-width="0.8"/>
+<text x="68" y="251" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CLIENT</text>
+<text x="120" y="274" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Browser</text>
+<text x="120" y="290" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">server-rendered pages</text>
+<text x="120" y="304" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">+ small TS runtime</text>
+<rect x="40" y="364" width="160" height="80" rx="6" fill="#161616"/>
+<rect x="40" y="364" width="160" height="80" rx="6" fill="rgba(249,251,255,0.03)" stroke="rgba(249,251,255,0.3)" stroke-width="1"/>
+<rect x="48" y="370" width="48" height="12" rx="2" fill="none" stroke="rgba(249,251,255,0.22)" stroke-width="0.8"/>
+<text x="72" y="379" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">MONITOR</text>
+<text x="120" y="402" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">UptimeRobot</text>
+<text x="120" y="418" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">pings /healthz</text>
+<text x="120" y="432" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">every 5 minutes</text>
+<rect x="296" y="236" width="336" height="80" rx="6" fill="#161616"/>
+<rect x="296" y="236" width="336" height="80" rx="6" fill="#1b1d20" stroke="#f9fbff" stroke-width="1"/>
+<rect x="304" y="242" width="28" height="12" rx="2" fill="none" stroke="rgba(249,251,255,0.4)" stroke-width="0.8"/>
+<text x="318" y="251" fill="#f9fbff" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+<text x="464" y="274" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">src/app</text>
+<text x="464" y="290" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">pages + routes · /healthz</text>
+<text x="464" y="304" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">/api/v1 JSON · bearer tokens</text>
+<rect x="296" y="380" width="336" height="80" rx="6" fill="#161616"/>
+<rect x="296" y="380" width="336" height="80" rx="6" fill="rgba(123,106,255,0.12)" stroke="#7b6aff" stroke-width="1"/>
+<rect x="304" y="386" width="32" height="12" rx="2" fill="none" stroke="rgba(123,106,255,0.5)" stroke-width="0.8"/>
+<text x="320" y="395" fill="#f9fbff" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text>
+<text x="464" y="418" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">src/features</text>
+<text x="464" y="434" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">data + rules</text>
+<text x="464" y="448" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">never imports src/app</text>
+<rect x="720" y="380" width="200" height="80" rx="6" fill="#161616"/>
+<rect x="720" y="380" width="200" height="80" rx="6" fill="rgba(249,251,255,0.05)" stroke="#878787" stroke-width="1"/>
+<rect x="728" y="386" width="20" height="12" rx="2" fill="none" stroke="rgba(135,135,135,0.5)" stroke-width="0.8"/>
+<text x="738" y="395" fill="#a4a4a4" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">DB</text>
+<text x="820" y="418" fill="#f9fbff" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Neon Postgres</text>
+<text x="820" y="434" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">sqlx · migrations/</text>
+<text x="820" y="448" fill="#878787" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">what users change</text>
+<line x1="40" y1="524" x2="920" y2="524" stroke="rgba(249,251,255,0.1)" stroke-width="0.8"/>
+<text x="40" y="540" fill="#878787" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="548" width="14" height="10" rx="2" fill="rgba(123,106,255,0.12)" stroke="#7b6aff" stroke-width="1"/>
+<text x="60" y="556" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Focal: data + rules</text>
+<rect x="188" y="548" width="14" height="10" rx="2" fill="#1b1d20" stroke="#f9fbff" stroke-width="1"/>
+<text x="208" y="556" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Application</text>
+<rect x="296" y="548" width="14" height="10" rx="2" fill="rgba(249,251,255,0.05)" stroke="#878787" stroke-width="1"/>
+<text x="316" y="556" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Store</text>
+<rect x="372" y="548" width="14" height="10" rx="2" fill="rgba(135,135,135,0.1)" stroke="#a4a4a4" stroke-width="1"/>
+<text x="392" y="556" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Client</text>
+<rect x="456" y="548" width="14" height="10" rx="2" fill="rgba(249,251,255,0.03)" stroke="rgba(249,251,255,0.3)" stroke-width="1"/>
+<text x="476" y="556" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">External service</text>
+<line x1="596" y1="552" x2="624" y2="552" stroke="#16c89e" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+<text x="632" y="556" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">HTTP call</text>
+<line x1="716" y1="552" x2="744" y2="552" stroke="#878787" stroke-width="1.2" marker-end="url(#arrow)"/>
+<text x="752" y="556" fill="#878787" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Internal call or deploy</text>
+
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

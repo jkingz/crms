@@ -9,7 +9,7 @@ CRMS is a sales CRM in Rust on Topcoat 0.12. Its look is described in [design.md
 - **Icons:** SVGs as `IconData` constants in `src/icons.rs` (`currentColor` where CSS colours them); images (avatars, logos, detail pictures) are `asset!`s.
 - **Overlays:** the browser's `<dialog>` and `popover`, opened by Topcoat signals, animated with CSS (`@starting-style`, `transition-behavior: allow-discrete`) on the easing curves in `styles.css`. No JS UI or animation library.
 - **Animation:** all CSS in the app, including `SlidingNumber` (a column of digits a signal slides). The landing page alone uses GSAP and Lenis (ADR 0004). Rive/Lottie runtimes only when a real file needs one.
-- **Demo data:** the built-in Companies, Owners and Notifications are compiled in and kept for client demos (one Segment, zero or more Stages per Company). Changes (new Companies, uploaded logos, read Notifications) are stored in Neon Postgres from M8 (ADR 0002).
+- **Demo data:** the built-in Companies, Owners and Notifications are compiled in and kept for client demos (one Segment, zero or more Stages per Company). Changes (new Companies, uploaded logos, read Notifications) are stored in Neon Postgres from M8 (ADR 0002). From M19 all data lives in Postgres and the built-in data only seeds the read-only Demo Workspace (ADR 0005).
 - **Deploy:** Docker on Render, deploying every merge to `main` from M0. The database is Neon Postgres, reached through `DATABASE_URL`.
 - **Done when (every UI milestone):** the Checks chain in AGENTS.md is green, and screenshots at 1440 and 390 wide match [design.md](design.md) by eye.
 
@@ -120,9 +120,94 @@ Every sidebar item either opens a page or is removed. New pages use read-only, c
 
 **Done when:** the Companies table shows the same rows and Last Interactions as before for the built-in data, and the feed works at 1440 and 390 wide.
 
+## SaaS
+
+CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU and the US, built solo with Claude. The Demo Workspace stays public and unchanged for prospects and the portfolio. Decisions: ADR 0005 (Workspaces), 0006 (billing), 0007 (MCP sign-in). Terms: Workspace, Admin, Member, Demo Workspace, Seat, Connected App, Reminder, Digest, Rule (GLOSSARY.md).
+
+- **Hosting:** Render's free plan, kept awake by UptimeRobot pinging `/healthz` every 5 minutes, until the first paying customer; then a paid Render plan.
+- **Email:** Resend over its HTTP API, key in `RESEND_API_KEY`.
+- **Pricing:** US$2.99, €2.99 or ₱169 per Seat per month, at least 3 Seats, 14-day trial, read-only when unpaid (ADR 0006).
+- **Not yet:** two-factor sign-in, SOC 2 / ISO 27001, annual billing, a custom Rule editor, Postgres row-level security. Each waits for a customer to ask.
+
+### M19 — Workspaces and data in Postgres
+
+- Workspaces, membership and `workspace_id` on every row; one query helper adds the Workspace (ADR 0005).
+- Companies, Deals, Contacts, Activities and Notifications in Postgres, editable; read Notifications per User; Owners are Members.
+- The built-in data seeds the read-only Demo Workspace; Companies added under ADR 0003 move into one Workspace owned by the earliest User.
+- Tests: a Member of one Workspace can't read or change another's rows, through pages, CSV and `/api/v1`.
+
+**Done when:** two Workspaces side by side see only their own data, the Demo Workspace looks as it does today, and data survives a restart.
+
+### M20 — Email, roles and invites
+
+- Resend; email verification before inviting or paying; password reset by email.
+- Admin and Member; Admins invite by email (link lasts 7 days) and remove Members.
+- Signing up creates a Workspace; an invite joins an existing one.
+
+**Done when:** a new User signs up, verifies, invites a second User who joins as a Member, and a forgotten password can be reset.
+
+### M21 — Compliance
+
+- Admins export the Workspace (CSV and JSON) and delete it; any User deletes their own account.
+- Audit log: sign-ins, invites, removals, exports, deletions, billing changes; Admins can read it.
+- Legal pages: privacy notice covering the Philippine Data Privacy Act, GDPR and US law; Terms; a DPA customers accept at sign-up; a public list of the services that handle data (Render, Neon, Resend, PayMongo, Anthropic); EU Standard Contractual Clauses for data in Oregon; the Data Protection Officer's contact.
+- Breach runbook in `docs/`: who is told, within 72 hours (NPC and GDPR).
+- Backups: Neon point-in-time restore checked once and the steps written down.
+- Before starting: confirm NPC registration rules (Circular 2022-04 thresholds) and get a one-off review from a Philippine lawyer before launch.
+
+**Done when:** an Admin can export and delete a Workspace, the audit log shows each listed event, and the legal pages and DPA are live.
+
+### M22 — Billing
+
+- Subscription rows in CRMS; PayMongo in test mode behind one `features/` module and a webhook route (ADR 0006).
+- 14-day trial; Seats counted from Members, at least 3; read-only when unpaid.
+- Pricing page in USD, EUR or PHP by the visitor's country, with a switcher.
+- Before starting: confirm PayMongo's test mode, recurring billing, currencies and fees, and that Cloudflare's country header reaches the app on Render.
+
+**Done when:** a test-mode payment turns a trial Workspace active, a failed renewal turns it read-only, and paying again unlocks it.
+
+### M23 — MCP read tools
+
+- `/mcp` streamable HTTP endpoint; CRMS as OAuth 2.1 server with PKCE and dynamic client registration (ADR 0007).
+- Read tools: search Companies, get a Company, list Deals, Forecast, list Activities; scoped to one Workspace.
+- Admins see and revoke Connected Apps.
+- Tests: PKCE, redirect URI matching, scope and Workspace checks, token expiry.
+
+**Done when:** Claude adds CRMS as a custom connector, signs in, and answers "which Deals close this quarter?" from a Workspace's data.
+
+### M24 — Reminders and Digest
+
+- A scheduled job raises Reminders: Companies with no Activity for 14 days (per Workspace setting), Deals 7 days before close.
+- Users get a time zone and a daily Digest at 8am, which they can turn off.
+
+**Done when:** a Company left alone past the limit raises one Reminder, and the Digest arrives once a day.
+
+### M25 — Rules
+
+- A fixed list of Rules per Workspace (about 5 events and a few actions: notify, email, add a Stage), turned on by Admins.
+
+**Done when:** each Rule on the list fires once for its event, and none fires when off.
+
+### M26 — MCP write tools
+
+- Write tools behind the `write` scope: log an Activity, move a Deal to another Phase, add a Contact; each change lands in the audit log.
+
+**Done when:** a Connected App with `write` makes each change and one with only `read` is refused.
+
+### M27 — AI summaries
+
+- Company summary and suggested next step with `claude-haiku-5-5`, up to 50 per Workspace per month, Admins can turn it off; Anthropic added to the list of services that handle data.
+
+**Done when:** a summary appears on the Company Detail and the 51st in a month is refused politely.
+
+### Later
+
+- A BCC address per Workspace that logs emails as Activities (first check Resend can receive email).
+- Gmail and Outlook sync, after 5 paying customers.
+
 ## Mobile (Exact)
 
-Paused until the web app is done (issues labelled `deferred`).
+Paused until billing ships (M22; issues labelled `deferred`). `/api/v1` gains a Workspace on every request before it resumes.
 
 Native iOS and Android app built with [Exact](https://github.com/expo/exact) (pre-1.0, MIT; not Expo/React Native). App name "CRMS", bundle ID `pro.jkingz.crms` on both stores. Look comes from the design tokens ([design.md](design.md)). v1 is read-mostly: sign-in, Companies list with filters, company detail, Owner profile, Notifications. Create-company, CSV and the command palette stay web-only. No push and no over-the-air updates in v1 (`deploy.store.ios` = `"0"`). One Render service serves web and `/api/v1`. App lives in `mobile/` (decided after S0). Versions come from git tags (`EXACT_VERSION`); `EXACT_BUILD_NUMBER` is a counter raised on every upload. Builds run locally first; store uploads are manual.
 

@@ -40,10 +40,21 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest,topcoat-cli@0.12.1
+      - run: sh scripts/check-env-example.sh
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo nextest run --no-tests=pass
       - run: cargo build --release && topcoat asset bundle --release
+
+  docs:
+    name: README and .env.example in sync
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: sh scripts/check-readme-touched.sh origin/${{ github.base_ref }}
 
   audit:
     name: dependency audit

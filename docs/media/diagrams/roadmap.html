@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CRMS roadmap · Timeline</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      color-scheme: light;
+      --color-paper:   #ffffff;
+      --color-ink:     #16181d;
+      --color-muted:   #66666d;
+      --color-accent:  #4124fb;
+      --font-sans:     'Geist', ui-sans-serif, system-ui, sans-serif;
+      --font-title:    'InterDisplay', 'Geist', ui-sans-serif, system-ui, sans-serif;
+      --font-mono:     'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 3rem 2rem; }
+    .frame { max-width: 1200px; width: 100%; min-width: 0; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-title); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 1.75rem); font-weight: 500; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 1.5rem; }
+    svg { width: 100%; min-width: 960px; display: block; }
+    .scroll-hint { display: none; margin: 1rem 0 0; font-size: 0.8125rem; color: var(--color-muted); }
+    @media (max-width: 700px) { body { padding: 2rem 1rem; }  }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <h1>CRMS roadmap: what shipped and what is next</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="roadmap-title roadmap-desc">
+        <title id="roadmap-title">CRMS roadmap: what shipped and what is next</title>
+        <desc id="roadmap-desc">Timeline of CRMS in build order: the app is shipped through M18, Workspaces in Postgres (M19) is next, then email and invites, compliance, billing, MCP tools, reminders and rules, and AI summaries, with the mobile app paused until billing ships.</desc>
+        <defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#66666d"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4124fb"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#0f766e"/></marker>
+
+        </defs>
+        <rect width="100%" height="100%" fill="#ffffff"/>
+<!-- Baseline: shipped part in ink, planned part muted -->
+<line x1="60" y1="280" x2="154" y2="280" stroke="#16181d" stroke-width="1.5"/>
+<line x1="154" y1="280" x2="908" y2="280" stroke="rgba(102,102,109,0.6)" stroke-width="1"/>
+<line x1="60" y1="272" x2="60" y2="288" stroke="rgba(22,24,29,0.2)" stroke-width="1"/>
+<line x1="908" y1="272" x2="908" y2="288" stroke="rgba(22,24,29,0.2)" stroke-width="1"/>
+<text x="60" y="264" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.14em">BUILD ORDER →</text>
+<line x1="108" y1="280" x2="108" y2="352" stroke="rgba(22,24,29,0.3)" stroke-width="1"/>
+<circle cx="108" cy="280" r="4" fill="#16181d"/>
+<text x="108" y="368" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M0–M8 · M14–M18</text>
+<text x="108" y="386" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Shipped</text>
+<text x="108" y="402" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">table, sign-in, 4 pages</text>
+<text x="108" y="416" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Render + Neon live</text>
+<line x1="200" y1="208" x2="200" y2="280" stroke="#4124fb" stroke-width="1"/>
+<circle cx="200" cy="280" r="6" fill="#4124fb"/>
+<text x="200" y="156" fill="#4124fb" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M19 · NEXT</text>
+<text x="200" y="174" fill="#16181d" font-size="14" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Workspaces</text>
+<text x="200" y="190" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">data in Postgres</text>
+<text x="200" y="204" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">ADR 0005</text>
+<line x1="292" y1="280" x2="292" y2="352" stroke="rgba(22,24,29,0.3)" stroke-width="1"/>
+<circle cx="292" cy="280" r="4" fill="#ffffff" stroke="#16181d" stroke-width="1.5"/>
+<text x="292" y="368" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M20</text>
+<text x="292" y="386" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Email &amp; invites</text>
+<text x="292" y="402" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Resend · Admin/Member</text>
+<text x="292" y="416" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">verify, reset, invite</text>
+<line x1="384" y1="208" x2="384" y2="280" stroke="rgba(22,24,29,0.3)" stroke-width="1"/>
+<circle cx="384" cy="280" r="4" fill="#ffffff" stroke="#16181d" stroke-width="1.5"/>
+<text x="384" y="156" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M21</text>
+<text x="384" y="174" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Compliance</text>
+<text x="384" y="190" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">export, delete, audit log</text>
+<text x="384" y="204" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">DPA + legal pages</text>
+<line x1="476" y1="280" x2="476" y2="352" stroke="rgba(22,24,29,0.3)" stroke-width="1"/>
+<circle cx="476" cy="280" r="4" fill="#ffffff" stroke="#16181d" stroke-width="1.5"/>
+<text x="476" y="368" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M22</text>
+<text x="476" y="386" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Billing</text>
+<text x="476" y="402" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">PayMongo · ADR 0006</text>
+<text x="476" y="416" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">trial, Seats, read-only</text>
+<line x1="568" y1="208" x2="568" y2="280" stroke="rgba(102,102,109,0.8)" stroke-width="1" stroke-dasharray="3,3"/>
+<circle cx="568" cy="280" r="4" fill="#ffffff" stroke="#66666d" stroke-width="1.5" stroke-dasharray="2,2"/>
+<text x="568" y="156" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">S0 · M9–M13 · PAUSED</text>
+<text x="568" y="174" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Mobile app</text>
+<text x="568" y="190" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Exact · /api/v1</text>
+<text x="568" y="204" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">resumes after M22</text>
+<line x1="660" y1="280" x2="660" y2="352" stroke="rgba(22,24,29,0.3)" stroke-width="1"/>
+<circle cx="660" cy="280" r="4" fill="#ffffff" stroke="#16181d" stroke-width="1.5"/>
+<text x="660" y="368" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M23</text>
+<text x="660" y="386" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">MCP read tools</text>
+<text x="660" y="402" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">/mcp · OAuth 2.1</text>
+<text x="660" y="416" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">ADR 0007</text>
+<line x1="752" y1="208" x2="752" y2="280" stroke="rgba(22,24,29,0.3)" stroke-width="1"/>
+<circle cx="752" cy="280" r="4" fill="#ffffff" stroke="#16181d" stroke-width="1.5"/>
+<text x="752" y="156" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M24 · M25</text>
+<text x="752" y="174" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Reminders &amp; Rules</text>
+<text x="752" y="190" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">Reminders, daily Digest</text>
+<text x="752" y="204" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">fixed Rule list</text>
+<line x1="844" y1="280" x2="844" y2="352" stroke="rgba(22,24,29,0.3)" stroke-width="1"/>
+<circle cx="844" cy="280" r="4" fill="#ffffff" stroke="#16181d" stroke-width="1.5"/>
+<text x="844" y="368" fill="#52525b" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.14em">M26 · M27</text>
+<text x="844" y="386" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">Write tools &amp; AI</text>
+<text x="844" y="402" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">M26 MCP write tools</text>
+<text x="844" y="416" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">M27 Haiku summaries</text>
+<line x1="40" y1="524" x2="920" y2="524" stroke="rgba(22,24,29,0.1)" stroke-width="0.8"/>
+<text x="40" y="540" fill="#66666d" font-size="8" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.18em">LEGEND</text>
+<circle cx="47" cy="552" r="4" fill="#16181d"/>
+<text x="60" y="556" fill="#66666d" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Shipped</text>
+<circle cx="143" cy="552" r="4" fill="#ffffff" stroke="#16181d" stroke-width="1.5"/>
+<text x="156" y="556" fill="#66666d" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Planned</text>
+<circle cx="247" cy="552" r="4" fill="#ffffff" stroke="#66666d" stroke-width="1.5" stroke-dasharray="2,2"/>
+<text x="260" y="556" fill="#66666d" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Paused until billing (M22)</text>
+<circle cx="436" cy="552" r="6" fill="#4124fb"/>
+<text x="452" y="556" fill="#66666d" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Next up</text>
+<text x="520" y="556" fill="#66666d" font-size="9" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" font-style="italic">Spacing is build order, not calendar time: no dates are committed.</text>
+
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

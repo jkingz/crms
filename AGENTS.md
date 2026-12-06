@@ -12,6 +12,9 @@ Sales CRM where account executives track the Companies they sell to. Rust on Top
 6. **Secrets stay secret.** Reference by name, never value. `.env*` never enters git.
 7. **Git actions need my go-ahead.** Commit, push, PR or merge only when asked. No `--no-verify`, no force-push to a shared branch.
 8. **Unknowns are labelled, not invented.** Once code exists it is the truth; when a doc disagrees, fix the doc.
+9. **README stays current.** A change to setup, configuration, env vars, routes users see, features or deploy updates README.md in the same PR. CI fails a PR that changes `.env.example`, `render.yaml`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` without touching README.md (`scripts/check-readme-touched.sh`).
+10. **Every env var is in `.env.example`.** Placeholders only, each with a comment saying what it does and whether it's required. CI fails when the code reads one that isn't listed (`scripts/check-env-example.sh`).
+11. **Show, don't tell.** A PR that changes anything visible puts before/after screenshots at 1440 and 390 wide in its body, and a short GIF clip when something moves (an overlay, a transition, a flow). Same for a PR or issue comment about something visible. How: git-workflow skill §Media.
 
 Coding mode: Ponytail (full), the smallest complete change; known limits get a `shortcut:` comment.
 
@@ -72,10 +75,10 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 ## Checks
 
 ```bash
-cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
+sh scripts/check-env-example.sh && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
 ```
 
-Tests need `DATABASE_URL` pointing at a Postgres server where the user can create databases (README §Configuration).
+Tests need `DATABASE_URL` pointing at a Postgres server where the user can create databases: copy `.env.example` to `.env` and load it (README §Configuration).
 
 ## Where things are decided
 
