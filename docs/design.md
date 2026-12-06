@@ -35,6 +35,7 @@ Every colour token is `light-dark(<light>, <dark>)`; the hex values below are th
 
 - **Curves:** the `ease-power1` to `ease-power4` families and `ease-smooth-in-out`. Enter on `-out`, leave on `-in`.
 - **Durations:** 100ms for button hover and press, 150ms for other hover and colour, 200 to 250ms for popovers and dialogs, 350ms in and 250ms out for sheets.
+- **Reduced motion:** in the app, one rule in `styles.css` limits transitions to opacity, colour and visibility, so sheets, dialogs, popovers and counters change state without sliding or zooming; the page cross-fade is off.
 - **How:** CSS only in the app, with `@starting-style` and `transition-behavior: allow-discrete` on native `<dialog>` and `popover`. Full page loads cross-fade with `@view-transition`.
 - **Landing page:** `/welcome` alone uses GSAP and Lenis (ADR 0004), from `assets/landing.ts`: a word-by-word headline, sections revealed once on scroll, and smooth scrolling. Same curves (`power3.out` enters). With reduced motion nothing animates and nothing starts hidden.
 

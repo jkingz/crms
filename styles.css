@@ -378,6 +378,16 @@ html.lenis body {
   pointer-events: none;
 }
 
+/* Reduced motion: overlays and counters change state without travel or zoom; fades and colour still ease. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    transition-property: opacity, color, background-color, border-color, visibility, display, overlay !important;
+  }
+}
+
 /* Full page loads cross-fade between pages in browsers that support it. */
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
