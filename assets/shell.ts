@@ -42,7 +42,8 @@ new MutationObserver(crmsSyncSheet).observe(document.documentElement, {
 document.addEventListener("DOMContentLoaded", crmsSyncSheet);
 
 // The sidebar (src/app/sidebar.rs). Below lg it slides in over the page, which goes inert so Tab
-// stays inside; Esc or the backdrop closes it. From lg up the header button hides it, and the
+// stays inside; Esc or the backdrop closes it. From lg up a button in it hides it, one in the header
+// brings it back, and the
 // `nav` cookie lets the server render that choice on the next page.
 let navOpener: HTMLElement | null = null;
 
@@ -74,11 +75,12 @@ function crmsNavClose(): void {
   navOpener = null;
 }
 
-function crmsNavToggle(button: HTMLElement): void {
+function crmsNavToggle(): void {
   const closed = document.documentElement.classList.toggle("nav-closed");
   document.cookie = closed ? "nav=closed; path=/; max-age=31536000; samesite=lax" : "nav=; path=/; max-age=0; samesite=lax";
-  button.setAttribute("aria-expanded", String(!closed));
-  button.setAttribute("aria-label", closed ? "Open navigation" : "Close navigation");
+  // The button just pressed is gone; focus its counterpart.
+  const next = document.querySelector<HTMLElement>(closed ? "[data-nav-show]" : "[data-nav-hide]");
+  if (next) crmsFocus(next);
 }
 
 document.addEventListener("keydown", (event) => {

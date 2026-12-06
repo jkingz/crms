@@ -64,6 +64,18 @@ pub async fn sidebar(
                     <span class="lead-style block truncate font-medium tracking-[-0.01em]">"Sales CRM"</span>
                     <span class="caption-style text-subtle block truncate">"Company pipeline"</span>
                 </div>
+                // From lg up: hides the sidebar; the header's open button brings it back (assets/shell.ts).
+                <button
+                    type="button"
+                    data-nav-hide="true"
+                    aria-label="Hide sidebar"
+                    aria-controls="sidebar"
+                    aria-expanded="true"
+                    onclick="crmsNavToggle()"
+                    class=(format!("{} ml-auto max-lg:hidden", button::ghost_icon_sm()))
+                >
+                    icon(data: icons::PANEL_LEFT_CLOSE, attrs: attributes! { aria-hidden="true" class="text-icon size-3.5" })
+                </button>
             </div>
 
             <nav aria-label="Primary" class="min-h-0 flex-1 overflow-y-auto">

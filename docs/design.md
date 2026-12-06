@@ -27,7 +27,7 @@ Every colour token is `light-dark(<light>, <dark>)`; the hex values below are th
 
 - **Radius:** `--radius` 0.5rem (`rounded-lg`); `sm`, `md` and `xl` step 4px, 2px and +4px from it. Buttons and badges are pills (`rounded-full`); overlays use `rounded-xl`.
 - **Rhythm:** 4px steps. Page gutters are 16px (`px-4`); sheets and dialogs pad 24px (`px-6`). Header row 14px vertical padding, sheet header 56px tall, sheet footer 62px.
-- **Shell:** a 254px sidebar beside the page from `lg` up, which the header's menu button hides and shows (remembered in the `nav` cookie); below `lg` it slides in as a sheet from the menu button and closes on Esc or the backdrop. Sheets and the sidebar move focus inside when they open and back to their opener when they close (`assets/shell.ts`).
+- **Shell:** a 254px sidebar beside the page from `lg` up, hidden by the panel button in its top row and brought back by the one that then appears at the start of the header (remembered in the `nav` cookie); below `lg` it slides in as a sheet from the menu button and closes on Esc or the backdrop. Sheets and the sidebar move focus inside when they open and back to their opener when they close (`assets/shell.ts`).
 - **Breakpoints:** Tailwind's defaults. `sm` switches the toolbar menus for the mobile filter sheet and widens sheets; `md` and `lg` add command-palette columns.
 - **Depth:** light comes from above. Buttons use `shadow-raised` or `shadow-primary`: an edge, a lit top line and a shadow falling below. Overlays use `shadow-overlay` and a `black/60` backdrop with a 6px blur.
 

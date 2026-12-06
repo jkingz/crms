@@ -638,7 +638,6 @@ mod tests {
                 .unwrap();
             let html = String::from_utf8_lossy(&html);
             assert_eq!(html.contains(r#"class="nav-closed""#), hidden, "{cookies}");
-            assert_eq!(html.contains(r#"aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" onclick="crmsNavToggle"#), hidden, "{cookies}");
         }
     }
 
