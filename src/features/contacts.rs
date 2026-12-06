@@ -77,7 +77,7 @@ mod tests {
 
     #[test]
     fn one_to_three_contacts_per_company_with_unique_emails() {
-        for c in &COMPANIES {
+        for c in COMPANIES.iter() {
             let n = contacts().iter().filter(|x| x.company.id == c.id).count();
             assert!((1..=3).contains(&n), "{}: {n}", c.id);
         }

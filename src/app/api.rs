@@ -19,9 +19,9 @@ use topcoat::{
 use crate::features::{
     activities::last_interaction,
     companies::{
-        Company, SCORE_CARDS, company_activity, company_by_id, filter_companies, owner,
-        owner_contact, owner_role, pipeline_health, profile_accounts, profile_by_name,
-        profile_totals,
+        Company, SCORE_CARDS, builtin_company, companies as stored, company_activity,
+        company_by_id, filter_companies, owner_contact, owner_role, owners, pipeline_health,
+        profile_accounts, profile_by_name, profile_totals,
     },
     notifications::{NOTIFICATIONS, mark_all_read, mark_read, unread},
     users::{self, User},
@@ -81,11 +81,11 @@ fn expires_at() -> SystemTime {
 // shortcut: no logo URL; add one when the app's list shows logos.
 #[derive(Serialize)]
 struct CompanyRow {
-    id: &'static str,
-    name: &'static str,
+    id: String,
+    name: String,
     /// Tag labels in display order; one is the Segment.
     tags: Vec<&'static str>,
-    owner: &'static str,
+    owner: String,
     open_deals: u32,
     pipeline_value: u64,
     win_probability: u8,
@@ -95,13 +95,13 @@ struct CompanyRow {
     activity_days: u16,
 }
 
-impl From<&Company> for CompanyRow {
-    fn from(c: &Company) -> Self {
-        let last = last_interaction(c);
+impl From<Company> for CompanyRow {
+    fn from(c: Company) -> Self {
+        let last = last_interaction(&c);
         CompanyRow {
+            tags: c.tags.iter().map(|t| t.label()).collect(),
             id: c.id,
             name: c.name,
-            tags: c.tags.iter().map(|t| t.label()).collect(),
             owner: c.owner,
             open_deals: c.open_deals,
             pipeline_value: c.pipeline_value,
@@ -118,8 +118,10 @@ impl From<&Company> for CompanyRow {
 /// Without a valid bearer token, 401.
 #[route(GET "/api/v1/companies")]
 async fn companies(cx: &Cx) -> Result<Json<Vec<CompanyRow>>> {
-    bearer_user(cx).await?;
-    let rows = filter_companies(&super::filters(cx)?);
+    let workspace = bearer_user(cx).await?.workspace;
+    let owners = owners(workspace).await?;
+    let filters = super::filters(cx, &owners)?;
+    let rows = filter_companies(stored(workspace).await?, &filters, &owners);
     Ok(Json(rows.into_iter().map(CompanyRow::from).collect()))
 }
 
@@ -129,16 +131,16 @@ path_param!(index);
 
 #[derive(Serialize)]
 struct Contact {
-    name: &'static str,
+    name: String,
     role: &'static str,
     email: String,
     phone: String,
 }
 
-fn contact(name: &'static str) -> Contact {
+fn contact(name: &str) -> Contact {
     let (email, phone) = owner_contact(name);
     Contact {
-        name,
+        name: name.to_owned(),
         role: owner_role(name),
         email,
         phone,
@@ -186,15 +188,15 @@ struct CompanyDetail {
 /// One Company's detail; an unknown id is 404.
 #[route(GET "/api/v1/companies/{id}")]
 async fn company(cx: &Cx) -> Result<Json<CompanyDetail>> {
-    bearer_user(cx).await?;
-    let Some(c) = company_by_id(id(cx)) else {
+    let workspace = bearer_user(cx).await?.workspace;
+    let Some(c) = company_by_id(workspace, id(cx)).await? else {
         return Err(not_found().into());
     };
-    let [discovery, evaluation, procurement] = pipeline_health(c);
-    let a = company_activity(c);
+    let [discovery, evaluation, procurement] = pipeline_health(&c);
+    let a = company_activity(&c);
     Ok(Json(CompanyDetail {
+        owner: contact(&c.owner),
         company: c.into(),
-        owner: contact(owner(c.owner).name),
         pipeline_health: PipelineHealth {
             discovery,
             evaluation,
@@ -245,14 +247,14 @@ struct OwnerProfile {
 // shows one.
 #[route(GET "/api/v1/owners/{name}")]
 async fn owner_profile(cx: &Cx) -> Result<Json<OwnerProfile>> {
-    bearer_user(cx).await?;
-    let Some(o) = profile_by_name(name(cx)) else {
+    let workspace = bearer_user(cx).await?.workspace;
+    let Some(o) = profile_by_name(&owners(workspace).await?, name(cx)) else {
         return Err(not_found().into());
     };
-    let accounts = profile_accounts(Some(o.name));
+    let accounts = profile_accounts(stored(workspace).await?, Some(&o.name));
     let (open_deals, pipeline_value, win_probability) = profile_totals(&accounts);
     Ok(Json(OwnerProfile {
-        contact: contact(o.name),
+        contact: contact(&o.name),
         totals: Totals {
             accounts: accounts.len(),
             open_deals,
@@ -290,7 +292,7 @@ async fn notifications(cx: &Cx) -> Result<Json<Vec<NotificationJson>>> {
                 index,
                 actor: n.actor,
                 company: n.company,
-                company_name: company_by_id(n.company).map(|c| c.name),
+                company_name: builtin_company(n.company).map(|c| c.name.as_str()),
                 message: n.message,
                 quote: n.quote,
                 time: n.time,

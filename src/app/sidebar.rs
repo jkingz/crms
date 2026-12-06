@@ -12,14 +12,15 @@ use topcoat::{
 use crate::{
     app::button,
     features::{
-        companies::{Filters, Team, companies},
+        companies::{Filters, Team, company_count},
         contacts::contacts,
+        db::WorkspaceId,
         deals::open_deal_count,
     },
     icons,
 };
 
-/// The demo counts 223 Companies beyond its built-in ones.
+/// The Demo Workspace counts 223 Companies beyond its own.
 const BASE_COMPANY_COUNT: usize = 223;
 
 /// (icon, label, page) for each main nav item; the label doubles as the page's title.
@@ -51,8 +52,12 @@ pub async fn sidebar(
     filters: Filters,
     /// The current page's title, to mark its item.
     current: &'static str,
+    /// The Current User's Workspace, whose Companies are counted.
+    workspace: WorkspaceId,
+    demo: bool,
 ) -> Result<impl View> {
     let on_companies = current == "Companies";
+    let company_count = company_count(workspace).await? + if demo { BASE_COMPANY_COUNT } else { 0 };
     Ok(view! {
         <aside
             id="sidebar"
@@ -84,7 +89,7 @@ pub async fn sidebar(
                         nav_item(
                             data: icons::BUILDING,
                             label: "Companies",
-                            count: Some(BASE_COMPANY_COUNT + companies().len()),
+                            count: Some(company_count),
                             href: Some("/".to_owned()),
                             active: on_companies && filters.team.is_none(),
                             quiet: false,

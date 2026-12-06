@@ -17,9 +17,10 @@ use crate::{
     },
     features::{
         companies::{
-            Company, Filters, Owner, format_money, owner_contact, owner_role, profile_accounts,
-            profile_totals,
+            Company, Filters, Owner, companies, format_money, owner_contact, owner_role,
+            profile_accounts, profile_totals,
         },
+        db::WorkspaceId,
         users::User,
     },
     icons,
@@ -28,26 +29,36 @@ use crate::{
 /// Whose profile the sheet shows.
 #[derive(Clone)]
 pub enum Person {
-    Owner(&'static Owner),
+    Owner(Owner),
     CurrentUser(User),
 }
 
 #[component]
-pub async fn owner_profile(cx: &Cx, person: Option<Person>, filters: Filters) -> Result<impl View> {
+pub async fn owner_profile(
+    cx: &Cx,
+    person: Option<Person>,
+    filters: Filters,
+    /// The Workspace whose Companies the profile lists.
+    workspace: WorkspaceId,
+) -> Result<impl View> {
     let close = filters.href();
     let open = person.is_some();
     let owner = match &person {
-        Some(Person::Owner(o)) => Some(o.name),
+        Some(Person::Owner(o)) => Some(o.name.clone()),
         _ => None,
     };
     let me = open && owner.is_none();
     let accounts = if open {
-        profile_accounts(owner)
+        profile_accounts(companies(workspace).await?, owner.as_deref())
     } else {
         Vec::new()
     };
     // "Filter table by owner" shows this Owner's rows; the Current User's button shows all.
-    let show = Filters { owner, ..filters }.href();
+    let show = Filters {
+        owner,
+        ..filters.clone()
+    }
+    .href();
     let action = if me {
         "Show all accounts"
     } else {
@@ -84,17 +95,23 @@ async fn profile_body(
     cx: &Cx,
     person: Person,
     me: bool,
-    accounts: Vec<&'static Company>,
+    accounts: Vec<Company>,
     filters: Filters,
 ) -> Result<impl View> {
     // The Current User has no phone number; Owners have demo ones.
     let (name, email, phone) = match &person {
         Person::Owner(o) => {
-            let (email, phone) = owner_contact(o.name);
-            (o.name.to_owned(), email, Some(phone))
+            let (email, phone) = owner_contact(&o.name);
+            (o.name.clone(), email, Some(phone))
         }
         Person::CurrentUser(u) => (u.name.clone(), u.email.clone(), None),
     };
+    let initial = name
+        .chars()
+        .next()
+        .unwrap_or_default()
+        .to_uppercase()
+        .to_string();
     let (deals, pipeline, win) = profile_totals(&accounts);
     let stats = [
         ("Accounts", accounts.len().to_string()),
@@ -104,17 +121,17 @@ async fn profile_body(
     ];
     Ok(view! {
         <div class="flex items-center gap-3 p-5 shadow-[inset_0_-1px_0_var(--line-strong)]">
-            if let Person::Owner(o) = &person {
+            if let Person::Owner(Owner { avatar: Some(avatar), .. }) = &person {
                 <img
-                    src=(o.avatar)
+                    src=(*avatar)
                     alt=""
                     class="size-[50px] shrink-0 rounded-full bg-(--avatar-bg) shadow-[0px_6.25px_6.25px_0px_rgba(15,15,15,0.24),0px_0px_0px_1.563px_var(--border)]"
                 >
-            } else if let Person::CurrentUser(u) = &person {
+            } else {
                 <span
                     aria-hidden="true"
                     class="h2-style text-soft flex size-[50px] shrink-0 items-center justify-center rounded-full bg-(--avatar-bg) shadow-[0px_6.25px_6.25px_0px_rgba(15,15,15,0.24),0px_0px_0px_1.563px_var(--border)]"
-                >(u.initial())</span>
+                >(initial)</span>
             }
             <div class="flex min-w-0 flex-col gap-2">
                 <h2 class="truncate">(name.as_str())</h2>
@@ -158,10 +175,10 @@ async fn profile_body(
                 <span class="caption-style text-subtle block">"No accounts assigned yet."</span>
             } else {
                 <ul class="-mx-2 flex flex-col gap-0.5">
-                    for company in accounts.iter().copied() {
+                    for company in accounts.iter() {
                         <li>
                             <a
-                                (link_attrs(cx, filters.href_with_company(company.id), prefetch_mode(cx)))
+                                (link_attrs(cx, filters.href_with_company(&company.id), prefetch_mode(cx)))
                                 aria-label=(format!("Open {} details", company.name))
                                 class=(format!("{} w-full justify-start gap-3 rounded-lg p-2 text-left text-[14px] font-normal whitespace-normal text-foreground hover:bg-ink/4", button::BASE))
                             >
@@ -169,7 +186,7 @@ async fn profile_body(
                                     company_logo(company: company, alt: String::new(), class: "size-4")
                                 </span>
                                 <span class="flex min-w-0 flex-1 flex-col gap-1">
-                                    <span class="truncate">(company.name)</span>
+                                    <span class="truncate">(company.name.as_str())</span>
                                     <span class="caption-style text-subtle truncate">
                                         (company.open_deals) " open deals · "
                                         (company.tags.iter().map(|t| t.label()).collect::<Vec<_>>().join(", "))

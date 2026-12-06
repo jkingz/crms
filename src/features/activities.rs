@@ -41,7 +41,7 @@ pub struct Activity {
 impl Activity {
     /// The Company's Owner logged it.
     pub fn owner(&self) -> &'static str {
-        self.company.owner
+        &self.company.owner
     }
 
     /// `YYYY-MM-DD`.
@@ -82,7 +82,7 @@ pub fn activities() -> &'static [Activity] {
 /// A Company's Last Interaction (date, label) and days since it: its newest Activity, or what the
 /// New Company form stored for a Company with no Activities.
 pub fn last_interaction(c: &Company) -> (String, &'static str, u16) {
-    match newest(c.id) {
+    match newest(&c.id) {
         Some(a) => (a.date(), a.label, a.days_ago),
         None => (
             c.last_interaction.date.to_owned(),
@@ -122,7 +122,10 @@ impl FeedFilters {
     /// Reads the query values; anything unknown falls back to its default.
     pub fn parse(owner: Option<&str>, kind: Option<&str>, window: Option<&str>) -> Self {
         FeedFilters {
-            owner: OWNERS.iter().map(|o| o.name).find(|n| Some(*n) == owner),
+            owner: OWNERS
+                .iter()
+                .map(|o| o.name.as_str())
+                .find(|n| Some(*n) == owner),
             kind: Kind::ALL.into_iter().find(|k| Some(k.label()) == kind),
             window: ACTIVITY_WINDOWS
                 .into_iter()
@@ -214,13 +217,13 @@ mod tests {
 
     #[test]
     fn last_interaction_is_the_newest_activity() {
-        for c in &COMPANIES {
+        for c in COMPANIES.iter() {
             let mine: Vec<_> = activities()
                 .iter()
                 .filter(|a| a.company.id == c.id)
                 .collect();
             assert!((3..=6).contains(&mine.len()), "{}: {}", c.id, mine.len());
-            let a = newest(c.id).unwrap();
+            let a = newest(&c.id).unwrap();
             assert!(mine.iter().all(|m| m.days_ago >= a.days_ago));
             assert_eq!(a.days_ago, c.activity_days, "{}", c.id);
             assert_eq!(a.date(), c.last_interaction.date, "{}", c.id);
@@ -232,15 +235,19 @@ mod tests {
     fn activity_windows_keep_the_same_rows() {
         // Each window shows exactly the Companies whose newest Activity falls inside it.
         for window in ACTIVITY_WINDOWS {
-            let rows = filter_companies(&Filters {
-                window,
-                ..Filters::default()
-            });
-            let mut ids: Vec<_> = rows.iter().map(|c| c.id).collect();
+            let rows = filter_companies(
+                COMPANIES.to_vec(),
+                &Filters {
+                    window,
+                    ..Filters::default()
+                },
+                &OWNERS[..],
+            );
+            let mut ids: Vec<_> = rows.iter().map(|c| c.id.as_str()).collect();
             let mut want: Vec<_> = COMPANIES
                 .iter()
-                .filter(|c| newest(c.id).unwrap().days_ago <= window)
-                .map(|c| c.id)
+                .filter(|c| newest(&c.id).unwrap().days_ago <= window)
+                .map(|c| c.id.as_str())
                 .collect();
             ids.sort_unstable();
             want.sort_unstable();

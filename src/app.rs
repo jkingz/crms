@@ -29,8 +29,8 @@ mod toolbar;
 mod welcome;
 
 use crate::features::companies::{
-    Filters, Logo, NewCompany, add_company, companies_csv, company_by_id, filter_companies,
-    keep_selected, profile_by_name, selected_ids,
+    Filters, MAX_COMPANIES, NewCompany, Owner, add_company, companies, companies_csv,
+    filter_companies, keep_selected, owners, profile_by_name, selected_ids, uploaded_logo,
 };
 use topcoat::{
     Result,
@@ -164,7 +164,8 @@ struct HomeQuery {
     profile: Option<String>,
 }
 
-fn filters(cx: &Cx) -> Result<Filters> {
+/// The query's sort and filters; an Owner filter names one of `owners`.
+fn filters(cx: &Cx, owners: &[Owner]) -> Result<Filters> {
     let q = query_params::<HomeQuery>(cx)?;
     Ok(Filters::parse(
         q.sort.as_deref(),
@@ -173,16 +174,24 @@ fn filters(cx: &Cx) -> Result<Filters> {
         q.window.as_deref(),
         q.team.as_deref(),
         q.segment.as_deref(),
+        owners,
     ))
 }
 
 #[page(with(Metadata::new().title("Companies · CRMS")))]
 async fn home(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
-    let filters = filters(cx)?;
+    let owners = owners(user.workspace).await?;
+    let filters = filters(cx, &owners)?;
     // An unknown id opens nothing, like an unknown filter value.
     let q = query_params::<HomeQuery>(cx)?;
-    let company = q.company.as_deref().and_then(company_by_id);
+    let all = companies(user.workspace).await?;
+    let first = all.is_empty();
+    let full = all.len() >= MAX_COMPANIES;
+    let company = q
+        .company
+        .as_deref()
+        .and_then(|id| all.iter().find(|c| c.id == id).cloned());
     // One sheet at a time: the app's links never carry both, and a hand-made URL shows the Company.
     // shortcut: the Current User's profile is `?profile=<their name>`, so a User named like a demo
     // Owner can't open that Owner's profile; give the Current User its own key if Owners become real.
@@ -194,37 +203,41 @@ async fn home(cx: &Cx) -> Result<impl View> {
             if name == user.name {
                 Some(profile::Person::CurrentUser(user.clone()))
             } else {
-                profile_by_name(name).map(profile::Person::Owner)
+                profile_by_name(&owners, name).map(profile::Person::Owner)
             }
         });
-    let rows = filter_companies(&filters);
+    let rows = filter_companies(all, &filters, &owners);
     let count = rows.len();
+    let workspace = user.workspace;
+    let demo = user.is_demo();
     Ok(view! {
         <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(filters: filters, current: "Companies")
+            sidebar::sidebar(filters: filters.clone(), current: "Companies", workspace: workspace, demo: demo)
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     profile: filters.href_with_profile(&user.name),
                     user: user.clone(),
-                    filters: filters,
+                    filters: filters.clone(),
                     title: "Companies",
                     tab: 0,
                 )
-                toolbar::toolbar(filters: filters, count: count, demo: user.is_demo())
-                if !user.is_demo() {
-                    new_company::new_company(filters: filters)
+                toolbar::toolbar(filters: filters.clone(), count: count, demo: demo, owners: owners.clone())
+                if !demo {
+                    new_company::new_company(filters: filters.clone(), owners: owners.clone(), full: full)
                 }
                 companies::companies_table(
                     rows: rows,
-                    filters: filters,
-                    open: company.map(|c| c.id),
+                    filters: filters.clone(),
+                    open: company.as_ref().map(|c| c.id.clone()),
+                    owners: owners.clone(),
+                    first: first,
                 )
             </section>
         </main>
         // Outside `main`, so an open sheet making `main` inert leaves the palette usable.
-        command_palette::command_palette(filters: filters, demo: user.is_demo())
-        detail::company_detail(company: company, filters: filters, close: filters.href())
-        profile::owner_profile(person: profile, filters: filters)
+        command_palette::command_palette(filters: filters.clone(), demo: demo, workspace: workspace)
+        detail::company_detail(company: company, filters: filters.clone(), close: filters.href(), workspace: workspace)
+        profile::owner_profile(person: profile, filters: filters, workspace: workspace)
     })
 }
 
@@ -232,8 +245,9 @@ async fn home(cx: &Cx) -> Result<impl View> {
 /// The form already checks the name and logo; this refuses what slips past it with a 400.
 #[route(POST "/companies", with(BodyLimit::max(3 * 1024 * 1024)))]
 async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
-    // The Demo User is read-only: everyone shares the Companies (ADR 0003).
-    if gate::signed_in(cx).await?.is_demo() {
+    // The Demo User is read-only: the Demo Workspace is shared by every visitor.
+    let user = gate::signed_in(cx).await?;
+    if user.is_demo() {
         return Err(forbidden().into());
     }
     let mut input = NewCompany::default();
@@ -262,33 +276,34 @@ async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
             _ => {}
         }
     }
-    add_company(input).await?.map_err(bad_request)?;
-    Ok(see_other(filters(cx)?.href()))
+    add_company(user.workspace, input)
+        .await?
+        .map_err(bad_request)?;
+    Ok(see_other(
+        filters(cx, &owners(user.workspace).await?)?.href(),
+    ))
 }
 
 path_param!(id);
 
-/// An uploaded logo. Sandboxed so an SVG opened on its own can't run script on this origin.
+/// An uploaded logo of the Current User's Workspace. Sandboxed so an SVG opened on its own
+/// can't run script on this origin.
 #[route(GET "/logos/{id}")]
 async fn logo(cx: &Cx) -> Result<impl IntoResponse> {
-    gate::signed_in(cx).await?;
-    let Some(Logo::Uploaded {
-        content_type,
-        bytes,
-    }) = company_by_id(id(cx)).map(|c| &c.logo)
-    else {
+    let user = gate::signed_in(cx).await?;
+    let Some((content_type, bytes)) = uploaded_logo(user.workspace, id(cx)).await? else {
         return Err(not_found().into());
     };
     Ok((
         [
-            ("content-type", *content_type),
+            ("content-type", content_type),
             ("x-content-type-options", "nosniff"),
             (
                 "content-security-policy",
                 "default-src 'none'; style-src 'unsafe-inline'; sandbox",
             ),
         ],
-        bytes.to_vec(),
+        bytes,
     ))
 }
 
@@ -296,9 +311,15 @@ async fn logo(cx: &Cx) -> Result<impl IntoResponse> {
 /// only those rows (Export selected).
 #[route(GET "/companies.csv")]
 async fn export_csv(cx: &Cx) -> Result<impl IntoResponse> {
-    gate::signed_in(cx).await?;
+    let user = gate::signed_in(cx).await?;
+    let owners = owners(user.workspace).await?;
     let query = topcoat::router::request::uri(cx).query().unwrap_or("");
-    let rows = keep_selected(filter_companies(&filters(cx)?), &selected_ids(query));
+    let rows = filter_companies(
+        companies(user.workspace).await?,
+        &filters(cx, &owners)?,
+        &owners,
+    );
+    let rows = keep_selected(rows, &selected_ids(query));
     let csv = companies_csv(&rows);
     Ok((
         [
@@ -523,19 +544,6 @@ mod tests {
         }
 
         // An uploaded logo keeps its own sandboxed policy instead of the page one.
-        crate::features::companies::add_company(crate::features::companies::NewCompany {
-            name: "Zeta".into(),
-            logo: Some(("image/png".into(), b"\x89PNG".to_vec())),
-            ..Default::default()
-        })
-        .await
-        .unwrap()
-        .unwrap();
-        let id = &crate::features::companies::companies()
-            .into_iter()
-            .find(|c| c.name == "Zeta")
-            .unwrap()
-            .id;
         let session = cookie(
             &app.handle(form(
                 "/sign-up",
@@ -543,6 +551,18 @@ mod tests {
             ))
             .await,
         );
+        let id = crate::features::companies::add_company(
+            workspace_of("ana@example.com").await,
+            crate::features::companies::NewCompany {
+                name: "Zeta".into(),
+                logo: Some(("image/png".into(), b"\x89PNG".to_vec())),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
         let res = app
             .handle(with(request("GET", &format!("/logos/{id}")), &session))
             .await;
@@ -674,7 +694,7 @@ mod tests {
     #[sqlx::test]
     async fn companies_api_returns_the_table_rows_for_the_same_query(db: sqlx::PgPool) {
         use crate::features::companies::{
-            ACTIVITY_WINDOWS, Filters, SortKey, Tag, Team, filter_companies,
+            ACTIVITY_WINDOWS, Filters, SortKey, Tag, Team, companies, filter_companies, owners,
         };
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
@@ -683,6 +703,8 @@ mod tests {
         assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
 
         let token = api_token(&app).await;
+        let demo = look_at_the_demo_workspace().await;
+        let owners = owners(demo).await.unwrap();
         let mut cases: Vec<Filters> = SortKey::ALL
             .into_iter()
             .map(|sort| Filters {
@@ -697,6 +719,7 @@ mod tests {
             None,
             None,
             None,
+            &owners,
         ));
         cases.extend(Team::ALL.into_iter().map(|team| Filters {
             team: Some(team),
@@ -731,7 +754,10 @@ mod tests {
                 .iter()
                 .map(|r| r["id"].as_str().unwrap())
                 .collect();
-            let want: Vec<_> = filter_companies(&filters).iter().map(|c| c.id).collect();
+            let want: Vec<_> = filter_companies(companies(demo).await.unwrap(), &filters, &owners)
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
             assert_eq!(ids, want, "{path}");
         }
     }
@@ -761,7 +787,10 @@ mod tests {
         assert!(home.contains("Sign up to add") && !home.contains(r#"id="new-company""#));
 
         // Adding a Company is refused, and none is added.
-        let before = crate::features::companies::companies().len();
+        let demo_workspace = crate::features::db::demo_workspace().await.unwrap();
+        let stored = || crate::features::companies::companies(demo_workspace);
+        let before = stored().await.unwrap().len();
+        assert_eq!(before, crate::features::companies::COMPANIES.len());
         let mut add = request("POST", "/companies");
         add.headers_mut().insert(
             header::CONTENT_TYPE,
@@ -774,7 +803,7 @@ mod tests {
             app.handle(with(add, &demo)).await.status(),
             StatusCode::FORBIDDEN
         );
-        assert_eq!(crate::features::companies::companies().len(), before);
+        assert_eq!(stored().await.unwrap().len(), before);
 
         // A second click is the same Demo User; no password signs in as them, and nobody can
         // sign up with their email.
@@ -808,6 +837,119 @@ mod tests {
                 .status(),
             StatusCode::OK
         );
+    }
+
+    #[sqlx::test]
+    async fn a_member_of_one_workspace_cant_read_or_change_anothers_companies(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let status = res.status();
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            (status, String::from_utf8_lossy(&body).into_owned())
+        };
+        let ana = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let ben = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ben&email=ben%40example.com&password=battery+staple",
+            ))
+            .await,
+        );
+
+        // A new Workspace starts empty, offering to add the first Company.
+        let (_, home) = page(app.handle(with(request("GET", "/"), &ana)).await).await;
+        assert!(home.contains("No companies yet"));
+        assert!(!home.contains("Apple"));
+
+        // Ana adds one through the New Company form; she is its Owner.
+        let mut add = request("POST", "/companies");
+        add.headers_mut().insert(
+            header::CONTENT_TYPE,
+            "multipart/form-data; boundary=x".parse().unwrap(),
+        );
+        *add.body_mut() = Body::from(concat!(
+            "--x\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\nAcme Rockets\r\n",
+            "--x\r\nContent-Disposition: form-data; name=\"owner\"\r\n\r\nNoah Lee\r\n",
+            "--x\r\nContent-Disposition: form-data; name=\"logo\"; filename=\"a.png\"\r\n",
+            "Content-Type: image/png\r\n\r\nPNG\r\n--x--\r\n",
+        ));
+        assert_eq!(
+            app.handle(with(add, &ana)).await.status(),
+            StatusCode::SEE_OTHER
+        );
+        let id = "acme-rockets-1";
+        let (_, home) = page(app.handle(with(request("GET", "/"), &ana)).await).await;
+        assert!(home.contains("Acme Rockets") && !home.contains("No companies yet"));
+        assert!(home.contains("Open Ana profile"));
+        for path in [
+            format!("/?company={id}"),
+            "/companies.csv".to_owned(),
+            format!("/logos/{id}"),
+        ] {
+            let (status, body) = page(app.handle(with(request("GET", &path), &ana)).await).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            assert!(
+                path.starts_with("/logos") || body.contains("Acme Rockets"),
+                "{path}"
+            );
+        }
+
+        // Ben sees none of it.
+        for path in ["/", &format!("/?company={id}"), "/companies.csv"] {
+            let (status, body) = page(app.handle(with(request("GET", path), &ben)).await).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            assert!(!body.contains("Acme Rockets"), "{path}");
+        }
+        assert_eq!(
+            app.handle(with(request("GET", &format!("/logos/{id}")), &ben))
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let res = app
+            .handle(json_post(
+                "/api/v1/auth",
+                r#"{"email":"ben@example.com","password":"battery staple"}"#,
+            ))
+            .await;
+        let token = json(res).await["token"].as_str().unwrap().to_owned();
+        let list = json(
+            app.handle(bearer(request("GET", "/api/v1/companies"), &token))
+                .await,
+        )
+        .await;
+        assert_eq!(list, serde_json::json!([]));
+        assert_eq!(
+            app.handle(bearer(
+                request("GET", &format!("/api/v1/companies/{id}")),
+                &token
+            ))
+            .await
+            .status(),
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            app.handle(bearer(request("GET", "/api/v1/owners/Ana"), &token))
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+
+        // The demo still shows the 18 built-in Companies, and not Ana's.
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        let (_, home) = page(app.handle(with(request("GET", "/"), &demo)).await).await;
+        // One checkbox per row, and one that selects them all.
+        assert_eq!(home.matches("aria-label=\"Select ").count(), 18 + 1);
+        assert!(home.contains("Apple") && !home.contains("Acme Rockets"));
     }
 
     #[sqlx::test]
@@ -860,6 +1002,7 @@ mod tests {
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
         let token = api_token(&app).await;
+        look_at_the_demo_workspace().await;
         let get = |path: &str| bearer(request("GET", path), &token);
         let post = |path: &str| bearer(request("POST", path), &token);
 
@@ -945,6 +1088,41 @@ mod tests {
             .await;
         assert_eq!(res.status(), StatusCode::OK);
         json(res).await["token"].as_str().unwrap().to_owned()
+    }
+
+    /// The Workspace a User signed up with.
+    async fn workspace_of(email: &str) -> crate::features::db::WorkspaceId {
+        crate::features::db::WorkspaceId(
+            sqlx::query_scalar(
+                "select m.workspace_id from memberships m join users u on u.id = m.user_id
+                 where u.email = $1",
+            )
+            .bind(email)
+            .fetch_one(crate::features::db::pool())
+            .await
+            .unwrap(),
+        )
+    }
+
+    /// Makes Ana a Member of the Demo Workspace and points every session at it, so the API
+    /// serves the built-in Companies; returns its id.
+    async fn look_at_the_demo_workspace() -> crate::features::db::WorkspaceId {
+        let demo = crate::features::db::demo_workspace().await.unwrap();
+        let pool = crate::features::db::pool();
+        sqlx::query(
+            "insert into memberships (workspace_id, user_id, role)
+             select $1, id, 'member' from users where email = 'ana@example.com'",
+        )
+        .bind(demo.0)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query("update sessions set workspace_id = $1")
+            .bind(demo.0)
+            .execute(pool)
+            .await
+            .unwrap();
+        demo
     }
 
     /// A JSON POST the way the mobile app sends it: no Origin header.

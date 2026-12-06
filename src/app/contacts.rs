@@ -40,10 +40,13 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<ContactsQuery>(cx)?;
     let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref());
-    let company = q.company.as_deref().and_then(company_by_id);
+    let company = match q.company.as_deref() {
+        Some(id) => company_by_id(user.workspace, id).await?,
+        None => None,
+    };
     let rows = filter_contacts(f.owner, f.segment);
     let owners: Vec<Choice> = std::iter::once(None)
-        .chain(OWNERS.iter().map(|o| Some(o.name)))
+        .chain(OWNERS.iter().map(|o| Some(o.name.as_str())))
         .map(|owner| {
             let to = BoardFilters { owner, ..f };
             (
@@ -66,12 +69,12 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
     let here = f.href_at(PATH);
     Ok(view! {
         <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(filters: table, current: "Contacts")
+            sidebar::sidebar(filters: table.clone(), current: "Contacts", workspace: user.workspace, demo: user.is_demo())
             <section id="contacts" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     profile: table.href_with_profile(&user.name),
                     user: user.clone(),
-                    filters: table,
+                    filters: table.clone(),
                     title: "Contacts",
                     // Contacts has no tab: no index selects one.
                     tab: usize::MAX,
@@ -103,14 +106,14 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
                                     <td class=(format!("{CELL} text-soft"))>(contact.title)</td>
                                     <td class=(CELL)>
                                         <a
-                                            (link_attrs(cx, with_company(&here, contact.company.id), prefetch_mode(cx)))
+                                            (link_attrs(cx, with_company(&here, &contact.company.id), prefetch_mode(cx)))
                                             aria-label=(format!("Open {} details", contact.company.name))
                                             class="hover:bg-ink/6 -mx-1.5 inline-flex items-center gap-2 rounded-full px-1.5 py-1 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         >
                                             <span class="flex size-5 shrink-0 items-center justify-center">
                                                 company_logo(company: contact.company, alt: String::new(), class: "size-5")
                                             </span>
-                                            (contact.company.name)
+                                            (contact.company.name.as_str())
                                         </a>
                                     </td>
                                     <td class=(CELL)>
@@ -129,7 +132,7 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
                 </div>
             </section>
         </main>
-        command_palette::command_palette(filters: table, demo: user.is_demo())
-        detail::company_detail(company: company, filters: table, close: here.clone())
+        command_palette::command_palette(filters: table.clone(), demo: user.is_demo(), workspace: user.workspace)
+        detail::company_detail(company: company, filters: table.clone(), close: here.clone(), workspace: user.workspace)
     })
 }

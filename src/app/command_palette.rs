@@ -12,10 +12,14 @@ use topcoat::{
 };
 
 use crate::{
-    app::companies::{company_logo, segment_bar, tag_chip},
+    app::companies::{company_logo, owner_avatar, segment_bar, tag_chip},
     features::{
         activities::last_interaction,
-        companies::{Filters, companies, format_date, format_money, owner, split_tags},
+        companies::{
+            Company, Filters, Owner, companies, format_date, format_money, owner_of, owners,
+            split_tags,
+        },
+        db::WorkspaceId,
     },
     icons,
 };
@@ -44,7 +48,11 @@ pub async fn command_palette(
     filters: Filters,
     /// The read-only Demo User gets no New Company action.
     demo: bool,
+    /// The Workspace whose Companies it searches.
+    workspace: WorkspaceId,
 ) -> Result<impl View> {
+    let rows = companies(workspace).await?;
+    let owners = owners(workspace).await?;
     Ok(view! {
         <script src=(asset!("../../assets/command-palette.js"))></script>
         <dialog
@@ -91,8 +99,8 @@ pub async fn command_palette(
                 >
                     <p data-empty="true" hidden="hidden" class="caption-style text-subtle py-10 text-center"></p>
                     <div data-group="companies" role="group">
-                        for company in companies() {
-                            command_row(company: company, href: filters.href_with_company(company.id))
+                        for company in rows.iter() {
+                            command_row(company: company, owner: owner_of(&owners, &company.owner), href: filters.href_with_company(&company.id))
                         }
                     </div>
                     if !demo {
@@ -136,17 +144,12 @@ pub async fn command_palette(
 }
 
 #[component]
-async fn command_row(
-    cx: &Cx,
-    company: &'static crate::features::companies::Company,
-    href: String,
-) -> Result<impl View> {
-    let owner = owner(company.owner);
+async fn command_row(cx: &Cx, company: &Company, owner: Owner, href: String) -> Result<impl View> {
     let last = last_interaction(company);
-    let (shown, hidden) = split_tags(company.tags);
+    let (shown, hidden) = split_tags(&company.tags);
     // What the search matches: name, Owner, Segment and Stages.
-    let search = std::iter::once(company.name)
-        .chain([owner.name])
+    let search = std::iter::once(company.name.as_str())
+        .chain([owner.name.as_str()])
         .chain(company.tags.iter().map(|t| t.label()))
         .collect::<Vec<_>>()
         .join(" ")
@@ -165,7 +168,7 @@ async fn command_row(
                 <span class=(TILE)>
                     company_logo(company: company, alt: String::new(), class: "size-3.5")
                 </span>
-                <span class="truncate">(company.name)</span>
+                <span class="truncate">(company.name.as_str())</span>
             </span>
             <span class="hidden min-w-0 items-center gap-[3px] overflow-hidden md:flex">
                 for tag in shown.iter().copied() {
@@ -178,8 +181,8 @@ async fn command_row(
                 }
             </span>
             <span class="text-soft hidden min-w-0 items-center gap-1.5 md:flex">
-                <img src=(owner.avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
-                <span class="truncate">(owner.name)</span>
+                owner_avatar(owner: &owner)
+                <span class="truncate">(owner.name.as_str())</span>
             </span>
             <span class="flex items-center justify-end gap-1 tabular-nums">
                 <span class="text-muted-foreground">"$"</span>

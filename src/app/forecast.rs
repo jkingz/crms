@@ -42,12 +42,12 @@ async fn forecast(cx: &Cx) -> Result<impl View> {
     let table = Filters::default();
     Ok(view! {
         <main class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(filters: table, current: "Forecast")
+            sidebar::sidebar(filters: table.clone(), current: "Forecast", workspace: user.workspace, demo: user.is_demo())
             <section id="forecast" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     profile: table.href_with_profile(&user.name),
                     user: user.clone(),
-                    filters: table,
+                    filters: table.clone(),
                     title: "Forecast",
                     tab: 2,
                 )
@@ -96,7 +96,7 @@ async fn forecast(cx: &Cx) -> Result<impl View> {
                 </div>
             </section>
         </main>
-        command_palette::command_palette(filters: table, demo: user.is_demo())
+        command_palette::command_palette(filters: table.clone(), demo: user.is_demo(), workspace: user.workspace)
     })
 }
 

@@ -1,11 +1,16 @@
-//! Companies, Owners and Tags (see GLOSSARY.md). The demo data is compiled in; Companies added
-//! with the form are stored in Postgres (ADR 0002). Every Company has exactly one Segment.
+//! Companies, Owners and Tags (see GLOSSARY.md). Each Workspace's Companies and Owners are read
+//! from Postgres on every request (ADR 0005); the built-in ones below seed the Demo Workspace.
+//! Every Company has exactly one Segment.
 
-use std::sync::{PoisonError, RwLock};
+use std::sync::LazyLock;
 
 use topcoat::asset::{Asset, asset};
 
-use crate::features::activities::last_interaction;
+use crate::features::{
+    activities::last_interaction,
+    db::{WorkspaceId, in_workspace, pool},
+    users::DEMO_EMAIL,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Segment {
@@ -98,10 +103,25 @@ impl Tag {
     }
 }
 
+/// A Member of the Workspace who is not the Demo User. Only the Demo Workspace's built-in Owners
+/// have an avatar and a Team; the others show their initial.
+#[derive(Clone, PartialEq, Debug)]
 pub struct Owner {
-    pub name: &'static str,
-    pub avatar: Asset,
-    pub team: Team,
+    pub name: String,
+    pub avatar: Option<Asset>,
+    pub team: Option<Team>,
+}
+
+impl Owner {
+    /// Shown where the Owner has no avatar.
+    pub fn initial(&self) -> String {
+        self.name
+            .chars()
+            .next()
+            .unwrap_or_default()
+            .to_uppercase()
+            .to_string()
+    }
 }
 
 /// A group of Owners; the sidebar's Team items filter the table to one (`?team=`).
@@ -133,34 +153,34 @@ impl Team {
     }
 }
 
+#[derive(Clone, Debug)]
 pub struct Interaction {
     /// ISO date, `YYYY-MM-DD`.
-    pub date: &'static str,
+    pub date: String,
     pub label: &'static str,
 }
 
 /// A Company's logo: a built-in file, one uploaded with the New Company form (served from
 /// `/logos/{id}`), or none (its initial is shown).
+#[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Logo {
     Asset(Asset),
     /// White artwork, darkened in light mode so it stays visible.
     Mono(Asset),
-    Uploaded {
-        content_type: &'static str,
-        bytes: &'static [u8],
-    },
+    Uploaded,
     None,
 }
 
+#[derive(Clone, Debug)]
 pub struct Company {
-    /// URL slug: `?company=<id>`.
-    pub id: &'static str,
-    pub name: &'static str,
+    /// URL slug: `?company=<id>`, unique within its Workspace.
+    pub id: String,
+    pub name: String,
     pub logo: Logo,
     /// In display order; exactly one is a Segment.
-    pub tags: &'static [Tag],
+    pub tags: Vec<Tag>,
     /// An [`Owner`] name.
-    pub owner: &'static str,
+    pub owner: String,
     pub open_deals: u32,
     pub pipeline_value: u64,
     /// Percent, 0 to 100.
@@ -171,13 +191,28 @@ pub struct Company {
     pub activity_days: u16,
 }
 
+/// A built-in Owner, for the pages still on the built-in data (Deals, Activities, Notifications).
 pub fn owner(name: &str) -> &'static Owner {
     OWNERS.iter().find(|o| o.name == name).unwrap_or(&OWNERS[0])
 }
 
+/// A built-in Company, for the pages still on the built-in data.
+pub fn builtin_company(id: &str) -> Option<&'static Company> {
+    COMPANIES.iter().find(|c| c.id == id)
+}
+
+/// The Owner a Company names; one who has left the Workspace keeps the name, without avatar or Team.
+pub fn owner_of(owners: &[Owner], name: &str) -> Owner {
+    profile_by_name(owners, name).unwrap_or_else(|| Owner {
+        name: name.to_owned(),
+        avatar: None,
+        team: None,
+    })
+}
+
 /// An Owner: `?profile=<name>`. An unknown name opens nothing.
-pub fn profile_by_name(name: &str) -> Option<&'static Owner> {
-    OWNERS.iter().find(|o| o.name == name)
+pub fn profile_by_name(owners: &[Owner], name: &str) -> Option<Owner> {
+    owners.iter().find(|o| o.name == name).cloned()
 }
 
 /// Demo roles: anyone not an Owner (a Current User) is Head of Sales, every third Owner a senior one.
@@ -191,8 +226,8 @@ pub fn owner_role(name: &str) -> &'static str {
 
 /// The Companies on a profile, by Pipeline Value: an Owner's, or every one for the Current User
 /// (`None`).
-pub fn profile_accounts(owner: Option<&str>) -> Vec<&'static Company> {
-    let mut rows: Vec<_> = companies()
+pub fn profile_accounts(rows: Vec<Company>, owner: Option<&str>) -> Vec<Company> {
+    let mut rows: Vec<_> = rows
         .into_iter()
         .filter(|c| owner.is_none_or(|o| c.owner == o))
         .collect();
@@ -201,7 +236,7 @@ pub fn profile_accounts(owner: Option<&str>) -> Vec<&'static Company> {
 }
 
 /// Open Deals, Pipeline Value and average Win Probability (rounded) over `accounts`.
-pub fn profile_totals(accounts: &[&Company]) -> (u32, u64, u8) {
+pub fn profile_totals(accounts: &[Company]) -> (u32, u64, u8) {
     let deals = accounts.iter().map(|c| c.open_deals).sum();
     let pipeline = accounts.iter().map(|c| c.pipeline_value).sum();
     let win: u32 = accounts.iter().map(|c| u32::from(c.win_probability)).sum();
@@ -302,11 +337,11 @@ impl SortKey {
 pub const ACTIVITY_WINDOWS: [u16; 4] = [7, 30, 60, 90];
 
 /// The table's sort and filters: the page state in the query string (ADR 0001).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Filters {
     pub sort: SortKey,
     /// An Owner's name; `None` is all Owners.
-    pub owner: Option<&'static str>,
+    pub owner: Option<String>,
     /// `None` is every Team; combines with `owner`.
     pub team: Option<Team>,
     /// A Segment Tag; `None` is any.
@@ -331,7 +366,8 @@ impl Default for Filters {
 }
 
 impl Filters {
-    /// Reads the query values. They are user input: anything unknown falls back to its default.
+    /// Reads the query values. They are user input: anything unknown, such as an Owner not in
+    /// `owners`, falls back to its default.
     pub fn parse(
         sort: Option<&str>,
         owner: Option<&str>,
@@ -339,6 +375,7 @@ impl Filters {
         window: Option<&str>,
         team: Option<&str>,
         segment: Option<&str>,
+        owners: &[Owner],
     ) -> Self {
         let default = Filters::default();
         Filters {
@@ -346,7 +383,10 @@ impl Filters {
                 .into_iter()
                 .find(|k| Some(k.slug()) == sort)
                 .unwrap_or(default.sort),
-            owner: OWNERS.iter().map(|o| o.name).find(|n| Some(*n) == owner),
+            owner: owners
+                .iter()
+                .find(|o| Some(o.name.as_str()) == owner)
+                .map(|o| o.name.clone()),
             team: Team::ALL.into_iter().find(|t| Some(t.slug()) == team),
             segment: Tag::ALL
                 .into_iter()
@@ -387,8 +427,8 @@ impl Filters {
         if self.sort != default.sort {
             pairs.push(("sort", self.sort.slug().to_owned()));
         }
-        if let Some(owner) = self.owner {
-            pairs.push(("owner", owner.to_owned()));
+        if let Some(owner) = &self.owner {
+            pairs.push(("owner", owner.clone()));
         }
         if let Some(team) = self.team {
             pairs.push(("team", team.slug().to_owned()));
@@ -449,12 +489,19 @@ pub fn encode(value: &str) -> String {
         .collect()
 }
 
-/// The Companies the table shows for `filters`, in order.
-pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
-    let mut rows: Vec<_> = companies()
+/// The Companies of `rows` the table shows for `filters`, in order. An Owner without a Team
+/// matches no Team.
+pub fn filter_companies(rows: Vec<Company>, filters: &Filters, owners: &[Owner]) -> Vec<Company> {
+    let mut rows: Vec<_> = rows
         .into_iter()
-        .filter(|c| filters.owner.is_none_or(|o| c.owner == o))
-        .filter(|c| filters.team.is_none_or(|t| owner(c.owner).team == t))
+        .filter(|c| filters.owner.as_ref().is_none_or(|o| c.owner == *o))
+        .filter(|c| {
+            filters.team.is_none_or(|t| {
+                owners
+                    .iter()
+                    .any(|o| o.name == c.owner && o.team == Some(t))
+            })
+        })
         .filter(|c| filters.segment.is_none_or(|t| c.tags.contains(&t)))
         .filter(|c| filters.stage.is_none_or(|t| c.tags.contains(&t)))
         .filter(|c| last_interaction(c).2 <= filters.window)
@@ -467,7 +514,7 @@ pub fn filter_companies(filters: &Filters) -> Vec<&'static Company> {
         SortKey::LastInteraction => {
             rows.sort_by_cached_key(|c| std::cmp::Reverse(last_interaction(c).0))
         }
-        SortKey::Name => rows.sort_by_key(|c| c.name),
+        SortKey::Name => rows.sort_by(|a, b| a.name.cmp(&b.name)),
     }
     rows
 }
@@ -481,16 +528,18 @@ pub fn selected_ids(query: &str) -> Vec<&str> {
 }
 
 /// `rows` limited to `ids`, in table order; no ids keeps every row. Unknown ids match nothing.
-pub fn keep_selected<'a>(rows: Vec<&'a Company>, ids: &[&str]) -> Vec<&'a Company> {
+pub fn keep_selected(rows: Vec<Company>, ids: &[&str]) -> Vec<Company> {
     if ids.is_empty() {
         return rows;
     }
-    rows.into_iter().filter(|c| ids.contains(&c.id)).collect()
+    rows.into_iter()
+        .filter(|c| ids.contains(&c.id.as_str()))
+        .collect()
 }
 
-/// The Company with this URL id, whatever the filters show (hidden ones open too).
-pub fn company_by_id(id: &str) -> Option<&'static Company> {
-    companies().into_iter().find(|c| c.id == id)
+/// The Workspace's Company with this URL id, whatever the filters show (hidden ones open too).
+pub async fn company_by_id(workspace: WorkspaceId, id: &str) -> sqlx::Result<Option<Company>> {
+    Ok(companies(workspace).await?.into_iter().find(|c| c.id == id))
 }
 
 /// Demo email and phone, derived from the Owner's place in [`OWNERS`].
@@ -571,16 +620,16 @@ pub static SCORE_CARDS: [ScoreCard; 3] = [
 
 /// `rows` as CSV, one column per table column: CRLF line ends and a UTF-8 BOM so spreadsheets
 /// read accents correctly.
-pub fn companies_csv(rows: &[&Company]) -> String {
+pub fn companies_csv(rows: &[Company]) -> String {
     let mut out = String::from(
         "\u{FEFF}Company,Segment & Stage,Account Owner,Open Deals,Pipeline Value,Win Probability (%),Last Interaction Date,Last Interaction",
     );
     for c in rows {
         let tags: Vec<_> = c.tags.iter().map(|t| t.label()).collect();
         let cells = [
-            c.name.to_owned(),
+            c.name.clone(),
             tags.join("; "),
-            c.owner.to_owned(),
+            c.owner.clone(),
             c.open_deals.to_string(),
             c.pipeline_value.to_string(),
             c.win_probability.to_string(),
@@ -608,98 +657,100 @@ fn csv_cell(value: &str) -> String {
     }
 }
 
-pub static OWNERS: [Owner; 18] = [
-    Owner {
-        name: "Sarah Nguyen",
-        avatar: asset!("../../assets/avatars/avatar-1.png"),
-        team: Team::StrategicAes,
-    },
-    Owner {
-        name: "James Taylor",
-        avatar: asset!("../../assets/avatars/avatar-2.png"),
-        team: Team::StrategicAes,
-    },
-    Owner {
-        name: "Maria Keller",
-        avatar: asset!("../../assets/avatars/avatar-3.png"),
-        team: Team::StrategicAes,
-    },
-    Owner {
-        name: "Nia Jameson",
-        avatar: asset!("../../assets/avatars/avatar-4.png"),
-        team: Team::StrategicAes,
-    },
-    Owner {
-        name: "Alex Santos",
-        avatar: asset!("../../assets/avatars/avatar-5.png"),
-        team: Team::StrategicAes,
-    },
-    Owner {
-        name: "Mark Darnalds",
-        avatar: asset!("../../assets/avatars/avatar-6.png"),
-        team: Team::StrategicAes,
-    },
-    Owner {
-        name: "Drew Nash",
-        avatar: asset!("../../assets/avatars/avatar-7.png"),
-        team: Team::MidMarket,
-    },
-    Owner {
-        name: "Lina Wong",
-        avatar: asset!("../../assets/avatars/avatar-8.png"),
-        team: Team::MidMarket,
-    },
-    Owner {
-        name: "Jamie Fox",
-        avatar: asset!("../../assets/avatars/avatar-9.png"),
-        team: Team::MidMarket,
-    },
-    Owner {
-        name: "Kate Chen",
-        avatar: asset!("../../assets/avatars/avatar-10.png"),
-        team: Team::MidMarket,
-    },
-    Owner {
-        name: "Ricky Brown",
-        avatar: asset!("../../assets/avatars/avatar-1.png"),
-        team: Team::MidMarket,
-    },
-    Owner {
-        name: "Hannah Mills",
-        avatar: asset!("../../assets/avatars/avatar-2.png"),
-        team: Team::MidMarket,
-    },
-    Owner {
-        name: "Emma Green",
-        avatar: asset!("../../assets/avatars/avatar-3.png"),
-        team: Team::Sdr,
-    },
-    Owner {
-        name: "Oliver Chan",
-        avatar: asset!("../../assets/avatars/avatar-4.png"),
-        team: Team::Sdr,
-    },
-    Owner {
-        name: "Ava Brooks",
-        avatar: asset!("../../assets/avatars/avatar-5.png"),
-        team: Team::Sdr,
-    },
-    Owner {
-        name: "Noah Lee",
-        avatar: asset!("../../assets/avatars/avatar-6.png"),
-        team: Team::Sdr,
-    },
-    Owner {
-        name: "Grace Miller",
-        avatar: asset!("../../assets/avatars/avatar-7.png"),
-        team: Team::Sdr,
-    },
-    Owner {
-        name: "Chloe Park",
-        avatar: asset!("../../assets/avatars/avatar-8.png"),
-        team: Team::Sdr,
-    },
-];
+pub static OWNERS: LazyLock<[Owner; 18]> = LazyLock::new(|| {
+    [
+        Owner {
+            name: "Sarah Nguyen".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-1.png")),
+            team: Some(Team::StrategicAes),
+        },
+        Owner {
+            name: "James Taylor".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-2.png")),
+            team: Some(Team::StrategicAes),
+        },
+        Owner {
+            name: "Maria Keller".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-3.png")),
+            team: Some(Team::StrategicAes),
+        },
+        Owner {
+            name: "Nia Jameson".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-4.png")),
+            team: Some(Team::StrategicAes),
+        },
+        Owner {
+            name: "Alex Santos".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-5.png")),
+            team: Some(Team::StrategicAes),
+        },
+        Owner {
+            name: "Mark Darnalds".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-6.png")),
+            team: Some(Team::StrategicAes),
+        },
+        Owner {
+            name: "Drew Nash".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-7.png")),
+            team: Some(Team::MidMarket),
+        },
+        Owner {
+            name: "Lina Wong".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-8.png")),
+            team: Some(Team::MidMarket),
+        },
+        Owner {
+            name: "Jamie Fox".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-9.png")),
+            team: Some(Team::MidMarket),
+        },
+        Owner {
+            name: "Kate Chen".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-10.png")),
+            team: Some(Team::MidMarket),
+        },
+        Owner {
+            name: "Ricky Brown".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-1.png")),
+            team: Some(Team::MidMarket),
+        },
+        Owner {
+            name: "Hannah Mills".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-2.png")),
+            team: Some(Team::MidMarket),
+        },
+        Owner {
+            name: "Emma Green".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-3.png")),
+            team: Some(Team::Sdr),
+        },
+        Owner {
+            name: "Oliver Chan".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-4.png")),
+            team: Some(Team::Sdr),
+        },
+        Owner {
+            name: "Ava Brooks".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-5.png")),
+            team: Some(Team::Sdr),
+        },
+        Owner {
+            name: "Noah Lee".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-6.png")),
+            team: Some(Team::Sdr),
+        },
+        Owner {
+            name: "Grace Miller".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-7.png")),
+            team: Some(Team::Sdr),
+        },
+        Owner {
+            name: "Chloe Park".into(),
+            avatar: Some(asset!("../../assets/avatars/avatar-8.png")),
+            team: Some(Team::Sdr),
+        },
+    ]
+});
 
 /// The demo's fixed "today": a new Company's days since activity is measured from it.
 pub const TODAY: &str = "2026-09-14";
@@ -736,18 +787,130 @@ pub const LOGO_MAX_BYTES: usize = 2 * 1024 * 1024;
 /// The table's row selection is a 64-bit mask, so it holds 64 Companies at most.
 pub const MAX_COMPANIES: usize = 64;
 
-// shortcut: added Companies are leaked into `&'static` (at most 64, so bounded) and cached in
-// this process, which is right only while one instance serves; query per request if it scales out.
-/// Companies added with the New Company form, newest first, as stored in Postgres (ADR 0002).
-static ADDED: RwLock<Vec<&'static Company>> = RwLock::new(Vec::new());
-
 /// Held across an add, so two at once can't take the same id or pass the 64-row cap.
+// shortcut: a lock in this process, which is right only while one instance serves; use a
+// transaction-level advisory lock if it scales out.
 static ADDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Every Company: the added ones, newest first, then the built-in ones.
-pub fn companies() -> Vec<&'static Company> {
-    let added = ADDED.read().unwrap_or_else(PoisonError::into_inner);
-    added.iter().copied().chain(COMPANIES.iter()).collect()
+/// A Workspace's Companies: the added ones, newest first, then the seeded built-in ones in their
+/// order. Uploaded logo bytes stay in Postgres; `/logos/{id}` serves them.
+pub async fn companies(workspace: WorkspaceId) -> sqlx::Result<Vec<Company>> {
+    let rows: Vec<StoredCompany> = in_workspace(
+        "select id, name, tags, owner, open_deals, pipeline_value, win_probability, trend,
+                interaction_date::text as interaction_date, interaction_type,
+                logo is not null as uploaded
+         from companies where workspace_id = $1 order by created_at desc, id desc",
+        workspace,
+    )
+    .fetch_all(pool())
+    .await?;
+    Ok(rows.into_iter().map(Company::from).collect())
+}
+
+/// How many Companies a Workspace has.
+pub async fn company_count(workspace: WorkspaceId) -> sqlx::Result<usize> {
+    let (n,): (i64,) = in_workspace(
+        "select count(*) from companies where workspace_id = $1",
+        workspace,
+    )
+    .fetch_one(pool())
+    .await?;
+    Ok(usize::try_from(n).unwrap_or(0))
+}
+
+/// A Workspace's Owners: its Members but the Demo User, oldest first. In the Demo Workspace they
+/// are the built-in Owners, with their avatars.
+pub async fn owners(workspace: WorkspaceId) -> sqlx::Result<Vec<Owner>> {
+    let rows: Vec<(String, Option<String>, bool)> = in_workspace(
+        "select u.name, m.team, w.demo from memberships m
+         join users u on u.id = m.user_id join workspaces w on w.id = m.workspace_id
+         where m.workspace_id = $1 and u.email <> $2 order by m.created_at, u.id",
+        workspace,
+    )
+    .bind(DEMO_EMAIL)
+    .fetch_all(pool())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(name, team, demo)| Owner {
+            avatar: demo
+                .then(|| OWNERS.iter().find(|o| o.name == name)?.avatar)
+                .flatten(),
+            team: Team::ALL
+                .into_iter()
+                .find(|t| Some(t.slug()) == team.as_deref()),
+            name,
+        })
+        .collect())
+}
+
+/// An uploaded logo of the Workspace's Company: (content type, bytes).
+pub async fn uploaded_logo(
+    workspace: WorkspaceId,
+    id: &str,
+) -> sqlx::Result<Option<(&'static str, Vec<u8>)>> {
+    let row: Option<(String, Vec<u8>)> = in_workspace(
+        "select logo_type, logo from companies
+         where workspace_id = $1 and id = $2 and logo is not null",
+        workspace,
+    )
+    .bind(id)
+    .fetch_optional(pool())
+    .await?;
+    // The form stored one of LOGO_TYPES.
+    Ok(row.and_then(|(content_type, bytes)| {
+        Some((LOGO_TYPES.into_iter().find(|t| *t == content_type)?, bytes))
+    }))
+}
+
+/// Seeds the Demo Workspace with the built-in Owners, as Members no password signs in as, and
+/// the built-in Companies. Idempotent; [`crate::features::db::init`] runs it at startup.
+pub async fn seed_demo() -> sqlx::Result<()> {
+    let mut tx = pool().begin().await?;
+    for o in OWNERS.iter() {
+        sqlx::query(
+            "with u as (
+                 insert into users (name, email, password_hash) values ($1, $2, '!')
+                 on conflict (email) do update set password_hash = excluded.password_hash
+                 returning id
+             )
+             insert into memberships (workspace_id, user_id, role, team)
+             select w.id, u.id, 'member', $3 from workspaces w, u where w.demo
+             on conflict do nothing",
+        )
+        .bind(&o.name)
+        .bind(format!("{}@owners.crms.invalid", slugify(&o.name)))
+        .bind(o.team.map(Team::slug))
+        .execute(&mut *tx)
+        .await?;
+    }
+    for (i, c) in COMPANIES.iter().enumerate() {
+        let tags: Vec<_> = c.tags.iter().map(|t| t.label()).collect();
+        let trend: Vec<_> = c.trend.iter().map(|v| i16::from(*v)).collect();
+        // Older the further down the list, so newest-first keeps the built-in order.
+        sqlx::query(
+            "insert into companies (workspace_id, id, name, tags, owner, open_deals, pipeline_value,
+                 win_probability, trend, interaction_date, interaction_type, created_at)
+             select w.id, $1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10,
+                    timestamptz '2000-01-01' - make_interval(secs => $11)
+             from workspaces w where w.demo
+             on conflict do nothing",
+        )
+        .bind(&c.id)
+        .bind(&c.name)
+        .bind(tags)
+        .bind(&c.owner)
+        .bind(i32::try_from(c.open_deals).unwrap_or(i32::MAX))
+        .bind(i64::try_from(c.pipeline_value).unwrap_or(i64::MAX))
+        .bind(i16::from(c.win_probability))
+        .bind(trend)
+        .bind(&c.last_interaction.date)
+        .bind(c.last_interaction.label)
+        .bind(i as f64)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
 }
 
 /// The New Company form's raw values. They are user input: [`add_company`] validates them.
@@ -766,128 +929,119 @@ pub struct NewCompany {
     pub logo: Option<(String, Vec<u8>)>,
 }
 
-/// Validates and stores a new Company. A blank name, a bad logo or a full table is refused
-/// with a message for the form (the inner `Err`); other values fall back to the form's
-/// defaults. The outer `Err` is a database failure.
+/// Validates and stores a new Company in the Workspace. A blank name, a bad logo or a full table
+/// is refused with a message for the form (the inner `Err`); other values fall back to the
+/// form's defaults, and an Owner not in the Workspace to its first. The outer `Err` is a
+/// database failure.
 pub async fn add_company(
+    workspace: WorkspaceId,
     input: NewCompany,
-) -> sqlx::Result<Result<&'static Company, &'static str>> {
+) -> sqlx::Result<Result<Company, &'static str>> {
     let _adding = ADDING.lock().await;
-    let n = ADDED.read().unwrap_or_else(PoisonError::into_inner).len();
+    let n = company_count(workspace).await?;
+    if n >= MAX_COMPANIES {
+        return Ok(Err("The table is full."));
+    }
     let slug = slugify(input.name.trim());
     let id = format!(
         "{}-{}",
         if slug.is_empty() { "company" } else { &slug },
         n + 1
     );
-    // Before `build`, which leaks the logo's bytes.
-    if n + COMPANIES.len() >= MAX_COMPANIES {
-        return Ok(Err("The table is full."));
-    }
-    let company = match build(id, input) {
-        Ok(company) => company,
+    let (company, logo) = match build(id, input, &owners(workspace).await?) {
+        Ok(built) => built,
         Err(message) => return Ok(Err(message)),
     };
-    let [segment, stage] = company.tags else {
-        unreachable!("build gives a Segment and a Stage")
-    };
-    let (logo_type, logo) = match &company.logo {
-        Logo::Uploaded {
-            content_type,
-            bytes,
-        } => (Some(*content_type), Some(*bytes)),
-        _ => (None, None),
-    };
+    let tags: Vec<_> = company.tags.iter().map(|t| t.label()).collect();
+    let (logo_type, logo) = logo.unzip();
     sqlx::query(
-        "insert into companies (id, name, segment, stage, owner, open_deals, pipeline_value, win_probability, interaction_date, interaction_type, logo_type, logo)
+        "insert into companies (workspace_id, id, name, tags, owner, open_deals, pipeline_value,
+             win_probability, interaction_date, interaction_type, logo_type, logo)
          values ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10, $11, $12)",
     )
-    .bind(company.id)
-    .bind(company.name)
-    .bind(segment.label())
-    .bind(stage.label())
-    .bind(company.owner)
+    .bind(workspace.0)
+    .bind(&company.id)
+    .bind(&company.name)
+    .bind(tags)
+    .bind(&company.owner)
     .bind(i32::try_from(company.open_deals).unwrap_or(i32::MAX))
     .bind(i64::try_from(company.pipeline_value).unwrap_or(i64::MAX))
     .bind(i16::from(company.win_probability))
-    .bind(company.last_interaction.date)
+    .bind(&company.last_interaction.date)
     .bind(company.last_interaction.label)
     .bind(logo_type)
     .bind(logo)
-    .execute(crate::features::db::pool())
+    .execute(pool())
     .await?;
-    let company: &'static Company = Box::leak(Box::new(company));
-    ADDED
-        .write()
-        .unwrap_or_else(PoisonError::into_inner)
-        .insert(0, company);
     Ok(Ok(company))
-}
-
-/// Reads the stored Companies into memory, replacing what was there; [`crate::features::db::init`]
-/// calls it at startup. Stored rows pass through the same rules as the form, so they come back
-/// exactly as they were added.
-#[expect(
-    clippy::print_stderr,
-    reason = "no logger yet; stderr is what Render keeps"
-)]
-pub async fn load() -> sqlx::Result<()> {
-    let rows: Vec<StoredCompany> = sqlx::query_as(
-        "select id, name, segment, stage, owner, open_deals, pipeline_value, win_probability,
-                interaction_date::text as interaction_date, interaction_type, logo_type, logo
-         from companies order by created_at desc, id desc",
-    )
-    .fetch_all(crate::features::db::pool())
-    .await?;
-    let loaded = rows
-        .into_iter()
-        .filter_map(|r| {
-            let id = r.id.clone();
-            build(id, r.into())
-                .inspect_err(|e| eprintln!("skipping a stored Company: {e}"))
-                .ok()
-        })
-        .map(|c| &*Box::leak(Box::new(c)))
-        .collect();
-    *ADDED.write().unwrap_or_else(PoisonError::into_inner) = loaded;
-    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
 struct StoredCompany {
     id: String,
     name: String,
-    segment: String,
-    stage: String,
+    tags: Vec<String>,
     owner: String,
     open_deals: i32,
     pipeline_value: i64,
     win_probability: i16,
+    trend: Vec<i16>,
     interaction_date: String,
     interaction_type: String,
-    logo_type: Option<String>,
-    logo: Option<Vec<u8>>,
+    uploaded: bool,
 }
 
-impl From<StoredCompany> for NewCompany {
+impl From<StoredCompany> for Company {
     fn from(r: StoredCompany) -> Self {
-        NewCompany {
+        // Form ids end in `-<n>` and built-in ones don't, so only a seeded Company of the Demo
+        // Workspace finds its built-in logo.
+        let logo = if r.uploaded {
+            Logo::Uploaded
+        } else {
+            builtin_company(&r.id).map_or(Logo::None, |c| c.logo)
+        };
+        let days = day_number(&r.interaction_date).map_or(0, |day| today() - day);
+        Company {
+            logo,
+            tags: r
+                .tags
+                .iter()
+                .filter_map(|l| Tag::ALL.into_iter().find(|t| t.label() == l))
+                .collect(),
+            open_deals: u32::try_from(r.open_deals).unwrap_or(0),
+            pipeline_value: u64::try_from(r.pipeline_value).unwrap_or(0),
+            win_probability: u8::try_from(r.win_probability).unwrap_or(0),
+            trend: std::array::from_fn(|i| {
+                r.trend
+                    .get(i)
+                    .and_then(|v| u8::try_from(*v).ok())
+                    .unwrap_or(0)
+            }),
+            last_interaction: Interaction {
+                label: INTERACTION_TYPES
+                    .into_iter()
+                    .find(|t| *t == r.interaction_type)
+                    .unwrap_or(INTERACTION_TYPES[0]),
+                date: r.interaction_date,
+            },
+            activity_days: u16::try_from(days).unwrap_or(0),
+            id: r.id,
             name: r.name,
-            segment: r.segment,
-            stage: r.stage,
             owner: r.owner,
-            pipeline_value: r.pipeline_value.to_string(),
-            open_deals: r.open_deals.to_string(),
-            win_probability: r.win_probability.to_string(),
-            interaction_date: r.interaction_date,
-            interaction_type: r.interaction_type,
-            logo: r.logo_type.zip(r.logo),
         }
     }
 }
 
-/// The New Company form's rules: values to a Company with this id, or a message for the form.
-fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
+/// An uploaded logo that passed the form's rules: (content type, bytes).
+type Upload = (&'static str, Vec<u8>);
+
+/// The New Company form's rules: values to a Company with this id and its logo, or a message for
+/// the form.
+fn build(
+    id: String,
+    input: NewCompany,
+    owners: &[Owner],
+) -> Result<(Company, Option<Upload>), &'static str> {
     let name = input.name.trim();
     if name.is_empty() {
         return Err("Enter a company name.");
@@ -895,8 +1049,8 @@ fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
     if name.chars().count() > 80 {
         return Err("Keep the company name under 80 characters.");
     }
-    let logo = match input.logo {
-        None => Logo::None,
+    let upload = match input.logo {
+        None => None,
         Some((content_type, bytes)) => {
             let content_type = LOGO_TYPES
                 .into_iter()
@@ -905,12 +1059,14 @@ fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
             if bytes.len() > LOGO_MAX_BYTES {
                 return Err("Keep the image under 2 MB.");
             }
-            Logo::Uploaded {
-                content_type,
-                bytes: Box::leak(bytes.into_boxed_slice()),
-            }
+            Some((content_type, bytes))
         }
     };
+    let owner = owners
+        .iter()
+        .find(|o| o.name == input.owner)
+        .or(owners.first())
+        .ok_or("Choose an account owner.")?;
     let pick = |value: &str, default: Tag, segment: bool| {
         Tag::ALL
             .into_iter()
@@ -933,12 +1089,16 @@ fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
         Some(day) if day <= today => (date.to_owned(), today - day),
         _ => (TODAY.to_owned(), 0),
     };
-    Ok(Company {
-        id: Box::leak(id.into_boxed_str()),
-        name: Box::leak(name.to_owned().into_boxed_str()),
-        logo,
-        tags: Box::leak(Box::new([segment, stage])),
-        owner: owner(&input.owner).name,
+    let company = Company {
+        id,
+        name: name.to_owned(),
+        logo: if upload.is_some() {
+            Logo::Uploaded
+        } else {
+            Logo::None
+        },
+        tags: vec![segment, stage],
+        owner: owner.name.clone(),
         open_deals: u32::try_from(whole(&input.open_deals)).unwrap_or(u32::MAX),
         pipeline_value: whole(&input.pipeline_value),
         win_probability: input
@@ -946,17 +1106,18 @@ fn build(id: String, input: NewCompany) -> Result<Company, &'static str> {
             .trim()
             .parse::<u8>()
             .map_or(50, |v| v.min(100)),
-        // The default Activity Trend for a new Company.
+        // The default Activity Trend for a new Company; the column's default too.
         trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
         last_interaction: Interaction {
-            date: Box::leak(date.into_boxed_str()),
+            date,
             label: INTERACTION_TYPES
                 .into_iter()
                 .find(|t| *t == input.interaction_type)
                 .unwrap_or(INTERACTION_TYPES[0]),
         },
         activity_days: u16::try_from(days).unwrap_or(u16::MAX),
-    })
+    };
+    Ok((company, upload))
 }
 
 /// Lower case, runs of spaces to `-`, other symbols dropped.
@@ -1005,356 +1166,370 @@ pub fn day_number(iso: &str) -> Option<i64> {
     Some(era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468)
 }
 
-pub static COMPANIES: [Company; 18] = [
-    Company {
-        id: "lvmh",
-        name: "LVMH",
-        logo: Logo::Mono(asset!("../../assets/logos/lvmh.svg")),
-        tags: &[
-            Tag::Segment(Segment::Enterprise),
-            Tag::Stage(Stage::Upsell),
-            Tag::Stage(Stage::Expansion),
-            Tag::Stage(Stage::Renewal),
-        ],
-        owner: "Sarah Nguyen",
-        open_deals: 7,
-        pipeline_value: 420000,
-        win_probability: 70,
-        trend: [4, 4, 10, 3, 2, 4, 7, 4, 11, 4, 11, 7, 4, 14],
-        last_interaction: Interaction {
-            date: "2026-06-18",
-            label: "QBR Call",
+/// The built-in Companies the Demo Workspace is seeded with.
+pub static COMPANIES: LazyLock<[Company; 18]> = LazyLock::new(|| {
+    [
+        Company {
+            id: "lvmh".into(),
+            name: "LVMH".into(),
+            logo: Logo::Mono(asset!("../../assets/logos/lvmh.svg")),
+            tags: vec![
+                Tag::Segment(Segment::Enterprise),
+                Tag::Stage(Stage::Upsell),
+                Tag::Stage(Stage::Expansion),
+                Tag::Stage(Stage::Renewal),
+            ],
+            owner: "Sarah Nguyen".into(),
+            open_deals: 7,
+            pipeline_value: 420000,
+            win_probability: 70,
+            trend: [4, 4, 10, 3, 2, 4, 7, 4, 11, 4, 11, 7, 4, 14],
+            last_interaction: Interaction {
+                date: "2026-06-18".into(),
+                label: "QBR Call",
+            },
+            activity_days: 88,
         },
-        activity_days: 88,
-    },
-    Company {
-        id: "disney",
-        name: "Disney",
-        logo: Logo::Mono(asset!("../../assets/logos/disney.svg")),
-        tags: &[
-            Tag::Segment(Segment::Enterprise),
-            Tag::Stage(Stage::NewLogo),
-        ],
-        owner: "James Taylor",
-        open_deals: 4,
-        pipeline_value: 311242,
-        win_probability: 51,
-        trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-06-19",
-            label: "Demo",
+        Company {
+            id: "disney".into(),
+            name: "Disney".into(),
+            logo: Logo::Mono(asset!("../../assets/logos/disney.svg")),
+            tags: vec![
+                Tag::Segment(Segment::Enterprise),
+                Tag::Stage(Stage::NewLogo),
+            ],
+            owner: "James Taylor".into(),
+            open_deals: 4,
+            pipeline_value: 311242,
+            win_probability: 51,
+            trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-06-19".into(),
+                label: "Demo",
+            },
+            activity_days: 87,
         },
-        activity_days: 87,
-    },
-    Company {
-        id: "paypal",
-        name: "Paypal",
-        logo: Logo::Asset(asset!("../../assets/logos/paypal.svg")),
-        tags: &[Tag::Segment(Segment::Enterprise)],
-        owner: "Maria Keller",
-        open_deals: 5,
-        pipeline_value: 124232,
-        win_probability: 22,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-06-22",
-            label: "Security",
+        Company {
+            id: "paypal".into(),
+            name: "Paypal".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/paypal.svg")),
+            tags: vec![Tag::Segment(Segment::Enterprise)],
+            owner: "Maria Keller".into(),
+            open_deals: 5,
+            pipeline_value: 124232,
+            win_probability: 22,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-06-22".into(),
+                label: "Security",
+            },
+            activity_days: 84,
         },
-        activity_days: 84,
-    },
-    Company {
-        id: "united-airlines",
-        name: "United Airlines",
-        logo: Logo::Mono(asset!("../../assets/logos/united-airlines.svg")),
-        tags: &[
-            Tag::Segment(Segment::Enterprise),
-            Tag::Stage(Stage::Renewal),
-        ],
-        owner: "Nia Jameson",
-        open_deals: 2,
-        pipeline_value: 221231,
-        win_probability: 77,
-        trend: [4, 4, 5, 12, 5, 7, 11, 3, 11, 3, 11, 3, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-06-25",
-            label: "Legal",
+        Company {
+            id: "united-airlines".into(),
+            name: "United Airlines".into(),
+            logo: Logo::Mono(asset!("../../assets/logos/united-airlines.svg")),
+            tags: vec![
+                Tag::Segment(Segment::Enterprise),
+                Tag::Stage(Stage::Renewal),
+            ],
+            owner: "Nia Jameson".into(),
+            open_deals: 2,
+            pipeline_value: 221231,
+            win_probability: 77,
+            trend: [4, 4, 5, 12, 5, 7, 11, 3, 11, 3, 11, 3, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-06-25".into(),
+                label: "Legal",
+            },
+            activity_days: 81,
         },
-        activity_days: 81,
-    },
-    Company {
-        id: "apple",
-        name: "Apple",
-        logo: Logo::Mono(asset!("../../assets/logos/apple.svg")),
-        tags: &[Tag::Segment(Segment::Enterprise), Tag::Stage(Stage::Pilot)],
-        owner: "Alex Santos",
-        open_deals: 6,
-        pipeline_value: 530111,
-        win_probability: 82,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-06-23",
-            label: "Exec",
+        Company {
+            id: "apple".into(),
+            name: "Apple".into(),
+            logo: Logo::Mono(asset!("../../assets/logos/apple.svg")),
+            tags: vec![Tag::Segment(Segment::Enterprise), Tag::Stage(Stage::Pilot)],
+            owner: "Alex Santos".into(),
+            open_deals: 6,
+            pipeline_value: 530111,
+            win_probability: 82,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-06-23".into(),
+                label: "Exec",
+            },
+            activity_days: 83,
         },
-        activity_days: 83,
-    },
-    Company {
-        id: "microsoft",
-        name: "Microsoft",
-        logo: Logo::Asset(asset!("../../assets/logos/microsoft.svg")),
-        tags: &[
-            Tag::Segment(Segment::Strategic),
-            Tag::Stage(Stage::Expansion),
-        ],
-        owner: "Mark Darnalds",
-        open_deals: 8,
-        pipeline_value: 320222,
-        win_probability: 86,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-06-27",
-            label: "Pilot",
+        Company {
+            id: "microsoft".into(),
+            name: "Microsoft".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/microsoft.svg")),
+            tags: vec![
+                Tag::Segment(Segment::Strategic),
+                Tag::Stage(Stage::Expansion),
+            ],
+            owner: "Mark Darnalds".into(),
+            open_deals: 8,
+            pipeline_value: 320222,
+            win_probability: 86,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-06-27".into(),
+                label: "Pilot",
+            },
+            activity_days: 79,
         },
-        activity_days: 79,
-    },
-    Company {
-        id: "airbnb",
-        name: "Airbnb",
-        logo: Logo::Asset(asset!("../../assets/logos/airbnb.svg")),
-        tags: &[
-            Tag::Stage(Stage::Upsell),
-            Tag::Stage(Stage::Expansion),
-            Tag::Segment(Segment::Smb),
-            Tag::Stage(Stage::Pilot),
-        ],
-        owner: "Drew Nash",
-        open_deals: 3,
-        pipeline_value: 122230,
-        win_probability: 51,
-        trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-06-28",
-            label: "Pricing",
+        Company {
+            id: "airbnb".into(),
+            name: "Airbnb".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/airbnb.svg")),
+            tags: vec![
+                Tag::Stage(Stage::Upsell),
+                Tag::Stage(Stage::Expansion),
+                Tag::Segment(Segment::Smb),
+                Tag::Stage(Stage::Pilot),
+            ],
+            owner: "Drew Nash".into(),
+            open_deals: 3,
+            pipeline_value: 122230,
+            win_probability: 51,
+            trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-06-28".into(),
+                label: "Pricing",
+            },
+            activity_days: 78,
         },
-        activity_days: 78,
-    },
-    Company {
-        id: "intercom",
-        name: "Intercom",
-        logo: Logo::Asset(asset!("../../assets/logos/intercom.svg")),
-        tags: &[Tag::Segment(Segment::Enterprise)],
-        owner: "Lina Wong",
-        open_deals: 5,
-        pipeline_value: 230112,
-        win_probability: 61,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-07-02",
-            label: "Product",
+        Company {
+            id: "intercom".into(),
+            name: "Intercom".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/intercom.svg")),
+            tags: vec![Tag::Segment(Segment::Enterprise)],
+            owner: "Lina Wong".into(),
+            open_deals: 5,
+            pipeline_value: 230112,
+            win_probability: 61,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-07-02".into(),
+                label: "Product",
+            },
+            activity_days: 74,
         },
-        activity_days: 74,
-    },
-    Company {
-        id: "attio",
-        name: "Attio",
-        logo: Logo::Asset(asset!("../../assets/logos/attio.svg")),
-        tags: &[
-            Tag::Segment(Segment::MidMarket),
-            Tag::Stage(Stage::Upsell),
-            Tag::Stage(Stage::Renewal),
-            Tag::Stage(Stage::CoSell),
-        ],
-        owner: "Jamie Fox",
-        open_deals: 2,
-        pipeline_value: 420222,
-        win_probability: 38,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-07-18",
-            label: "Pricing",
+        Company {
+            id: "attio".into(),
+            name: "Attio".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/attio.svg")),
+            tags: vec![
+                Tag::Segment(Segment::MidMarket),
+                Tag::Stage(Stage::Upsell),
+                Tag::Stage(Stage::Renewal),
+                Tag::Stage(Stage::CoSell),
+            ],
+            owner: "Jamie Fox".into(),
+            open_deals: 2,
+            pipeline_value: 420222,
+            win_probability: 38,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-07-18".into(),
+                label: "Pricing",
+            },
+            activity_days: 58,
         },
-        activity_days: 58,
-    },
-    Company {
-        id: "google",
-        name: "Google",
-        logo: Logo::Asset(asset!("../../assets/logos/google.svg")),
-        tags: &[
-            Tag::Segment(Segment::Smb),
-            Tag::Stage(Stage::Expansion),
-            Tag::Stage(Stage::Pilot),
-        ],
-        owner: "Kate Chen",
-        open_deals: 8,
-        pipeline_value: 112277,
-        win_probability: 24,
-        trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-07-14",
-            label: "Renewal",
+        Company {
+            id: "google".into(),
+            name: "Google".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/google.svg")),
+            tags: vec![
+                Tag::Segment(Segment::Smb),
+                Tag::Stage(Stage::Expansion),
+                Tag::Stage(Stage::Pilot),
+            ],
+            owner: "Kate Chen".into(),
+            open_deals: 8,
+            pipeline_value: 112277,
+            win_probability: 24,
+            trend: [4, 4, 5, 5, 2, 7, 11, 7, 5, 7, 5, 3, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-07-14".into(),
+                label: "Renewal",
+            },
+            activity_days: 62,
         },
-        activity_days: 62,
-    },
-    Company {
-        id: "netflix",
-        name: "Netflix",
-        logo: Logo::Asset(asset!("../../assets/logos/netflix.svg")),
-        tags: &[Tag::Segment(Segment::MidMarket)],
-        owner: "Ricky Brown",
-        open_deals: 3,
-        pipeline_value: 221221,
-        win_probability: 72,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-07-21",
-            label: "Pilot",
+        Company {
+            id: "netflix".into(),
+            name: "Netflix".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/netflix.svg")),
+            tags: vec![Tag::Segment(Segment::MidMarket)],
+            owner: "Ricky Brown".into(),
+            open_deals: 3,
+            pipeline_value: 221221,
+            win_probability: 72,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-07-21".into(),
+                label: "Pilot",
+            },
+            activity_days: 55,
         },
-        activity_days: 55,
-    },
-    Company {
-        id: "spotify",
-        name: "Spotify",
-        logo: Logo::Asset(asset!("../../assets/logos/spotify.svg")),
-        tags: &[
-            Tag::Stage(Stage::LandAndExpand),
-            Tag::Stage(Stage::Expansion),
-            Tag::Segment(Segment::Strategic),
-        ],
-        owner: "Hannah Mills",
-        open_deals: 5,
-        pipeline_value: 170991,
-        win_probability: 55,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-07-28",
-            label: "Expansion",
+        Company {
+            id: "spotify".into(),
+            name: "Spotify".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/spotify.svg")),
+            tags: vec![
+                Tag::Stage(Stage::LandAndExpand),
+                Tag::Stage(Stage::Expansion),
+                Tag::Segment(Segment::Strategic),
+            ],
+            owner: "Hannah Mills".into(),
+            open_deals: 5,
+            pipeline_value: 170991,
+            win_probability: 55,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-07-28".into(),
+                label: "Expansion",
+            },
+            activity_days: 48,
         },
-        activity_days: 48,
-    },
-    Company {
-        id: "shopify",
-        name: "Shopify",
-        logo: Logo::Asset(asset!("../../assets/logos/shopify.svg")),
-        tags: &[
-            Tag::Segment(Segment::MidMarket),
-            Tag::Stage(Stage::CoSell),
-            Tag::Stage(Stage::Expansion),
-        ],
-        owner: "Emma Green",
-        open_deals: 9,
-        pipeline_value: 139007,
-        win_probability: 45,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-08-05",
-            label: "Renewal",
+        Company {
+            id: "shopify".into(),
+            name: "Shopify".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/shopify.svg")),
+            tags: vec![
+                Tag::Segment(Segment::MidMarket),
+                Tag::Stage(Stage::CoSell),
+                Tag::Stage(Stage::Expansion),
+            ],
+            owner: "Emma Green".into(),
+            open_deals: 9,
+            pipeline_value: 139007,
+            win_probability: 45,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-08-05".into(),
+                label: "Renewal",
+            },
+            activity_days: 40,
         },
-        activity_days: 40,
-    },
-    Company {
-        id: "zoom",
-        name: "Zoom",
-        logo: Logo::Asset(asset!("../../assets/logos/zoom.svg")),
-        tags: &[
-            Tag::Segment(Segment::MidMarket),
-            Tag::Stage(Stage::Expansion),
-            Tag::Stage(Stage::LandAndExpand),
-            Tag::Stage(Stage::Renewal),
-        ],
-        owner: "Oliver Chan",
-        open_deals: 8,
-        pipeline_value: 289921,
-        win_probability: 38,
-        trend: [4, 4, 5, 12, 5, 7, 11, 3, 11, 3, 11, 3, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-08-18",
-            label: "Partner",
+        Company {
+            id: "zoom".into(),
+            name: "Zoom".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/zoom.svg")),
+            tags: vec![
+                Tag::Segment(Segment::MidMarket),
+                Tag::Stage(Stage::Expansion),
+                Tag::Stage(Stage::LandAndExpand),
+                Tag::Stage(Stage::Renewal),
+            ],
+            owner: "Oliver Chan".into(),
+            open_deals: 8,
+            pipeline_value: 289921,
+            win_probability: 38,
+            trend: [4, 4, 5, 12, 5, 7, 11, 3, 11, 3, 11, 3, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-08-18".into(),
+                label: "Partner",
+            },
+            activity_days: 27,
         },
-        activity_days: 27,
-    },
-    Company {
-        id: "slack",
-        name: "Slack",
-        logo: Logo::Asset(asset!("../../assets/logos/slack.svg")),
-        tags: &[Tag::Segment(Segment::MidMarket), Tag::Stage(Stage::CoSell)],
-        owner: "Ava Brooks",
-        open_deals: 4,
-        pipeline_value: 333221,
-        win_probability: 23,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-08-21",
-            label: "Discovery",
+        Company {
+            id: "slack".into(),
+            name: "Slack".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/slack.svg")),
+            tags: vec![Tag::Segment(Segment::MidMarket), Tag::Stage(Stage::CoSell)],
+            owner: "Ava Brooks".into(),
+            open_deals: 4,
+            pipeline_value: 333221,
+            win_probability: 23,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-08-21".into(),
+                label: "Discovery",
+            },
+            activity_days: 24,
         },
-        activity_days: 24,
-    },
-    Company {
-        id: "stripe",
-        name: "Stripe",
-        logo: Logo::Asset(asset!("../../assets/logos/stripe.svg")),
-        tags: &[
-            Tag::Stage(Stage::Expansion),
-            Tag::Segment(Segment::Smb),
-            Tag::Stage(Stage::Upsell),
-            Tag::Stage(Stage::Pilot),
-        ],
-        owner: "Noah Lee",
-        open_deals: 3,
-        pipeline_value: 442231,
-        win_probability: 44,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-09-06",
-            label: "Demo",
+        Company {
+            id: "stripe".into(),
+            name: "Stripe".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/stripe.svg")),
+            tags: vec![
+                Tag::Stage(Stage::Expansion),
+                Tag::Segment(Segment::Smb),
+                Tag::Stage(Stage::Upsell),
+                Tag::Stage(Stage::Pilot),
+            ],
+            owner: "Noah Lee".into(),
+            open_deals: 3,
+            pipeline_value: 442231,
+            win_probability: 44,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-09-06".into(),
+                label: "Demo",
+            },
+            activity_days: 8,
         },
-        activity_days: 8,
-    },
-    Company {
-        id: "snowflake",
-        name: "Snowflake",
-        logo: Logo::Asset(asset!("../../assets/logos/snowflake.svg")),
-        tags: &[Tag::Segment(Segment::Enterprise)],
-        owner: "Grace Miller",
-        open_deals: 6,
-        pipeline_value: 520000,
-        win_probability: 24,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-09-08",
-            label: "Pricing",
+        Company {
+            id: "snowflake".into(),
+            name: "Snowflake".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/snowflake.svg")),
+            tags: vec![Tag::Segment(Segment::Enterprise)],
+            owner: "Grace Miller".into(),
+            open_deals: 6,
+            pipeline_value: 520000,
+            win_probability: 24,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-09-08".into(),
+                label: "Pricing",
+            },
+            activity_days: 6,
         },
-        activity_days: 6,
-    },
-    Company {
-        id: "hubspot",
-        name: "Hubspot",
-        logo: Logo::Asset(asset!("../../assets/logos/hubspot.svg")),
-        tags: &[
-            Tag::Segment(Segment::MidMarket),
-            Tag::Stage(Stage::Expansion),
-            Tag::Stage(Stage::CoSell),
-            Tag::Stage(Stage::Renewal),
-            Tag::Stage(Stage::Pilot),
-        ],
-        owner: "Chloe Park",
-        open_deals: 2,
-        pipeline_value: 210123,
-        win_probability: 52,
-        trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
-        last_interaction: Interaction {
-            date: "2026-09-12",
-            label: "QBR Call",
+        Company {
+            id: "hubspot".into(),
+            name: "Hubspot".into(),
+            logo: Logo::Asset(asset!("../../assets/logos/hubspot.svg")),
+            tags: vec![
+                Tag::Segment(Segment::MidMarket),
+                Tag::Stage(Stage::Expansion),
+                Tag::Stage(Stage::CoSell),
+                Tag::Stage(Stage::Renewal),
+                Tag::Stage(Stage::Pilot),
+            ],
+            owner: "Chloe Park".into(),
+            open_deals: 2,
+            pipeline_value: 210123,
+            win_probability: 52,
+            trend: [4, 4, 10, 5, 2, 7, 11, 7, 11, 7, 11, 7, 7, 14],
+            last_interaction: Interaction {
+                date: "2026-09-12".into(),
+                label: "QBR Call",
+            },
+            activity_days: 2,
         },
-        activity_days: 2,
-    },
-];
+    ]
+});
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::{db::demo_workspace, users};
+
+    /// The built-in Companies and Owners, as the Demo Workspace holds them.
+    fn builtin() -> (Vec<Company>, Vec<Owner>) {
+        (COMPANIES.to_vec(), OWNERS.to_vec())
+    }
+
+    fn rows(filters: &Filters) -> Vec<Company> {
+        let (rows, owners) = builtin();
+        filter_companies(rows, filters, &owners)
+    }
 
     #[test]
     fn every_company_has_exactly_one_segment() {
-        for company in &COMPANIES {
+        for company in COMPANIES.iter() {
             let segments = company
                 .tags
                 .iter()
@@ -1366,8 +1541,8 @@ mod tests {
 
     #[test]
     fn every_company_owner_exists() {
-        for company in &COMPANIES {
-            assert_eq!(owner(company.owner).name, company.owner);
+        for company in COMPANIES.iter() {
+            assert_eq!(owner(&company.owner).name, company.owner);
         }
     }
 
@@ -1381,12 +1556,12 @@ mod tests {
     #[test]
     fn split_tags_keeps_two_within_budget() {
         // LVMH: Enterprise, Upsell, Expansion, Renewal
-        let (shown, hidden) = split_tags(COMPANIES[0].tags);
+        let (shown, hidden) = split_tags(&COMPANIES[0].tags);
         assert_eq!((shown.len(), hidden), (2, 2));
     }
 
-    fn names(filters: Filters) -> Vec<&'static str> {
-        filter_companies(&filters).iter().map(|c| c.name).collect()
+    fn names(filters: Filters) -> Vec<String> {
+        rows(&filters).into_iter().map(|c| c.name).collect()
     }
 
     #[test]
@@ -1413,7 +1588,7 @@ mod tests {
     #[test]
     fn filters_by_owner_and_stage() {
         let rows = names(Filters {
-            owner: Some("Noah Lee"),
+            owner: Some("Noah Lee".into()),
             ..Filters::default()
         });
         assert_eq!(rows, ["Stripe"]);
@@ -1425,21 +1600,17 @@ mod tests {
             segment: Some(Tag::Segment(Segment::Smb)),
             ..Filters::default()
         });
-        assert!(smb.contains(&"Google") && smb.len() < 18);
+        assert!(smb.iter().any(|n| n == "Google") && smb.len() < 18);
         for segment in Tag::ALL.into_iter().filter(|t| t.is_segment()) {
             let f = Filters {
                 segment: Some(segment),
                 ..Filters::default()
             };
-            assert!(
-                filter_companies(&f)
-                    .iter()
-                    .all(|c| c.tags.contains(&segment))
-            );
+            assert!(rows(&f).iter().all(|c| c.tags.contains(&segment)));
             assert_eq!(f.active_count(), 1);
         }
         // Each list accepts only its own kind of Tag.
-        let f = Filters::parse(None, None, Some("SMB"), None, None, Some("Pilot"));
+        let f = Filters::parse(None, None, Some("SMB"), None, None, Some("Pilot"), &[]);
         assert_eq!((f.stage, f.segment), (None, None));
     }
 
@@ -1459,7 +1630,15 @@ mod tests {
     #[test]
     fn active_count_ignores_sort() {
         assert_eq!(Filters::default().active_count(), 0);
-        let f = Filters::parse(Some("name"), Some("nope"), None, Some("30"), None, None);
+        let f = Filters::parse(
+            Some("name"),
+            Some("nope"),
+            None,
+            Some("30"),
+            None,
+            None,
+            &OWNERS[..],
+        );
         assert_eq!(f.active_count(), 1);
     }
 
@@ -1472,9 +1651,10 @@ mod tests {
             Some("30"),
             Some("sdr"),
             Some("SMB"),
+            &OWNERS[..],
         );
         assert_eq!(f.sort, SortKey::Name);
-        assert_eq!(f.owner, Some("Noah Lee"));
+        assert_eq!(f.owner.as_deref(), Some("Noah Lee"));
         assert_eq!(f.stage, Some(Tag::Stage(Stage::LandAndExpand)));
         assert_eq!(f.window, 30);
         assert_eq!(f.team, Some(Team::Sdr));
@@ -1486,6 +1666,7 @@ mod tests {
             Some("45"),
             Some("nope"),
             Some("y"),
+            &OWNERS[..],
         );
         assert!(junk.is_default());
     }
@@ -1500,6 +1681,7 @@ mod tests {
             Some("7"),
             Some("mid-market"),
             Some("Mid-Market"),
+            &OWNERS[..],
         );
         assert_eq!(
             f.href(),
@@ -1514,16 +1696,16 @@ mod tests {
                 team: Some(team),
                 ..Filters::default()
             };
-            let rows = filter_companies(&f);
-            assert!(!rows.is_empty(), "{team:?}");
-            assert!(rows.iter().all(|c| owner(c.owner).team == team));
+            let kept = rows(&f);
+            assert!(!kept.is_empty(), "{team:?}");
+            assert!(kept.iter().all(|c| owner(&c.owner).team == Some(team)));
             assert_eq!(f.active_count(), 1);
         }
-        let all = filter_companies(&Filters::default()).len();
+        let all = rows(&Filters::default()).len();
         let split: usize = Team::ALL
             .into_iter()
             .map(|team| {
-                filter_companies(&Filters {
+                rows(&Filters {
                     team: Some(team),
                     ..Filters::default()
                 })
@@ -1532,9 +1714,9 @@ mod tests {
             .sum();
         assert_eq!(split, all);
         // Team and Owner combine: an Owner outside the Team leaves nothing.
-        let none = filter_companies(&Filters {
+        let none = rows(&Filters {
             team: Some(Team::Sdr),
-            owner: Some(OWNERS[0].name),
+            owner: Some(OWNERS[0].name.clone()),
             ..Filters::default()
         });
         assert!(none.is_empty());
@@ -1552,11 +1734,11 @@ mod tests {
 
     #[test]
     fn csv_has_header_and_one_line_per_row() {
-        let rows = filter_companies(&Filters {
-            owner: Some("Noah Lee"),
+        let noah = rows(&Filters {
+            owner: Some("Noah Lee".into()),
             ..Filters::default()
         });
-        let csv = companies_csv(&rows);
+        let csv = companies_csv(&noah);
         let lines: Vec<_> = csv.split("\r\n").collect();
         assert_eq!(lines.len(), 2);
         assert!(lines[0].starts_with("\u{FEFF}Company,Segment & Stage,"));
@@ -1566,11 +1748,14 @@ mod tests {
 
     #[test]
     fn export_keeps_only_ticked_rows_in_table_order() {
-        let rows = filter_companies(&Filters::default());
+        let rows = rows(&Filters::default());
         assert_eq!(keep_selected(rows.clone(), &[]).len(), rows.len());
         let ids = selected_ids("sort=name&id=stripe&id=nope&id=apple&idx=zoom");
         assert_eq!(ids, ["stripe", "nope", "apple"]);
-        let kept: Vec<_> = keep_selected(rows, &ids).iter().map(|c| c.id).collect();
+        let kept: Vec<_> = keep_selected(rows, &ids)
+            .into_iter()
+            .map(|c| c.id)
+            .collect();
         assert_eq!(kept, ["apple", "stripe"]); // Pipeline Value order; "nope" ignored
     }
 
@@ -1602,15 +1787,33 @@ mod tests {
         assert_eq!(day_number("nope"), None);
     }
 
-    // nextest runs each test in its own process, so the cache starts empty.
+    async fn workspace_of(user: i64) -> WorkspaceId {
+        WorkspaceId(
+            sqlx::query_scalar("select workspace_id from memberships where user_id = $1")
+                .bind(user)
+                .fetch_one(pool())
+                .await
+                .unwrap(),
+        )
+    }
+
     #[sqlx::test]
-    async fn add_company_validates_lists_first_and_survives_a_restart(pool: sqlx::PgPool) {
-        crate::features::db::init(pool).await.unwrap();
+    async fn add_company_validates_and_stores_in_its_workspace_only(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let ana = users::sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let ws = workspace_of(ana).await;
+        assert!(companies(ws).await.unwrap().is_empty());
         assert_eq!(
-            add_company(NewCompany {
-                name: "  ".into(),
-                ..NewCompany::default()
-            })
+            add_company(
+                ws,
+                NewCompany {
+                    name: "  ".into(),
+                    ..NewCompany::default()
+                }
+            )
             .await
             .unwrap()
             .err(),
@@ -1621,29 +1824,32 @@ mod tests {
             logo: Some(("text/html".into(), b"<script>".to_vec())),
             ..NewCompany::default()
         };
-        assert!(add_company(bad_logo).await.unwrap().is_err());
+        assert!(add_company(ws, bad_logo).await.unwrap().is_err());
 
-        let acme = add_company(NewCompany {
-            name: " Acme  Inc. ".into(),
-            segment: "SMB".into(),
-            stage: "Nope".into(),
-            owner: "Noah Lee".into(),
-            pipeline_value: "250000.4".into(),
-            open_deals: "-3".into(),
-            win_probability: "250".into(),
-            interaction_date: "2026-08-15".into(),
-            interaction_type: "Demo".into(),
-            logo: Some(("image/png".into(), vec![1, 2, 3])),
-        })
+        let acme = add_company(
+            ws,
+            NewCompany {
+                name: " Acme  Inc. ".into(),
+                segment: "SMB".into(),
+                stage: "Nope".into(),
+                owner: "Ana".into(),
+                pipeline_value: "250000.4".into(),
+                open_deals: "-3".into(),
+                win_probability: "250".into(),
+                interaction_date: "2026-08-15".into(),
+                interaction_type: "Demo".into(),
+                logo: Some(("image/png".into(), vec![1, 2, 3])),
+            },
+        )
         .await
         .unwrap()
         .unwrap();
-        assert_eq!((acme.id, acme.name), ("acme-inc-1", "Acme  Inc."));
+        assert_eq!((&acme.id[..], &acme.name[..]), ("acme-inc-1", "Acme  Inc."));
         assert_eq!(
             acme.tags,
             [Tag::Segment(Segment::Smb), Tag::Stage(Stage::NewLogo)]
         );
-        assert_eq!(acme.owner, "Noah Lee");
+        assert_eq!(acme.owner, "Ana");
         assert_eq!(
             (acme.pipeline_value, acme.open_deals, acme.win_probability),
             (250_000, 0, 100)
@@ -1652,75 +1858,129 @@ mod tests {
             (acme.last_interaction.label, acme.activity_days),
             ("Demo", 30)
         );
-        assert!(matches!(
-            acme.logo,
-            Logo::Uploaded {
-                content_type: "image/png",
-                ..
-            }
-        ));
-        assert_eq!(companies()[0].id, "acme-inc-1");
-        assert_eq!(
-            company_by_id("acme-inc-1").map(|c| c.name),
-            Some("Acme  Inc.")
-        );
+        assert_eq!(acme.logo, Logo::Uploaded);
 
-        // A future date falls back to today.
-        let later = add_company(NewCompany {
-            name: "Later".into(),
-            interaction_date: "2030-01-01".into(),
-            ..NewCompany::default()
-        })
+        // A future date falls back to today; an Owner outside the Workspace to its first.
+        let later = add_company(
+            ws,
+            NewCompany {
+                name: "Later".into(),
+                owner: "Noah Lee".into(),
+                interaction_date: "2030-01-01".into(),
+                ..NewCompany::default()
+            },
+        )
         .await
         .unwrap()
         .unwrap();
         assert_eq!(
-            (later.last_interaction.date, later.activity_days),
+            (&later.last_interaction.date[..], later.activity_days),
             (TODAY, 0)
         );
-        assert_eq!(later.owner, OWNERS[0].name);
-        assert!(matches!(later.logo, Logo::None));
+        assert_eq!(later.owner, "Ana");
+        assert_eq!(later.logo, Logo::None);
 
-        // A restart: memory is emptied, then reloaded from Postgres.
-        ADDED.write().unwrap().clear();
-        load().await.unwrap();
-        let ids: Vec<_> = companies().iter().take(3).map(|c| c.id).collect();
-        assert_eq!(ids, ["later-2", "acme-inc-1", COMPANIES[0].id]);
-        let acme = company_by_id("acme-inc-1").unwrap();
+        // Read back from Postgres, newest first, as they were added.
+        let stored = companies(ws).await.unwrap();
+        let ids: Vec<_> = stored.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids, ["later-2", "acme-inc-1"]);
+        let acme = company_by_id(ws, "acme-inc-1").await.unwrap().unwrap();
         assert_eq!(
             (
                 acme.pipeline_value,
                 acme.win_probability,
-                acme.activity_days
+                acme.activity_days,
+                acme.logo
             ),
-            (250_000, 100, 30)
+            (250_000, 100, 30, Logo::Uploaded)
         );
-        assert!(matches!(
-            acme.logo,
-            Logo::Uploaded {
-                content_type: "image/png",
-                bytes: [1, 2, 3]
-            }
-        ));
+        assert_eq!(
+            uploaded_logo(ws, "acme-inc-1").await.unwrap(),
+            Some(("image/png", vec![1, 2, 3]))
+        );
+        assert_eq!(owners(ws).await.unwrap()[0].name, "Ana");
+
+        // Another Workspace doesn't see them.
+        let demo = demo_workspace().await.unwrap();
+        assert!(company_by_id(demo, "acme-inc-1").await.unwrap().is_none());
+        assert!(uploaded_logo(demo, "acme-inc-1").await.unwrap().is_none());
 
         // The table holds 64 rows.
-        while companies().len() < MAX_COMPANIES {
-            add_company(NewCompany {
-                name: "Filler".into(),
-                ..NewCompany::default()
-            })
+        while company_count(ws).await.unwrap() < MAX_COMPANIES {
+            add_company(
+                ws,
+                NewCompany {
+                    name: "Filler".into(),
+                    ..NewCompany::default()
+                },
+            )
             .await
             .unwrap()
             .unwrap();
         }
         assert!(
-            add_company(NewCompany {
-                name: "One more".into(),
-                ..NewCompany::default()
-            })
+            add_company(
+                ws,
+                NewCompany {
+                    name: "One more".into(),
+                    ..NewCompany::default()
+                }
+            )
             .await
             .unwrap()
             .is_err()
+        );
+    }
+
+    #[sqlx::test]
+    async fn the_demo_workspace_holds_the_built_in_companies_and_owners(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        // Seeding again changes nothing.
+        seed_demo().await.unwrap();
+        let demo = demo_workspace().await.unwrap();
+        let (want, want_owners) = builtin();
+        let got = companies(demo).await.unwrap();
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(&want) {
+            assert_eq!(
+                (&g.id, &g.name, &g.tags, &g.owner, g.logo, g.trend),
+                (&w.id, &w.name, &w.tags, &w.owner, w.logo, w.trend)
+            );
+            assert_eq!(
+                (g.open_deals, g.pipeline_value, g.win_probability),
+                (w.open_deals, w.pipeline_value, w.win_probability)
+            );
+            assert_eq!(
+                (
+                    &g.last_interaction.date,
+                    g.last_interaction.label,
+                    g.activity_days
+                ),
+                (
+                    &w.last_interaction.date,
+                    w.last_interaction.label,
+                    w.activity_days
+                )
+            );
+        }
+        // The Demo User is a Member but not an Owner.
+        users::demo_user().await.unwrap();
+        assert_eq!(owners(demo).await.unwrap(), want_owners);
+        assert_eq!(
+            company_by_id(demo, "united-airlines")
+                .await
+                .unwrap()
+                .unwrap()
+                .name,
+            "United Airlines"
+        );
+        assert!(company_by_id(demo, "nope").await.unwrap().is_none());
+        // No password signs in as a built-in Owner.
+        assert!(
+            users::sign_in("noah-lee@owners.crms.invalid", "!")
+                .await
+                .unwrap()
+                .is_none()
         );
     }
 
@@ -1730,18 +1990,18 @@ mod tests {
             Filters::default().href_with_profile("Noah Lee"),
             "/?profile=Noah%20Lee"
         );
-        assert!(profile_by_name("nope").is_none());
+        assert!(profile_by_name(&OWNERS[..], "nope").is_none());
         assert_eq!(owner_role("Sarah Nguyen"), "Senior Account Executive");
         assert_eq!(owner_role("James Taylor"), "Account Executive");
         assert_eq!(owner_role("Ana"), "Head of Sales");
         // The Current User's profile covers every Company, largest Pipeline Value first.
-        let all = profile_accounts(None);
+        let all = profile_accounts(COMPANIES.to_vec(), None);
         assert_eq!(all.len(), COMPANIES.len());
         assert!(
             all.windows(2)
                 .all(|w| w[0].pipeline_value >= w[1].pipeline_value)
         );
-        let own = profile_accounts(Some("Noah Lee"));
+        let own = profile_accounts(COMPANIES.to_vec(), Some("Noah Lee"));
         assert!(!own.is_empty() && own.iter().all(|c| c.owner == "Noah Lee"));
         assert_eq!(profile_totals(&[]), (0, 0, 0));
         let (deals, pipeline, _) = profile_totals(&all);
@@ -1750,15 +2010,6 @@ mod tests {
             pipeline,
             COMPANIES.iter().map(|c| c.pipeline_value).sum::<u64>()
         );
-    }
-
-    #[test]
-    fn company_by_id_finds_hidden_and_rejects_unknown() {
-        assert_eq!(
-            company_by_id("united-airlines").unwrap().name,
-            "United Airlines"
-        );
-        assert!(company_by_id("nope").is_none());
     }
 
     #[test]
@@ -1771,7 +2022,7 @@ mod tests {
                 "+1 (202) 214-6075".to_owned()
             )
         );
-        let apple = company_by_id("apple").unwrap();
+        let apple = builtin_company("apple").unwrap();
         assert_eq!(pipeline_health(apple), [31, 53, 31]);
         let a = company_activity(apple);
         assert_eq!(

@@ -11,12 +11,15 @@ use topcoat::{
 use crate::{
     app::{
         button,
-        companies::{company_logo, sparkline, tag_chip},
+        companies::{company_logo, owner_avatar, sparkline, tag_chip},
         sheet::{FOOTER, sheet},
     },
-    features::companies::{
-        Company, Filters, SCORE_CARDS, ScoreCard, company_activity, owner, owner_contact,
-        pipeline_health,
+    features::{
+        companies::{
+            Company, Filters, Owner, SCORE_CARDS, ScoreCard, company_activity, owner_contact,
+            owner_of, owners, pipeline_health,
+        },
+        db::WorkspaceId,
     },
     icons,
 };
@@ -26,11 +29,17 @@ use crate::{
 #[component]
 pub async fn company_detail(
     cx: &Cx,
-    company: Option<&'static Company>,
+    company: Option<Company>,
     filters: Filters,
     /// The page under the sheet, with its filters.
     close: String,
+    /// The Company's Workspace, whose Owners it names.
+    workspace: WorkspaceId,
 ) -> Result<impl View> {
+    let owner = match &company {
+        Some(c) => Some(owner_of(&owners(workspace).await?, &c.owner)),
+        None => None,
+    };
     Ok(view! {
         sheet(
             id: "company-detail",
@@ -40,9 +49,9 @@ pub async fn company_detail(
             close: close.clone(),
             close_label: "Close details",
             width: "sm:w-[560px]",
-            if let Some(company) = company {
+            if let (Some(company), Some(owner)) = (&company, owner) {
                 <div class="min-h-0 flex-1 overflow-y-auto">
-                    detail_body(company: company, profile: filters.href_with_profile(company.owner))
+                    detail_body(company: company, owner: owner, profile: filters.href_with_profile(&company.owner))
                 </div>
             } else {
                 <div class="flex-1"></div>
@@ -56,9 +65,13 @@ pub async fn company_detail(
 }
 
 #[component]
-async fn detail_body(cx: &Cx, company: &'static Company, profile: String) -> Result<impl View> {
-    let owner = owner(company.owner);
-    let (email, phone) = owner_contact(owner.name);
+async fn detail_body(
+    cx: &Cx,
+    company: &Company,
+    owner: Owner,
+    profile: String,
+) -> Result<impl View> {
+    let (email, phone) = owner_contact(&owner.name);
     let health = pipeline_health(company);
     let activity = company_activity(company);
     let stages = [
@@ -78,7 +91,7 @@ async fn detail_body(cx: &Cx, company: &'static Company, profile: String) -> Res
                 company_logo(company: company, alt: format!("{} logo", company.name), class: "size-8")
             </span>
             <div class="flex min-w-0 flex-col gap-3">
-                <h2 class="truncate">(company.name)</h2>
+                <h2 class="truncate">(company.name.as_str())</h2>
                 <div class="flex flex-wrap items-center gap-[3px]">
                     for tag in company.tags.iter().copied() {
                         tag_chip(tag: tag, small: true)
@@ -96,8 +109,8 @@ async fn detail_body(cx: &Cx, company: &'static Company, profile: String) -> Res
                     aria-label=(format!("Open {} profile", owner.name))
                     class=(format!("{} lead-style text-foreground hover:bg-ink/6 -mx-1.5 gap-1.5 px-1.5 py-1 font-medium", button::BASE))
                 >
-                    <img src=(owner.avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
-                    (owner.name)
+                    owner_avatar(owner: &owner)
+                    (owner.name.as_str())
                 </a>
                 <span class="flex items-center gap-1">
                     icon(data: icons::MAIL_04, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })

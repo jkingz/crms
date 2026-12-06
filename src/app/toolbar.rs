@@ -10,7 +10,7 @@ use topcoat::{
 
 use crate::{
     app::{button, new_company::SELECT, sheet::FOOTER},
-    features::companies::{ACTIVITY_WINDOWS, Filters, OWNERS, SortKey, Tag, Team},
+    features::companies::{ACTIVITY_WINDOWS, Filters, Owner, SortKey, Tag, Team},
     icons,
 };
 
@@ -25,40 +25,63 @@ pub async fn toolbar(
     count: usize,
     /// The read-only Demo User sees a sign-up link where New Company would be.
     demo: bool,
+    /// The Workspace's Owners, for the Owner filter.
+    owners: Vec<Owner>,
 ) -> Result<impl View> {
     let f = filters;
     let sorts: Vec<Choice> = SortKey::ALL
         .into_iter()
-        .map(|sort| choice(sort.label(), Filters { sort, ..f }, f))
+        .map(|sort| choice(sort.label(), Filters { sort, ..f.clone() }, &f))
         .collect();
-    let owners: Vec<Choice> = std::iter::once(None)
-        .chain(OWNERS.iter().map(|o| Some(o.name)))
-        .map(|owner| choice(owner.unwrap_or("All Owners"), Filters { owner, ..f }, f))
+    let owner_choices: Vec<Choice> = std::iter::once(None)
+        .chain(owners.iter().map(|o| Some(o.name.clone())))
+        .map(|owner| {
+            let label = owner.clone().unwrap_or_else(|| "All Owners".to_owned());
+            choice(&label, Filters { owner, ..f.clone() }, &f)
+        })
         .collect();
     let segments: Vec<Choice> = std::iter::once(None)
         .chain(Tag::ALL.into_iter().filter(|t| t.is_segment()).map(Some))
         .map(|segment| {
             choice(
                 segment.map_or("Any", Tag::label),
-                Filters { segment, ..f },
-                f,
+                Filters {
+                    segment,
+                    ..f.clone()
+                },
+                &f,
             )
         })
         .collect();
     let stages: Vec<Choice> = std::iter::once(None)
         .chain(Tag::ALL.into_iter().filter(|t| !t.is_segment()).map(Some))
-        .map(|stage| choice(stage.map_or("Any", Tag::label), Filters { stage, ..f }, f))
+        .map(|stage| {
+            choice(
+                stage.map_or("Any", Tag::label),
+                Filters { stage, ..f.clone() },
+                &f,
+            )
+        })
         .collect();
     let windows: Vec<Choice> = ACTIVITY_WINDOWS
         .into_iter()
-        .map(|window| choice(&format!("{window} Days"), Filters { window, ..f }, f))
+        .map(|window| {
+            choice(
+                &format!("{window} Days"),
+                Filters {
+                    window,
+                    ..f.clone()
+                },
+                &f,
+            )
+        })
         .collect();
     Ok(view! {
         <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 px-4 py-4">
-            mobile_filters(filters: f, count: count)
+            mobile_filters(filters: f.clone(), count: count, owners: owners)
             <div class="hidden min-w-0 flex-wrap gap-2 sm:flex">
                 filter_menu(id: "sort", label: "Sort by", choices: sorts)
-                filter_menu(id: "owner", label: "Filter", choices: owners)
+                filter_menu(id: "owner", label: "Filter", choices: owner_choices)
                 filter_menu(id: "segment", label: "Segment", choices: segments)
                 filter_menu(id: "stage", label: "Stage", choices: stages)
                 filter_menu(id: "window", label: "Last Activity", choices: windows)
@@ -93,8 +116,8 @@ pub async fn toolbar(
     })
 }
 
-fn choice(label: &str, to: Filters, current: Filters) -> Choice {
-    (label.to_owned(), to.href(), to == current)
+fn choice(label: &str, to: Filters, current: &Filters) -> Choice {
+    (label.to_owned(), to.href(), to == *current)
 }
 
 /// A filter menu: a split button opening a native popover of links.
@@ -156,7 +179,12 @@ pub async fn filter_menu(
 // shortcut: "Show N companies" counts the current view, not the unsubmitted choices ; count on
 // the client if users ask.
 #[component]
-async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl View> {
+async fn mobile_filters(
+    cx: &Cx,
+    filters: Filters,
+    count: usize,
+    owners: Vec<Owner>,
+) -> Result<impl View> {
     let f = filters;
     let active = f.active_count();
     let default = Filters::default();
@@ -172,11 +200,13 @@ async fn mobile_filters(cx: &Cx, filters: Filters, count: usize) -> Result<impl 
         .collect();
     let owners: Vec<Opt> =
         std::iter::once(opt("All Owners".into(), String::new(), f.owner.is_none()))
-            .chain(
-                OWNERS
-                    .iter()
-                    .map(|o| opt(o.name.into(), o.name.into(), f.owner == Some(o.name))),
-            )
+            .chain(owners.iter().map(|o| {
+                opt(
+                    o.name.clone(),
+                    o.name.clone(),
+                    f.owner.as_ref() == Some(&o.name),
+                )
+            }))
             .collect();
     let teams: Vec<Opt> = std::iter::once(opt("All Teams".into(), String::new(), f.team.is_none()))
         .chain(
