@@ -9,7 +9,7 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, notifications::notifications, sidebar, theme::theme_toggle},
+    app::{button, notifications::notifications, theme::theme_toggle},
     features::{companies::Filters, users::User},
     icons,
 };
@@ -33,12 +33,11 @@ pub async fn companies_header(
     /// The selected tab, an index into `TABS`.
     tab: usize,
 ) -> Result<impl View> {
-    let nav_closed = sidebar::closed(cx);
     Ok(view! {
         <header class="shrink-0">
             <div class="flex items-center justify-between gap-2 px-4 py-[14px]">
                 <div class="flex min-w-0 items-center gap-2">
-                    // Below lg the sidebar slides in over the page; from lg up it hides (assets/shell.ts).
+                    // Below lg the sidebar slides in over the page (assets/shell.ts).
                     <button
                         type="button"
                         aria-label="Open navigation"
@@ -49,15 +48,17 @@ pub async fn companies_header(
                     >
                         icon(data: icons::MENU, attrs: attributes! { aria-hidden="true" class="size-3.5" })
                     </button>
+                    // From lg up, only while the sidebar is hidden: brings it back.
                     <button
                         type="button"
-                        aria-label=(if nav_closed { "Open navigation" } else { "Close navigation" })
+                        data-nav-show="true"
+                        aria-label="Show sidebar"
                         aria-controls="sidebar"
-                        aria-expanded=(if nav_closed { "false" } else { "true" })
-                        onclick="crmsNavToggle(this)"
-                        class=(format!("{} max-lg:hidden", button::secondary_icon()))
+                        aria-expanded="false"
+                        onclick="crmsNavToggle()"
+                        class=(format!("{} max-lg:hidden [:root:not(.nav-closed)_&]:hidden", button::secondary_icon()))
                     >
-                        icon(data: icons::MENU, attrs: attributes! { aria-hidden="true" class="size-3.5" })
+                        icon(data: icons::PANEL_LEFT_OPEN, attrs: attributes! { aria-hidden="true" class="size-3.5" })
                     </button>
                     <h1 class="truncate">(title)</h1>
                     <span class="caption-style bg-muted inline-flex shrink-0 items-center gap-0.5 rounded-full border border-(--tag-neutral-border) py-[3px] pr-[5px] pl-[3px]">

@@ -38,6 +38,18 @@ pub const MENU: IconData = IconData::unescaped_unchecked(
     r##"<g fill="none"><path d="M2.33333 5.25H11.6667M2.33333 8.75H11.6667" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></g>"##,
 );
 
+/// A sidebar panel with an arrow pointing left: hide the sidebar.
+pub const PANEL_LEFT_CLOSE: IconData = IconData::unescaped_unchecked(
+    ViewBox::new(0.0, 0.0, 14.0, 14.0),
+    r##"<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="1.75" width="10.5" height="10.5" rx="2.33"/><path d="M5.25 1.75V12.25M9.33 5.25L7.58 7L9.33 8.75"/></g>"##,
+);
+
+/// A sidebar panel with an arrow pointing right: show the sidebar.
+pub const PANEL_LEFT_OPEN: IconData = IconData::unescaped_unchecked(
+    ViewBox::new(0.0, 0.0, 14.0, 14.0),
+    r##"<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="1.75" width="10.5" height="10.5" rx="2.33"/><path d="M5.25 1.75V12.25M7.58 5.25L9.33 7L7.58 8.75"/></g>"##,
+);
+
 pub const SEARCH: IconData = IconData::unescaped_unchecked(
     ViewBox::new(0.0, 0.0, 14.0, 14.0),
     r##"<g fill="none"><g><path d="M12.25 12.25L9.7125 9.7125M11.0833 6.41667C11.0833 8.994 8.994 11.0833 6.41667 11.0833C3.83934 11.0833 1.75 8.994 1.75 6.41667C1.75 3.83934 3.83934 1.75 6.41667 1.75C8.994 1.75 11.0833 3.83934 11.0833 6.41667Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>"##,
