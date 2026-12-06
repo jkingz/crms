@@ -7,6 +7,129 @@ declare const gsap: any, ScrollTrigger: any, SplitText: any, MotionPathPlugin: a
 
 gsap.registerPlugin(ScrollTrigger, SplitText, MotionPathPlugin);
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
+// Win Probability bar cells and their classes, as segment_bar in src/app/companies.rs renders them.
+const CELLS = 17;
+const CELL = "h-[10px] min-w-px flex-1 rounded-[1px]";
+
+const money = (n: number) => Math.round(n).toLocaleString("en-US");
+const parseMoney = (s: string | null) => Number((s ?? "").replace(/[^0-9]/g, ""));
+const pick = <T>(items: T[]): T => items[Math.floor(Math.random() * items.length)] as T;
+
+function crmsWinBar(meter: Element, percent: number): void {
+  const filled = Math.round((percent / 100) * CELLS);
+  const red = Math.floor(filled / 3);
+  const amber = Math.ceil(filled / 3);
+  meter.setAttribute("aria-valuenow", String(percent));
+  [...meter.children].forEach((cell, i) => {
+    const tone = i >= filled ? "bg-track" : i < red ? "bg-danger" : i < red + amber ? "bg-warning" : "bg-success";
+    cell.className = `${tone} ${CELL}`;
+  });
+}
+
+function crmsLiveTable(preview: HTMLElement): void {
+  const rows = () => [...preview.querySelectorAll<HTMLElement>("[role=row]")].filter((r) => r.querySelector("[role=meter]"));
+  const cells = (row: Element) => row.querySelectorAll<HTMLElement>(":scope > [role=cell]");
+  const pipelineText = (row: Element) => cells(row)[4]?.querySelector("span")?.lastChild ?? null;
+  const footer = (label: string) => [...preview.querySelectorAll("span")].find((s) => s.nextElementSibling?.textContent === label);
+  const total = footer("Pipeline Value");
+  const average = footer("avg Win Probability");
+  const lastLabel = (row: Element) => cells(row)[7]?.querySelector("span")?.lastChild ?? null;
+  // New Activities reuse the labels already in the table ("Demo", "Pricing", "QBR Call").
+  const labels = [...new Set(rows().map((r) => lastLabel(r)?.textContent?.trim() ?? ""))].filter(Boolean);
+
+  let visible = false;
+  ScrollTrigger.create({ trigger: preview, onToggle: (self: { isActive: boolean }) => (visible = self.isActive) });
+
+  const step = () => {
+    gsap.delayedCall(gsap.utils.random(2.8, 4.6), step);
+    if (!visible || document.hidden) return;
+    // Rows near the top, which are on screen even in the short mobile preview; never the first,
+    // so a raise can move it.
+    const row = pick(rows().slice(1, 8));
+    if (!row) return;
+    const [, , , , pipeCell, winCell, trendCell, lastCell] = cells(row);
+
+    // The row tints, then fades back over a second.
+    row.style.transitionDuration = "1200ms";
+    row.setAttribute("data-active", "");
+    gsap.delayedCall(0.9, () => row.removeAttribute("data-active"));
+    gsap.delayedCall(2.2, () => (row.style.transitionDuration = ""));
+
+    // A new Activity today.
+    const date = lastCell?.querySelector(".tabular-nums");
+    const kind = lastLabel(row);
+    if (date && kind && lastCell) {
+      const today = new Date();
+      date.textContent = `${MONTHS[today.getMonth()]} ${today.getDate()}`;
+      kind.textContent = pick(labels);
+      gsap.from(lastCell.querySelector("span"), { autoAlpha: 0, y: 4, duration: 0.4, ease: "power3.out" });
+    }
+
+    // Activity Trend: the bars shift left and a new day comes in on the right.
+    const bars = [...(trendCell?.querySelectorAll<HTMLElement>("span > span") ?? [])];
+    const heights = bars.map((b) => parseFloat(b.style.height) || 1);
+    heights.push(gsap.utils.random(8, 14, 1));
+    bars.forEach((bar, i) => gsap.to(bar, { height: heights[i + 1], duration: 0.5, ease: "power3.out" }));
+
+    if (Math.random() < 0.6) {
+      // A Deal grows: Pipeline Value counts up, and the row passes any it now outvalues.
+      const text = pipelineText(row);
+      if (!text) return;
+      const from = parseMoney(text.textContent);
+      const to = from + Math.round((from * gsap.utils.random(0.06, 0.18)) / 1000) * 1000;
+      const count = { v: from };
+      gsap.to(count, { v: to, duration: 0.9, ease: "power2.out", onUpdate: () => (text.textContent = money(count.v)) });
+      if (total) {
+        const sum = { v: parseMoney(total.textContent) };
+        gsap.to(sum, { v: sum.v + (to - from), duration: 0.9, ease: "power2.out", onUpdate: () => (total.textContent = `$ ${money(sum.v)}`) });
+      }
+      gsap.delayedCall(1, () => crmsRise(row, to));
+    } else {
+      // A Deal moves a Phase on: Win Probability ticks up and its bar follows.
+      const meter = winCell?.querySelector("[role=meter]");
+      const label = winCell?.querySelector(".text-right");
+      if (!meter || !label) return;
+      const from = Number(meter.getAttribute("aria-valuenow"));
+      const to = Math.min(95, from + Math.round(gsap.utils.random(2, 7)));
+      const count = { v: from };
+      gsap.to(count, {
+        v: to,
+        duration: 0.9,
+        ease: "power2.out",
+        onUpdate: () => {
+          label.textContent = `${Math.round(count.v)}%`;
+          crmsWinBar(meter, Math.round(count.v));
+          if (average) {
+            const all = rows().map((r) => Number(r.querySelector("[role=meter]")?.getAttribute("aria-valuenow")));
+            average.textContent = `${Math.floor(all.reduce((a, b) => a + b, 0) / all.length)}%`;
+          }
+        },
+      });
+    }
+  };
+
+  // Moves the row up past every row with a lower Pipeline Value, sliding it and the rows it passes.
+  const crmsRise = (row: HTMLElement, value: number) => {
+    const all = rows();
+    let target = row;
+    for (let prev = all[all.indexOf(row) - 1]; prev && parseMoney(pipelineText(prev)?.textContent ?? "") < value; prev = all[all.indexOf(prev) - 1]) {
+      target = prev;
+    }
+    if (target === row) return;
+    const before = new Map(all.map((r) => [r, r.getBoundingClientRect().top]));
+    target.before(row);
+    row.style.zIndex = "1";
+    for (const r of all) {
+      const dy = (before.get(r) ?? 0) - r.getBoundingClientRect().top;
+      if (dy) gsap.from(r, { y: dy, duration: 0.7, ease: "power3.inOut", clearProps: "transform" });
+    }
+    gsap.delayedCall(0.7, () => (row.style.zIndex = ""));
+  };
+
+  gsap.delayedCall(1.5, step);
+}
+
 gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
   // Smooth scrolling, driven by GSAP's ticker so ScrollTrigger reads the same scroll position.
   const lenis = new Lenis({ autoRaf: false });
@@ -52,6 +175,12 @@ gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
     repeatDelay: 1.2,
     scrollTrigger: { trigger: "[data-deal-path]", toggleActions: "play pause resume pause" },
   });
+
+  // The preview acts like a teammate is working in it: every few seconds one Company gets a new
+  // Activity, its Pipeline Value or Win Probability rises, and a row that passes the one above
+  // slides up (the table is sorted by Pipeline Value). Browser-only: nothing is saved.
+  const preview = document.querySelector<HTMLElement>("[data-preview]");
+  if (preview) crmsLiveTable(preview);
 
   // Undone when reduced motion is switched on; matchMedia reverts the tweens and ScrollTriggers.
   return () => {

@@ -38,7 +38,7 @@ Every colour token is `light-dark(<light>, <dark>)`; the hex values below are th
 - **Reduced motion:** in the app, one rule in `styles.css` limits transitions to opacity, colour and visibility, so sheets, dialogs, popovers and counters change state without sliding or zooming; the page cross-fade is off.
 - **Properties:** transitions animate `translate`, `scale`, `opacity`, colour and visibility; never `width`, `height`, `top` or `left`, which make the browser redo layout every frame.
 - **How:** CSS only in the app, with `@starting-style` and `transition-behavior: allow-discrete` on native `<dialog>` and `popover`. Full page loads cross-fade with `@view-transition`.
-- **Landing page:** `/welcome` alone uses GSAP and Lenis (ADR 0004), from `assets/landing.ts`: a word-by-word headline, sections revealed once on scroll, and smooth scrolling. Same curves (`power3.out` enters). With reduced motion nothing animates and nothing starts hidden.
+- **Landing page:** `/welcome` alone uses GSAP and Lenis (ADR 0004), from `assets/landing.ts`: a word-by-word headline, sections revealed once on scroll, smooth scrolling, and a preview table that updates every few seconds as if a teammate were working in it (browser-only, paused off screen). Same curves (`power3.out` enters). With reduced motion nothing animates and nothing starts hidden.
 
 ## UX rules
 
