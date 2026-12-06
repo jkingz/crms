@@ -315,10 +315,45 @@ select:autofill {
     color: transparent !important;
     pointer-events: none;
   }
-  /* Stays pressed until the next page arrives, so the click reads as taken. */
+  /* Stays pressed until the next page arrives, so the click reads as taken, and a light runs
+     once around the rim (200ms) to say so. */
   @media (prefers-reduced-motion: no-preference) {
     .busy[aria-busy="true"] {
       translate: 0 1px;
+    }
+    .busy[aria-busy="true"]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      padding: 1.5px;
+      border-radius: inherit;
+      pointer-events: none;
+      background: conic-gradient(
+        from var(--rim),
+        transparent 0 62%,
+        color-mix(in srgb, var(--busy) 90%, transparent) 88%,
+        transparent 100%
+      );
+      /* Only the 1.5px ring between the border box and the content box shows. */
+      mask:
+        linear-gradient(#000 0 0) content-box,
+        linear-gradient(#000 0 0);
+      mask-composite: exclude;
+      animation: busy-rim 200ms linear forwards;
+    }
+  }
+  @property --rim {
+    syntax: "<angle>";
+    inherits: false;
+    initial-value: 0deg;
+  }
+  @keyframes busy-rim {
+    80% {
+      opacity: 1;
+    }
+    to {
+      --rim: 360deg;
+      opacity: 0;
     }
   }
   .busy[aria-busy="true"]::after {
