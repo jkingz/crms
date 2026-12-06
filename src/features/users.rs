@@ -10,9 +10,10 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 
-use crate::features::db::pool;
+use crate::features::db::{WorkspaceId, pool};
 
-/// Checks the sign-up form and creates the User. The inner `Err` is a message for the form
+/// Checks the sign-up form and creates the User, with a Workspace of their own as its Admin
+/// (ADR 0005). The inner `Err` is a message for the form
 /// (bad input, or the email already has a User); the outer one is a database or hashing failure.
 pub async fn sign_up(
     name: &str,
@@ -46,6 +47,7 @@ pub async fn sign_up(
     })
     .await?
     .map_err(|e| std::io::Error::other(e.to_string()))?;
+    let mut tx = pool().begin().await?;
     let id: Option<i64> = sqlx::query_scalar(
         "insert into users (name, email, password_hash) values ($1, $2, $3)
          on conflict (email) do nothing returning id",
@@ -53,9 +55,21 @@ pub async fn sign_up(
     .bind(name)
     .bind(&email)
     .bind(hash)
-    .fetch_optional(pool())
+    .fetch_optional(&mut *tx)
     .await?;
-    Ok(id.ok_or("A User with this email already exists."))
+    let Some(id) = id else {
+        return Ok(Err("A User with this email already exists."));
+    };
+    sqlx::query(
+        "with w as (insert into workspaces (name) values ($2 || '''s Workspace') returning id)
+         insert into memberships (workspace_id, user_id, role) select id, $1, 'admin' from w",
+    )
+    .bind(id)
+    .bind(name)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Ok(id))
 }
 
 /// Checks an email and password; the User's id when they match. A wrong email still costs one
@@ -101,8 +115,8 @@ pub async fn sign_in(email: &str, password: &str) -> topcoat::Result<Option<i64>
 /// ends once idle for its sliding lifetime.
 pub const MAX_SESSION_DAYS: i32 = 30;
 
-/// Records a session started with `topcoat::session::start`, and deletes the sessions that have
-/// ended, so the table holds only live ones.
+/// Records a session started with `topcoat::session::start`, looking at the User's first
+/// Workspace, and deletes the sessions that have ended, so the table holds only live ones.
 pub async fn start_session(
     user_id: i64,
     token_hash: &[u8],
@@ -110,7 +124,10 @@ pub async fn start_session(
 ) -> sqlx::Result<()> {
     delete_ended_sessions().await?;
     sqlx::query(
-        "insert into sessions (token_hash, user_id, expires_at) values ($1, $2, to_timestamp($3))",
+        "insert into sessions (token_hash, user_id, expires_at, workspace_id)
+         values ($1, $2, to_timestamp($3),
+                 (select workspace_id from memberships where user_id = $2
+                  order by created_at, workspace_id limit 1))",
     )
     .bind(token_hash)
     .bind(user_id)
@@ -160,13 +177,20 @@ fn seconds(at: SystemTime) -> f64 {
 /// The Demo User's email: a reserved `.invalid` address, never a real inbox.
 pub const DEMO_EMAIL: &str = "demo@crms.invalid";
 
-/// The Demo User's id, created on first use. The stored hash is not a hash, so no password signs
-/// in as them.
+/// The Demo User's id, created on first use as a Member of the Demo Workspace. The stored hash
+/// is not a hash, so no password signs in as them.
 pub async fn demo_user() -> sqlx::Result<i64> {
     sqlx::query_scalar(
-        "insert into users (name, email, password_hash) values ('Demo User', $1, '!')
-         on conflict (email) do update set password_hash = excluded.password_hash
-         returning id",
+        "with u as (
+             insert into users (name, email, password_hash) values ('Demo User', $1, '!')
+             on conflict (email) do update set password_hash = excluded.password_hash
+             returning id
+         ), m as (
+             insert into memberships (workspace_id, user_id, role)
+             select w.id, u.id, 'member' from workspaces w, u where w.demo
+             on conflict do nothing
+         )
+         select id from u",
     )
     .bind(DEMO_EMAIL)
     .fetch_one(pool())
@@ -178,6 +202,15 @@ pub async fn demo_user() -> sqlx::Result<i64> {
 pub struct User {
     pub name: String,
     pub email: String,
+    /// The Workspace this session is looking at; the User is a Member of it.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "pages read it from Companies per Workspace (#116)"
+        )
+    )]
+    pub workspace: WorkspaceId,
 }
 
 impl User {
@@ -198,10 +231,12 @@ impl User {
 }
 
 /// The User a session token hash belongs to, while the session is neither idle past its expiry
-/// nor older than [`MAX_SESSION_DAYS`].
+/// nor older than [`MAX_SESSION_DAYS`], and the User is still a Member of its Workspace.
 pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
-    let row: Option<(String, String)> = sqlx::query_as(
-        "select u.name, u.email from sessions s join users u on u.id = s.user_id
+    let row: Option<(String, String, i64)> = sqlx::query_as(
+        "select u.name, u.email, s.workspace_id from sessions s
+         join users u on u.id = s.user_id
+         join memberships m on m.workspace_id = s.workspace_id and m.user_id = s.user_id
          where s.token_hash = $1 and s.expires_at > now()
            and s.created_at > now() - make_interval(days => $2)",
     )
@@ -209,7 +244,11 @@ pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
     .bind(MAX_SESSION_DAYS)
     .fetch_optional(pool())
     .await?;
-    Ok(row.map(|(name, email)| User { name, email }))
+    Ok(row.map(|(name, email, workspace)| User {
+        name,
+        email,
+        workspace: WorkspaceId(workspace),
+    }))
 }
 
 // shortcut: a shape check, not delivery; confirm addresses by email when sign-in needs it.
@@ -343,6 +382,56 @@ mod tests {
             .unwrap();
         assert_eq!(left, vec![live.to_vec()]);
         assert!(session_user(&live).await.unwrap().is_some());
+    }
+
+    #[sqlx::test]
+    async fn sign_up_makes_an_admin_and_sessions_look_at_their_workspace(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let ana = sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let (workspace, name, role): (i64, String, String) = sqlx::query_as(
+            "select w.id, w.name, m.role from memberships m join workspaces w on w.id = m.workspace_id
+             where m.user_id = $1 and not w.demo",
+        )
+        .bind(ana)
+        .fetch_one(pool())
+        .await
+        .unwrap();
+        assert_eq!((name.as_str(), role.as_str()), ("Ana's Workspace", "admin"));
+        let day = std::time::Duration::from_secs(86_400);
+        start_session(ana, &[7u8; 32], SystemTime::now() + day)
+            .await
+            .unwrap();
+        let user = session_user(&[7u8; 32]).await.unwrap().unwrap();
+        assert_eq!(user.workspace, WorkspaceId(workspace));
+
+        // The Demo User is a Member of the Demo Workspace, however often they're fetched.
+        let demo = demo_user().await.unwrap();
+        assert_eq!(demo_user().await.unwrap(), demo);
+        start_session(demo, &[8u8; 32], SystemTime::now() + day)
+            .await
+            .unwrap();
+        let (demo_workspace, role): (i64, String) = sqlx::query_as(
+            "select w.id, m.role from memberships m join workspaces w on w.id = m.workspace_id
+             where m.user_id = $1 and w.demo",
+        )
+        .bind(demo)
+        .fetch_one(pool())
+        .await
+        .unwrap();
+        assert_eq!(role, "member");
+        let user = session_user(&[8u8; 32]).await.unwrap().unwrap();
+        assert_eq!(user.workspace, WorkspaceId(demo_workspace));
+
+        // Leaving the Workspace ends what the session can see.
+        sqlx::query("delete from memberships where user_id = $1")
+            .bind(ana)
+            .execute(pool())
+            .await
+            .unwrap();
+        assert!(session_user(&[7u8; 32]).await.unwrap().is_none());
     }
 
     #[sqlx::test]

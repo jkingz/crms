@@ -86,7 +86,7 @@ The database schema, drawn by a test from the migrated database (`src/erd.rs`):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/erd-dark.svg">
-  <img src="docs/media/erd.svg" alt="Entity-relationship diagram of the Postgres tables: companies, read_notifications, users, and sessions whose user_id references users" width="900">
+  <img src="docs/media/erd.svg" alt="Entity-relationship diagram of the Postgres tables: users and workspaces joined by memberships; sessions reference a user and the workspace they look at; companies reference their workspace; read_notifications" width="900">
 </picture>
 
 | Concern | Choice |
@@ -112,7 +112,7 @@ createdb crms                                # once; the app runs its migrations
 topcoat dev                                  # http://127.0.0.1:3000, rebuilds on save
 ```
 
-Open the landing page and click the demo button to look around as the read-only Demo User, or sign up. The first build downloads the Tailwind CLI (version pinned by Topcoat).
+Open the landing page and click the demo button to look around as the read-only Demo User, or sign up: signing up creates your own Workspace, with you as its Admin. The first build downloads the Tailwind CLI (version pinned by Topcoat).
 
 ## Configuration
 
