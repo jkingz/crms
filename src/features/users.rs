@@ -97,12 +97,18 @@ pub async fn sign_in(email: &str, password: &str) -> topcoat::Result<Option<i64>
     Ok(id.filter(|_| matches))
 }
 
-/// Records a session started with `topcoat::session::start`.
+/// How long a session lasts from sign-in, however often it is used. Within it, a session also
+/// ends once idle for its sliding lifetime.
+pub const MAX_SESSION_DAYS: i32 = 30;
+
+/// Records a session started with `topcoat::session::start`, and deletes the sessions that have
+/// ended, so the table holds only live ones.
 pub async fn start_session(
     user_id: i64,
     token_hash: &[u8],
     expires_at: SystemTime,
 ) -> sqlx::Result<()> {
+    delete_ended_sessions().await?;
     sqlx::query(
         "insert into sessions (token_hash, user_id, expires_at) values ($1, $2, to_timestamp($3))",
     )
@@ -112,6 +118,18 @@ pub async fn start_session(
     .execute(pool())
     .await?;
     Ok(())
+}
+
+/// Deletes sessions that are idle past their expiry or older than [`MAX_SESSION_DAYS`].
+pub async fn delete_ended_sessions() -> sqlx::Result<u64> {
+    let done = sqlx::query(
+        "delete from sessions
+         where expires_at <= now() or created_at <= now() - make_interval(days => $1)",
+    )
+    .bind(MAX_SESSION_DAYS)
+    .execute(pool())
+    .await?;
+    Ok(done.rows_affected())
 }
 
 /// Moves a session's expiry, for sliding expiration.
@@ -179,13 +197,16 @@ impl User {
     }
 }
 
-/// The User a session token hash belongs to, while the session is unexpired.
+/// The User a session token hash belongs to, while the session is neither idle past its expiry
+/// nor older than [`MAX_SESSION_DAYS`].
 pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
     let row: Option<(String, String)> = sqlx::query_as(
         "select u.name, u.email from sessions s join users u on u.id = s.user_id
-         where s.token_hash = $1 and s.expires_at > now()",
+         where s.token_hash = $1 and s.expires_at > now()
+           and s.created_at > now() - make_interval(days => $2)",
     )
     .bind(token_hash)
+    .bind(MAX_SESSION_DAYS)
     .fetch_optional(pool())
     .await?;
     Ok(row.map(|(name, email)| User { name, email }))
@@ -280,6 +301,48 @@ mod tests {
         assert!(session_user(&old).await.unwrap().is_some());
         end_session(&live).await.unwrap();
         assert!(session_user(&live).await.unwrap().is_none());
+    }
+
+    #[sqlx::test]
+    async fn sessions_end_at_the_absolute_lifetime_and_ended_rows_are_deleted(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let id = sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let day = std::time::Duration::from_secs(86_400);
+        let (old, idle, live) = ([4u8; 32], [5u8; 32], [6u8; 32]);
+        for hash in [old, idle] {
+            start_session(id, &hash, SystemTime::now() + day)
+                .await
+                .unwrap();
+        }
+        // Started 31 days ago and used recently: past the absolute lifetime.
+        sqlx::query(
+            "update sessions set created_at = now() - interval '31 days' where token_hash = $1",
+        )
+        .bind(&old[..])
+        .execute(pool())
+        .await
+        .unwrap();
+        assert!(session_user(&old).await.unwrap().is_none());
+        extend_session(&old, SystemTime::now() + day).await.unwrap();
+        assert!(session_user(&old).await.unwrap().is_none());
+        // Idle past its expiry.
+        extend_session(&idle, SystemTime::now() - day)
+            .await
+            .unwrap();
+
+        // The next sign-in deletes both, and keeps itself.
+        start_session(id, &live, SystemTime::now() + day)
+            .await
+            .unwrap();
+        let left: Vec<Vec<u8>> = sqlx::query_scalar("select token_hash from sessions")
+            .fetch_all(pool())
+            .await
+            .unwrap();
+        assert_eq!(left, vec![live.to_vec()]);
+        assert!(session_user(&live).await.unwrap().is_some());
     }
 
     #[sqlx::test]

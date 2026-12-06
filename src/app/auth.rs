@@ -52,7 +52,7 @@ pub async fn auth_card(
     Ok(view! {
         <div class="flex min-h-dvh flex-col">
             <header class="flex shrink-0 items-center justify-between gap-2 px-4 py-[14px] sm:px-6">
-                <a href=(gate::WELCOME) class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+                <a href=(gate::WELCOME) class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     icon(data: icons::LOGO, attrs: attributes! { aria-hidden="true" class="size-8 shrink-0 overflow-visible" })
                     <span class="lead-style font-medium">"CRMS"</span>
                 </a>
@@ -72,7 +72,7 @@ pub async fn auth_card(
                         <p role="alert" class="caption-style border-danger/40 text-danger rounded-lg border px-3 py-2.5">(message)</p>
                     }
                     (child)
-                    <button type="submit" class=(format!("{} h-9 w-full text-[14px]", button::primary_sm()))>(submit)</button>
+                    <button type="submit" data-busy="true" class=(format!("{} w-full", button::primary_lg()))>(submit)</button>
                     <p class="caption-style text-soft text-center">
                         (other.0) " "
                         <a href=(other.2) class="text-foreground underline-offset-2 hover:underline">(other.1)</a>

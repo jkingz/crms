@@ -3,8 +3,10 @@
 
 use topcoat::{
     Result,
+    asset::asset,
     context::Cx,
     icon::{IconData, icon},
+    metadata::{Image, Metadata, OpenGraph, Robots, Twitter, TwitterCard, Url},
     router::{page, query_params},
     view::{View, attributes, component, view},
 };
@@ -39,7 +41,18 @@ struct WelcomeQuery {
     next: Option<String>,
 }
 
-#[page]
+/// The one page search engines may index, with the link preview other sites show for it.
+#[page(with(Metadata::new()
+    .title("CRMS: a quiet sales CRM for small B2B teams")
+    .description("Track Companies, Deals, Forecast and Activities in one fast table. Free while in preview; try the read-only demo with sample data.")
+    .canonical(Url::Current)
+    .robots(Robots::new().index(true).follow(true))
+    .open_graph(OpenGraph::new().site_name("CRMS").image(
+        Image::new(asset!("../../assets/og.png"))
+            .size(1200, 630)
+            .alt("The CRMS Companies table: Pipeline Value, Win Probability and Activity Trend per Company"),
+    ))
+    .twitter(Twitter::new().card(TwitterCard::SummaryLargeImage))))]
 async fn welcome(cx: &Cx) -> Result<impl View> {
     let sign_in = match &query_params::<WelcomeQuery>(cx)?.next {
         Some(next) => format!("/sign-in?next={}", encode(next)),
@@ -52,7 +65,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
     Ok(view! {
         <div class="flex min-h-dvh flex-col">
             <header class="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-[14px] sm:px-6">
-                <a href="/welcome" class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/60">
+                <a href="/welcome" class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     icon(data: icons::LOGO, attrs: attributes! { aria-hidden="true" class="size-8 shrink-0 overflow-visible" })
                     <span class="lead-style font-medium">"CRMS"</span>
                 </a>
@@ -75,9 +88,9 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                     <div class="flex flex-wrap items-center gap-2">
                         // A POST, so link prefetchers and crawlers don't open demo sessions.
                         <form method="post" action="/demo">
-                            <button type="submit" class=(button::primary_sm())>"Try the demo"</button>
+                            <button type="submit" data-busy="true" class=(button::primary_lg())>"Try the demo"</button>
                         </form>
-                        <a href="/sign-up" class=(button::secondary_sm())>"Create your account"</a>
+                        <a href="/sign-up" class=(button::secondary_lg())>"Create your account"</a>
                     </div>
                 </section>
 

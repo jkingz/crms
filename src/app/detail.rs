@@ -47,13 +47,9 @@ pub async fn company_detail(
             } else {
                 <div class="flex-1"></div>
             }
+            // Nothing on Company Detail is editable yet, so the footer only closes it.
             <div class=(FOOTER)>
-                <a href="#" class=(format!("{} lead-style", button::link()))>"Need help? Ask us."</a>
-                <div class="flex items-center gap-2">
-                    <a (link_attrs(cx, close.clone(), prefetch_mode(cx))) class=(button::subtle_sm())>"Cancel"</a>
-                    // Save Update only closes the sheet: nothing on it is editable yet.
-                    <a (link_attrs(cx, close, prefetch_mode(cx))) class=(button::primary_sm())>"Save Update"</a>
-                </div>
+                <a (link_attrs(cx, close, prefetch_mode(cx))) class=(format!("{} ml-auto", button::subtle_sm()))>"Close"</a>
             </div>
         )
     })
@@ -196,10 +192,8 @@ async fn section_heading(cx: &Cx, title: &'static str, window: bool) -> Result<i
         if window {
             <div class="flex h-[30px] items-center justify-between gap-2">
                 <h4 class="eyebrow-style font-normal">(title)</h4>
-                <span class=(format!("{} h-[30px] cursor-default gap-1 px-[9px] text-[12px]", button::secondary()))>
-                    "Last 30 Days"
-                    icon(data: icons::CHEVRON_DOWN, attrs: attributes! { aria-hidden="true" class="size-3 text-(--chevron)" })
-                </span>
+                // A label, not a menu: the window can't be changed yet.
+                <span class="caption-style text-subtle">"Last 30 days"</span>
             </div>
         } else {
             <h4 class="eyebrow-style font-normal">(title)</h4>

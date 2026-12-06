@@ -4,6 +4,7 @@ use serde::Deserialize;
 use topcoat::{
     Result,
     context::Cx,
+    metadata::Metadata,
     router::{content::Form, error::see_other, page, query_params},
     view::{View, component, view},
 };
@@ -13,6 +14,7 @@ use crate::{
         auth::{self, auth_card, field},
         gate,
         new_company::INPUT,
+        rate_limit,
     },
     features::users,
 };
@@ -30,7 +32,7 @@ struct SignInForm {
     next: Option<String>,
 }
 
-#[page]
+#[page(with(Metadata::new().title("Sign in · CRMS")))]
 async fn sign_in(cx: &Cx) -> Result<impl View> {
     let next = query_params::<SignInQuery>(cx)?.next.clone();
     // The Demo User may sign up or sign in as themselves; that replaces the demo session.
@@ -40,18 +42,22 @@ async fn sign_in(cx: &Cx) -> Result<impl View> {
     Ok(view! { sign_in_form(email: String::new(), next: next, error: None) })
 }
 
-#[page(POST)]
+#[page(POST, with(Metadata::new().title("Sign in · CRMS")))]
 async fn open_session(cx: &Cx, Form(input): Form<SignInForm>) -> Result<impl View> {
-    match users::sign_in(&input.email, &input.password).await? {
-        Some(user_id) => {
-            auth::begin_session(cx, user_id).await?;
-            Err(see_other(auth::safe_next(input.next.as_deref())).into())
+    // Counted before the password hash runs, so a flood of guesses costs no CPU.
+    let error = if rate_limit::check_sign_in(cx, &input.email).is_err() {
+        rate_limit::MESSAGE
+    } else {
+        match users::sign_in(&input.email, &input.password).await? {
+            Some(user_id) => {
+                auth::begin_session(cx, user_id).await?;
+                return Err(see_other(auth::safe_next(input.next.as_deref())).into());
+            }
+            // One message for a wrong email or a wrong password, so neither is confirmed.
+            None => "That email and password don't match a User.",
         }
-        // One message for a wrong email or a wrong password, so neither is confirmed.
-        None => Ok(view! {
-            sign_in_form(email: input.email, next: input.next, error: Some("That email and password don't match a User."))
-        }),
-    }
+    };
+    Ok(view! { sign_in_form(email: input.email, next: input.next, error: Some(error)) })
 }
 
 #[component]

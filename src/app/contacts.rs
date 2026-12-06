@@ -3,6 +3,7 @@
 use topcoat::{
     Result,
     context::Cx,
+    metadata::Metadata,
     router::{page, query_params},
     runtime::{link_attrs, prefetch_mode, signal},
     view::{View, view},
@@ -34,7 +35,7 @@ const PATH: &str = "/contacts";
 const CELL: &str = "border-border h-[42px] border-b px-3 text-left whitespace-nowrap";
 const HEAD: &str = "caption-style text-subtle border-border h-[38px] border-b px-3 text-left font-normal whitespace-nowrap";
 
-#[page]
+#[page(with(Metadata::new().title("Contacts · CRMS")))]
 async fn contacts(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<ContactsQuery>(cx)?;
@@ -83,7 +84,7 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
                     filter_menu(id: "contact-owner", label: "Filter", choices: owners)
                     filter_menu(id: "contact-segment", label: "Segment", choices: segment_choices)
                     if f != BoardFilters::default() {
-                        <a href=(PATH) class=(button::ghost_sm())>"Reset"</a>
+                        <a href=(PATH) class=(button::ghost_sm())>"Reset filters"</a>
                     }
                 </div>
                 <div class="border-border min-h-0 flex-1 overflow-auto border-t">
@@ -106,7 +107,7 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
                                         <a
                                             (link_attrs(cx, with_company(&here, contact.company.id), prefetch_mode(cx)))
                                             aria-label=(format!("Open {} details", contact.company.name))
-                                            class="hover:bg-ink/6 -mx-1.5 inline-flex items-center gap-2 rounded-full px-1.5 py-1 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                                            class="hover:bg-ink/6 -mx-1.5 inline-flex items-center gap-2 rounded-full px-1.5 py-1 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         >
                                             <span class="flex size-5 shrink-0 items-center justify-center">
                                                 company_logo(company: contact.company, alt: String::new(), class: "size-5")

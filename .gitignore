@@ -1,4 +1,6 @@
 /target
+# tsc output from assets/*.ts (build.rs)
+/assets/*.js
 .env
 .env.*
 .claude/settings.local.json

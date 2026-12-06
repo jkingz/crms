@@ -111,7 +111,7 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
                                     <span class="hidden group-data-has-logo/logo:inline">"Replace logo"</span>
                                 </label>
                                 <span class="hidden group-data-has-logo/logo:contents">
-                                    <button type="button" onclick="crmsLogoRemove(this)" class=(button::ghost_sm())>"Remove"</button>
+                                    <button type="button" onclick="crmsLogoRemove(this)" class=(button::ghost_sm())>"Remove logo"</button>
                                 </span>
                             </div>
                             <span id="company-logo-hint" data-hint="true" role="none" class="caption-style text-subtle data-error:text-danger block">
@@ -222,9 +222,9 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
                     if full {
                         <span class="caption-style text-danger mr-auto">"The table is full."</span>
                     }
-                    <button type="button" commandfor="new-company" command="close" class=(button::subtle_sm())>"Cancel"</button>
-                    <button type="submit" disabled=(full) class=(format!("{} disabled:pointer-events-none disabled:opacity-50", button::primary_sm()))>
-                        icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
+                    <button type="button" commandfor="new-company" command="close" class=(button::secondary_lg())>"Cancel"</button>
+                    <button type="submit" data-busy="true" disabled=(full) class=(format!("{} disabled:pointer-events-none disabled:opacity-50", button::primary_lg()))>
+                        icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-4" })
                         "Create Company"
                     </button>
                 </div>

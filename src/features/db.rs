@@ -26,5 +26,6 @@ pub async fn init(pool: PgPool) -> sqlx::Result<()> {
     sqlx::migrate!().run(&pool).await?;
     POOL.set(pool).expect("db::init runs once");
     companies::load().await?;
+    super::users::delete_ended_sessions().await?;
     notifications::load().await
 }
