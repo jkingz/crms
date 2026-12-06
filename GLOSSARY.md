@@ -7,11 +7,11 @@ A sales CRM where account executives track the Companies they sell to. Built in 
 ### People
 
 **Owner**:
-The account executive responsible for a Company. Belongs to exactly one Team.
+The account executive responsible for a Company. Belongs to exactly one Team. From M19 every Owner is a Member of the Workspace (ADR 0005).
 _Avoid_: Rep, assignee, account manager
 
 **User**:
-A person who can sign in: a name, an email and a password. Signing up creates one. Every User sees every Company (ADR 0003).
+A person who can sign in: a name, an email and a password. Signing up creates one, and a Workspace with them as its Admin. A User sees only the Workspaces they belong to (ADR 0005).
 _Avoid_: Member, login ("account" means a Company here)
 
 **Current User**:
@@ -21,6 +21,46 @@ _Avoid_: Me, viewer
 **Team**:
 A group of Owners: Strategic AEs, Mid Market or SDR Team. A Team in the sidebar opens the companies table filtered to its Owners. Not a Segment, even though "Mid Market" sounds like one.
 _Avoid_: Squad, group, pod
+
+### Workspaces and billing
+
+**Workspace**:
+One customer team's own CRM: its Companies, Deals, Contacts, Activities, Notifications and Members. No row is ever seen outside its Workspace (ADR 0005).
+_Avoid_: Organization, tenant, account, team (a Team is a group of Owners inside a Workspace)
+
+**Admin**:
+A Member who can also invite and remove Members, handle billing, change Reminder and Rule settings, and export or delete the Workspace. The User who creates a Workspace is its first Admin.
+_Avoid_: Owner (an Owner is responsible for Companies), superuser
+
+**Member**:
+A User who belongs to a Workspace and can see and edit all of its data. Joins by an invite that lasts 7 days.
+_Avoid_: Seat holder, teammate
+
+**Demo Workspace**:
+The read-only Workspace filled with the built-in demo data, which the landing page's demo button signs visitors into as the Demo User. Never reset.
+_Avoid_: Sandbox, sample account
+
+**Seat**:
+One Member a Workspace pays for each month: US$2.99, €2.99 or ₱169, at least 3 per Workspace (ADR 0006).
+_Avoid_: License, user (a User may hold Seats in several Workspaces)
+
+**Connected App**:
+An AI assistant or other MCP client a Member has allowed into one Workspace through `/mcp`, with read or write access. Admins can revoke it (ADR 0007).
+_Avoid_: Integration, connector, token
+
+### Automation
+
+**Reminder**:
+A Notification CRMS raises on its own: a Company with no Activity for 14 days (Admins can change the number), or a Deal 7 days before its close date.
+_Avoid_: Alert (an alert is one kind of Notification), nudge
+
+**Digest**:
+The daily email at 8am in a User's time zone listing their new Notifications and Reminders. Each User can turn it off.
+_Avoid_: Newsletter, summary
+
+**Rule**:
+A "when this happens, do that" setting an Admin turns on from a fixed list, such as "a Deal moves to Procurement: notify the Admins". There is no editor for custom Rules.
+_Avoid_: Workflow, automation, trigger
 
 ### Companies
 

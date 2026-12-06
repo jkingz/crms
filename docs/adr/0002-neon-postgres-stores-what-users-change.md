@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by 0005
 ---
 
 # Neon Postgres stores what users change; built-in data stays in the code
