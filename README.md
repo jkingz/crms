@@ -55,6 +55,7 @@ The first build downloads the Tailwind CLI (version pinned by Topcoat).
 | `HOST` | `127.0.0.1` | Bind address (the Docker image sets `0.0.0.0`) |
 | `PORT` | `3000` | Listen port (the Docker image sets `10000`) |
 | `DATABASE_URL` | none, required | Postgres connection string. Tests use it too: each `#[sqlx::test]` creates its own database on that server, so the user needs `CREATEDB`. On Render it's Neon's direct (non-pooled) connection string, set in the dashboard |
+| `CLIENT_IP_HEADER` | unset (the connection's address) | Header the nearest proxy sets to the client's IP, read for sign-in, sign-up and demo rate limits. `render.yaml` sets `true-client-ip` (Cloudflare in front of Render; not confirmed in Render's docs). Wrong or missing, every visitor shares one limit |
 
 ### Checks
 

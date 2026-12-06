@@ -13,6 +13,7 @@ use crate::{
         auth::{self, auth_card, field},
         gate,
         new_company::INPUT,
+        rate_limit,
     },
     features::users,
 };
@@ -35,16 +36,19 @@ async fn sign_up(cx: &Cx) -> Result<impl View> {
 
 #[page(POST)]
 async fn create_user(cx: &Cx, Form(input): Form<SignUpForm>) -> Result<impl View> {
-    match users::sign_up(&input.name, &input.email, &input.password).await? {
-        Ok(user_id) => {
-            auth::begin_session(cx, user_id).await?;
-            Err(see_other("/").into())
+    let error = if rate_limit::check(rate_limit::Action::SignUp, &rate_limit::client(cx)).is_err() {
+        rate_limit::MESSAGE
+    } else {
+        match users::sign_up(&input.name, &input.email, &input.password).await? {
+            Ok(user_id) => {
+                auth::begin_session(cx, user_id).await?;
+                return Err(see_other("/").into());
+            }
+            // The password is never sent back.
+            Err(message) => message,
         }
-        // The password is never sent back.
-        Err(message) => {
-            Ok(view! { sign_up_form(name: input.name, email: input.email, error: Some(message)) })
-        }
-    }
+    };
+    Ok(view! { sign_up_form(name: input.name, email: input.email, error: Some(error)) })
 }
 
 #[component]
