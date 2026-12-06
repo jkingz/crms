@@ -126,12 +126,12 @@ pub async fn mark_all_read() -> sqlx::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::companies::{OWNERS, company_by_id};
+    use crate::features::companies::{OWNERS, builtin_company};
 
     #[test]
     fn every_notification_names_a_known_company_and_owner() {
         for n in &NOTIFICATIONS {
-            assert!(company_by_id(n.company).is_some(), "{}", n.company);
+            assert!(builtin_company(n.company).is_some(), "{}", n.company);
             if let Some(actor) = n.actor {
                 assert!(OWNERS.iter().any(|o| o.name == actor), "{actor}");
             }

@@ -15,7 +15,10 @@ use topcoat::{
 use crate::{
     app::{button, companies::companies_table, legal, theme::theme_toggle},
     features::{
-        companies::{Filters, encode, filter_companies, format_money, profile_totals},
+        companies::{
+            Filters, companies, encode, filter_companies, format_money, owners, profile_totals,
+        },
+        db::demo_workspace,
         deals::{Phase, deals},
     },
     icons,
@@ -117,7 +120,10 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
         Some(next) => format!("/sign-in?next={}", encode(next)),
         None => "/sign-in".to_owned(),
     };
-    let all = filter_companies(&Filters::default());
+    // The preview shows the Demo Workspace.
+    let demo = demo_workspace().await?;
+    let owners = owners(demo).await?;
+    let all = filter_companies(companies(demo).await?, &Filters::default(), &owners);
     let (open_deals, pipeline, _) = profile_totals(&all);
     let ledger = format!(
         "{} Companies · ${} across {open_deals} open Deals",
@@ -176,7 +182,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                         aria-hidden="true"
                         class="border-line-strong bg-background shadow-overlay flex h-[360px] flex-col overflow-hidden rounded-xl border select-none sm:h-auto [&_[role=table]]:grid-cols-[repeat(8,max-content)] [&_[role=row]>*:nth-child(9)]:hidden max-sm:[&_[role=table]]:grid-cols-[repeat(3,max-content)] max-sm:[&_[role=row]>*:nth-child(2)]:hidden max-sm:[&_[role=row]>*:nth-child(3)]:hidden max-sm:[&_[role=row]>*:nth-child(n+6)]:hidden"
                     >
-                        companies_table(rows: rows, filters: Filters::default(), open: None)
+                        companies_table(rows: rows, filters: Filters::default(), open: None, owners: owners, first: false)
                     </div>
                 </section>
 

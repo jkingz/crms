@@ -56,7 +56,7 @@ pub struct Deal {
 impl Deal {
     /// The Company's Owner.
     pub fn owner(&self) -> &'static str {
-        self.company.owner
+        &self.company.owner
     }
 
     /// The close date as days since 1970-01-01.
@@ -86,7 +86,7 @@ const OPEN: [Phase; 3] = [Phase::Discovery, Phase::Evaluation, Phase::Procuremen
 /// Every Deal, built once from the built-in Companies.
 pub fn deals() -> &'static [Deal] {
     static DEALS: OnceLock<Vec<Deal>> = OnceLock::new();
-    DEALS.get_or_init(|| build(&COMPANIES))
+    DEALS.get_or_init(|| build(&COMPANIES[..]))
 }
 
 fn build(companies: &'static [Company]) -> Vec<Deal> {
@@ -153,7 +153,10 @@ impl BoardFilters {
     /// Reads the query values; anything unknown falls back to its default.
     pub fn parse(owner: Option<&str>, segment: Option<&str>) -> Self {
         BoardFilters {
-            owner: OWNERS.iter().map(|o| o.name).find(|n| Some(*n) == owner),
+            owner: OWNERS
+                .iter()
+                .map(|o| o.name.as_str())
+                .find(|n| Some(*n) == owner),
             segment: segments().find(|s| Some(Tag::Segment(*s).label()) == segment),
         }
     }
@@ -291,7 +294,7 @@ pub fn forecast(quarter: Quarter) -> (Vec<ForecastRow>, ForecastRow) {
                 .collect();
             let open = mine.iter().filter(|d| d.phase.is_open());
             let row = ForecastRow {
-                owner: o.name,
+                owner: &o.name,
                 open: open.clone().map(|d| d.value).sum(),
                 weighted: open
                     .map(|d| d.value * u64::from(d.win_probability))
@@ -329,7 +332,7 @@ mod tests {
 
     #[test]
     fn open_deals_add_up_to_each_companys_figures() {
-        for c in &COMPANIES {
+        for c in COMPANIES.iter() {
             let open: Vec<_> = deals()
                 .iter()
                 .filter(|d| d.company.id == c.id && d.phase.is_open())
@@ -346,7 +349,7 @@ mod tests {
 
     #[test]
     fn every_company_has_one_closed_deal_and_every_phase_is_used() {
-        for c in &COMPANIES {
+        for c in COMPANIES.iter() {
             let closed = deals()
                 .iter()
                 .filter(|d| d.company.id == c.id && !d.phase.is_open())
@@ -362,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_companys_deal_names_dont_repeat() {
-        for c in &COMPANIES {
+        for c in COMPANIES.iter() {
             let mut names: Vec<_> = deals()
                 .iter()
                 .filter(|d| d.company.id == c.id && d.phase.is_open())

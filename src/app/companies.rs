@@ -9,10 +9,12 @@ use topcoat::{
 };
 
 use crate::{
+    app::button,
     features::{
         activities::last_interaction,
         companies::{
-            Company, Filters, Logo, Tag, Tone, format_date, format_money, owner, split_tags,
+            Company, Filters, Logo, Owner, Tag, Tone, format_date, format_money, owner_of,
+            split_tags,
         },
     },
     icons,
@@ -37,7 +39,7 @@ const TREND_BRIGHT: [bool; 14] = [
 ];
 
 /// Pipeline Value, average Win Probability and Open Deals of `rows`, for the table footer.
-fn totals(rows: &[&Company]) -> [(String, &'static str); 3] {
+fn totals(rows: &[Company]) -> [(String, &'static str); 3] {
     let pipeline: u64 = rows.iter().map(|c| c.pipeline_value).sum();
     let deals: u64 = rows.iter().map(|c| u64::from(c.open_deals)).sum();
     let win = rows
@@ -59,10 +61,14 @@ const CHECKBOX: &str = "group peer inline-flex size-4 shrink-0 cursor-pointer it
 #[component]
 pub async fn companies_table(
     cx: &Cx,
-    rows: Vec<&'static Company>,
+    rows: Vec<Company>,
     filters: Filters,
     /// The Company whose detail sheet is open.
-    open: Option<&'static str>,
+    open: Option<String>,
+    /// The Workspace's Owners, for the Owner column.
+    owners: Vec<Owner>,
+    /// The Workspace has no Companies yet: offer to add the first.
+    first: bool,
 ) -> Result<impl View> {
     // Selected rows as a bitmask: row i is bit i. Only read in the browser.
     // shortcut: holds at most 64 rows; switch to a list of ids when the table pages (M8).
@@ -103,17 +109,30 @@ pub async fn companies_table(
                             </div>
                         }
                     </div>
-                    for (i, company) in rows.iter().copied().enumerate() {
+                    for (i, company) in rows.iter().enumerate() {
                         company_row(
                             company: company,
+                            owner: owner_of(&owners, &company.owner),
                             selected: &selected,
                             bit: 1u64 << i,
-                            href: filters.href_with_company(company.id),
-                            profile: filters.href_with_profile(company.owner),
-                            active: open == Some(company.id),
+                            href: filters.href_with_company(&company.id),
+                            profile: filters.href_with_profile(&company.owner),
+                            active: open.as_ref() == Some(&company.id),
                         )
                     }
-                    if rows.is_empty() {
+                    if first {
+                        <div role="row" class="col-span-full grid grid-cols-subgrid">
+                            // Held to the screen's width below lg (no sidebar), so the wide columns don't scroll it away.
+                            <div role="cell" class="sticky left-0 col-span-full flex w-screen max-w-full flex-col lg:w-auto items-center justify-center gap-3 px-3 py-16 text-center">
+                                <span class="lead-style">"No companies yet"</span>
+                                <span class="caption-style text-soft">"Add the first Company you sell to, and it shows up here."</span>
+                                <button type="button" commandfor="new-company" command="show-modal" class=(button::primary_sm())>
+                                    icon(data: icons::PLUS, attrs: attributes! { aria-hidden="true" class="size-3" })
+                                    "Add Company"
+                                </button>
+                            </div>
+                        </div>
+                    } else if rows.is_empty() {
                         <div role="row" class="col-span-full grid grid-cols-subgrid">
                             <div role="cell" class="caption-style text-muted-foreground col-span-full flex h-[120px] items-center justify-center">
                                 "No companies match the current filters."
@@ -142,7 +161,8 @@ pub async fn companies_table(
 #[component]
 async fn company_row(
     cx: &Cx,
-    company: &'static Company,
+    company: &Company,
+    owner: Owner,
     selected: &Signal<u64>,
     bit: u64,
     href: String,
@@ -150,10 +170,9 @@ async fn company_row(
     profile: String,
     active: bool,
 ) -> Result<impl View> {
-    let owner = owner(company.owner);
     let last = last_interaction(company);
     let open = link_attrs(cx, href, prefetch_mode(cx));
-    let (shown, hidden) = split_tags(company.tags);
+    let (shown, hidden) = split_tags(&company.tags);
     let cell = |i: usize| {
         format!(
             "flex h-[42px] items-center px-3 whitespace-nowrap {}",
@@ -178,8 +197,8 @@ async fn company_row(
                     >
                         checkbox_icons()
                     </button>
-                    <input type="hidden" form="export" name="id" value=(company.id) :disabled=$(selected.get() / bit % 2u64 == 0u64) />
-                    (company.name)
+                    <input type="hidden" form="export" name="id" value=(company.id.as_str()) :disabled=$(selected.get() / bit % 2u64 == 0u64) />
+                    (company.name.as_str())
                 </span>
             </div>
             <div role="cell" class=(cell(1))>
@@ -200,12 +219,8 @@ async fn company_row(
                     aria-label=(format!("Open {} profile", owner.name))
                     class="text-foreground hover:bg-ink/6 relative z-10 -mx-1.5 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-1.5 py-1 leading-none font-normal whitespace-nowrap transition-[background-color,color] duration-150 ease-power3-out outline-none select-none"
                 >
-                    <img
-                        src=(owner.avatar)
-                        alt=""
-                        class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10"
-                    >
-                    (owner.name)
+                    owner_avatar(owner: &owner)
+                    (owner.name.as_str())
                 </a>
             </div>
             <div role="cell" class=(cell(3))>(company.open_deals)</div>
@@ -310,21 +325,33 @@ pub(super) async fn segment_bar(cx: &Cx, percent: u8, width: &'static str) -> Re
     })
 }
 
+/// An Owner's avatar, or their initial when they have none.
+#[component]
+pub async fn owner_avatar(cx: &Cx, owner: &Owner) -> Result<impl View> {
+    Ok(view! {
+        if let Some(avatar) = owner.avatar {
+            <img src=(avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
+        } else {
+            <span aria-hidden="true" class="text-soft flex size-5 shrink-0 items-center justify-center rounded-full bg-(--avatar-bg) text-[11px] font-medium outline-1 -outline-offset-1 outline-ink/10">(owner.initial())</span>
+        }
+    })
+}
+
 /// A Company's logo: its file, its upload, or its initial.
 #[component]
 pub async fn company_logo(
     cx: &Cx,
-    company: &'static Company,
+    company: &Company,
     alt: String,
     /// The image's size classes.
     class: &'static str,
 ) -> Result<impl View> {
     Ok(view! {
-        if let Logo::Asset(file) = &company.logo {
-            <img src=(*file) alt=(alt) class=(format!("{class} object-contain"))>
-        } else if let Logo::Mono(file) = &company.logo {
-            <img src=(*file) alt=(alt) class=(format!("{class} logo-mono object-contain"))>
-        } else if let Logo::Uploaded { .. } = company.logo {
+        if let Logo::Asset(file) = company.logo {
+            <img src=(file) alt=(alt) class=(format!("{class} object-contain"))>
+        } else if let Logo::Mono(file) = company.logo {
+            <img src=(file) alt=(alt) class=(format!("{class} logo-mono object-contain"))>
+        } else if company.logo == Logo::Uploaded {
             <img src=(format!("/logos/{}", company.id)) alt=(alt) class=(format!("{class} object-contain"))>
         } else {
             <span class="caption-style text-soft">(company.name.chars().next().unwrap_or_default().to_uppercase().to_string())</span>
@@ -350,14 +377,11 @@ pub async fn sparkline(cx: &Cx, values: [u8; 14], class: &'static str) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::features::companies::company_by_id;
+    use crate::features::companies::builtin_company;
 
     #[test]
     fn footer_totals_add_up_the_rows_in_view() {
-        let rows = [
-            company_by_id("apple").unwrap(),
-            company_by_id("snowflake").unwrap(),
-        ];
+        let rows = ["apple", "snowflake"].map(|id| builtin_company(id).unwrap().clone());
         let [pipeline, win, deals] = totals(&rows);
         assert_eq!(pipeline.0, format!("$ {}", format_money(530_111 + 520_000)));
         assert_eq!(win.0, "53%"); // (82 + 24) / 2, rounded down

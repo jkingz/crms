@@ -203,13 +203,6 @@ pub struct User {
     pub name: String,
     pub email: String,
     /// The Workspace this session is looking at; the User is a Member of it.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "pages read it from Companies per Workspace (#116)"
-        )
-    )]
     pub workspace: WorkspaceId,
 }
 

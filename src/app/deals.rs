@@ -35,10 +35,13 @@ async fn deals(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<DealsQuery>(cx)?;
     let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref());
-    let company = q.company.as_deref().and_then(company_by_id);
+    let company = match q.company.as_deref() {
+        Some(id) => company_by_id(user.workspace, id).await?,
+        None => None,
+    };
     let rows = filter_deals(f.owner, f.segment);
     let owners: Vec<Choice> = std::iter::once(None)
-        .chain(OWNERS.iter().map(|o| Some(o.name)))
+        .chain(OWNERS.iter().map(|o| Some(o.name.as_str())))
         .map(|owner| {
             let to = BoardFilters { owner, ..f };
             (owner.unwrap_or("All Owners").to_owned(), to.href(), to == f)
@@ -56,12 +59,12 @@ async fn deals(cx: &Cx) -> Result<impl View> {
     let table = Filters::default();
     Ok(view! {
         <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(filters: table, current: "Deals Board")
+            sidebar::sidebar(filters: table.clone(), current: "Deals Board", workspace: user.workspace, demo: user.is_demo())
             <section id="deals" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
                     profile: table.href_with_profile(&user.name),
                     user: user.clone(),
-                    filters: table,
+                    filters: table.clone(),
                     title: "Deals Board",
                     tab: 1,
                 )
@@ -85,8 +88,8 @@ async fn deals(cx: &Cx) -> Result<impl View> {
                 </div>
             </section>
         </main>
-        command_palette::command_palette(filters: table, demo: user.is_demo())
-        detail::company_detail(company: company, filters: table, close: f.href())
+        command_palette::command_palette(filters: table.clone(), demo: user.is_demo(), workspace: user.workspace)
+        detail::company_detail(company: company, filters: table.clone(), close: f.href(), workspace: user.workspace)
     })
 }
 
@@ -115,7 +118,7 @@ async fn column(
             <ul class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-2 pb-2">
                 for deal in items {
                     <li>
-                        deal_card(deal: deal, href: filters.href_with_company(deal.company.id))
+                        deal_card(deal: deal, href: filters.href_with_company(&deal.company.id))
                     </li>
                 }
             </ul>
@@ -136,14 +139,14 @@ async fn deal_card(cx: &Cx, deal: &'static Deal, href: String) -> Result<impl Vi
                 <span class="flex size-5 shrink-0 items-center justify-center">
                     company_logo(company: deal.company, alt: String::new(), class: "size-5")
                 </span>
-                <span class="caption-style text-soft truncate">(deal.company.name)</span>
+                <span class="caption-style text-soft truncate">(deal.company.name.as_str())</span>
             </span>
             <span class="text-[14px] leading-tight">(deal.name)</span>
             <span class="caption-style flex items-center justify-between gap-2">
                 <span class="text-foreground tabular-nums">"$" (format_money(deal.value))</span>
                 <span class="text-subtle flex min-w-0 items-center gap-1.5">
                     <img src=(owner.avatar) alt="" class="size-4 shrink-0 rounded-full bg-(--avatar-bg)">
-                    <span class="truncate">(owner.name)</span>
+                    <span class="truncate">(owner.name.as_str())</span>
                 </span>
             </span>
         </a>

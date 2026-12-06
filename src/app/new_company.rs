@@ -11,9 +11,7 @@ use topcoat::{
 
 use crate::{
     app::button,
-    features::companies::{
-        Filters, INTERACTION_TYPES, LOGO_TYPES, MAX_COMPANIES, OWNERS, TODAY, Tag, companies,
-    },
+    features::companies::{Filters, INTERACTION_TYPES, LOGO_TYPES, Owner, TODAY, Tag},
     icons,
 };
 
@@ -31,19 +29,25 @@ const WIN_CELLS: usize = 40;
 const WIN_DEFAULT: usize = 50;
 
 #[component]
-pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
+pub async fn new_company(
+    cx: &Cx,
+    filters: Filters,
+    /// The Workspace's Owners, the Account owner choices.
+    owners: Vec<Owner>,
+    /// The Workspace holds `MAX_COMPANIES` already.
+    full: bool,
+) -> Result<impl View> {
     let query = filters.href();
     let action = format!("/companies{}", query.trim_start_matches('/'));
-    let full = companies().len() >= MAX_COMPANIES;
-    let segments: Vec<&str> = Tag::ALL
+    let segments: Vec<String> = Tag::ALL
         .into_iter()
         .filter(|t| matches!(t, Tag::Segment(_)))
-        .map(Tag::label)
+        .map(|t| t.label().to_owned())
         .collect();
-    let stages: Vec<&str> = Tag::ALL
+    let stages: Vec<String> = Tag::ALL
         .into_iter()
         .filter(|t| matches!(t, Tag::Stage(_)))
-        .map(Tag::label)
+        .map(|t| t.label().to_owned())
         .collect();
     let filled = WIN_DEFAULT * WIN_CELLS / 100;
     let (red, amber) = (filled / 3, filled.div_ceil(3));
@@ -158,7 +162,7 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
                     field(
                         label: "Account owner",
                         id: "company-owner",
-                        select(id: "company-owner", name: "owner", options: OWNERS.iter().map(|o| o.name).collect())
+                        select(id: "company-owner", name: "owner", options: owners.into_iter().map(|o| o.name).collect())
                     )
                     <div class="grid gap-4 sm:grid-cols-2">
                         field(
@@ -213,7 +217,7 @@ pub async fn new_company(cx: &Cx, filters: Filters) -> Result<impl View> {
                         field(
                             label: "Type",
                             id: "company-interaction-type",
-                            select(id: "company-interaction-type", name: "type", options: INTERACTION_TYPES.to_vec())
+                            select(id: "company-interaction-type", name: "type", options: INTERACTION_TYPES.map(String::from).to_vec())
                         )
                     </div>
                 )
@@ -265,13 +269,13 @@ async fn select(
     cx: &Cx,
     id: &'static str,
     name: &'static str,
-    options: Vec<&'static str>,
+    options: Vec<String>,
 ) -> Result<impl View> {
     Ok(view! {
         <div class="relative">
             <select id=(id) name=(name) class=(SELECT)>
                 for option in options {
-                    <option value=(option)>(option)</option>
+                    <option value=(option.clone())>(option)</option>
                 }
             </select>
             icon(data: icons::CHEVRON_DOWN, attrs: attributes! { aria-hidden="true" class="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-(--chevron)" })

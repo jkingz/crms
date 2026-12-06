@@ -13,7 +13,7 @@ use topcoat::{
 use crate::{
     app::{button, companies::company_logo, gate},
     features::{
-        companies::{Filters, company_by_id, owner},
+        companies::{Filters, builtin_company, owner},
         notifications::{NOTIFICATIONS, mark_all_read, mark_read, unread},
     },
     icons,
@@ -153,7 +153,7 @@ async fn notification_item(
 ) -> Result<impl View> {
     let notification = &NOTIFICATIONS[index];
     let bit = 1u64 << index;
-    let company = company_by_id(notification.company);
+    let company = builtin_company(notification.company);
     let actor = notification.actor.map(owner);
     Ok(view! {
         <li :hidden=$(if only_unread.get() { unread.get() / bit % 2u64 == 0u64 } else { false }) class="relative">
@@ -188,7 +188,7 @@ async fn notification_item(
                 <span class="flex min-w-0 flex-1 flex-col gap-2 pr-4">
                     <span class="p-style text-soft block">
                         if let Some(actor) = actor {
-                            <span class="text-foreground font-medium">(actor.name) " "</span>
+                            <span class="text-foreground font-medium">(actor.name.as_str()) " "</span>
                         }
                         (notification.message)
                     </span>
@@ -199,7 +199,7 @@ async fn notification_item(
                         (notification.time)
                         if let Some(company) = company {
                             <span aria-hidden="true" class="bg-subtle size-0.5 rounded-full"></span>
-                            (company.name)
+                            (company.name.as_str())
                         }
                     </span>
                 </span>

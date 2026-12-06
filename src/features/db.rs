@@ -1,5 +1,4 @@
-//! The Postgres pool (ADR 0002). Each feature loads what it stores into memory at startup
-//! and writes every change here before showing it.
+//! The Postgres pool (ADR 0002), and the Workspace every query on Workspace rows goes through.
 
 use std::sync::OnceLock;
 
@@ -21,7 +20,7 @@ pub fn pool() -> &'static PgPool {
     POOL.get().expect("db::init ran at startup")
 }
 
-/// Migrates, then loads stored data. Call once, before serving.
+/// Migrates, seeds the Demo Workspace, then loads stored data. Call once, before serving.
 #[expect(
     clippy::expect_used,
     reason = "a second init is a startup bug, not a runtime error"
@@ -29,7 +28,7 @@ pub fn pool() -> &'static PgPool {
 pub async fn init(pool: PgPool) -> sqlx::Result<()> {
     sqlx::migrate!().run(&pool).await?;
     POOL.set(pool).expect("db::init runs once");
-    companies::load().await?;
+    companies::seed_demo().await?;
     super::users::delete_ended_sessions().await?;
     notifications::load().await
 }
@@ -40,13 +39,6 @@ pub struct WorkspaceId(pub i64);
 
 /// Every query on Workspace rows goes through here (ADR 0005): it binds the Workspace as `$1`,
 /// and the SQL must filter on `workspace_id = $1`. Bind the other parameters after it.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "rows move onto it from Companies per Workspace (#116)"
-    )
-)]
 pub fn in_workspace<O>(
     sql: &'static str,
     workspace: WorkspaceId,
@@ -61,16 +53,24 @@ where
     sqlx::query_as(sql).bind(workspace.0)
 }
 
+/// The Demo Workspace, whose Companies the landing page previews.
+pub async fn demo_workspace() -> sqlx::Result<WorkspaceId> {
+    sqlx::query_scalar("select id from workspaces where demo")
+        .fetch_one(pool())
+        .await
+        .map(WorkspaceId)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::features::users;
 
-    async fn add_company(id: &str, workspace: Option<i64>) {
+    async fn add_company(id: &str, workspace: i64) {
         sqlx::query(
-            "insert into companies (id, name, segment, stage, owner, open_deals, pipeline_value,
+            "insert into companies (id, name, tags, owner, open_deals, pipeline_value,
                 win_probability, interaction_date, interaction_type, workspace_id)
-             values ($1, $1, 'SMB', 'Lead', 'Ana', 0, 0, 0, current_date, 'Call', $2)",
+             values ($1, $1, '{SMB}', 'Ana', 0, 0, 0, current_date, 'Call', $2)",
         )
         .bind(id)
         .bind(workspace)
@@ -101,9 +101,8 @@ mod tests {
         };
         let (a, b) = (workspace(ana).await, workspace(ben).await);
         assert_ne!(a, b);
-        add_company("acme", Some(a.0)).await;
-        add_company("globex", Some(b.0)).await;
-        add_company("unassigned", None).await;
+        add_company("acme", a.0).await;
+        add_company("globex", b.0).await;
 
         let sql = "select id from companies where workspace_id = $1 order by id";
         let rows: Vec<(String,)> = in_workspace(sql, a).fetch_all(pool()).await.unwrap();
@@ -181,5 +180,29 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(unmatched, 0);
+    }
+
+    #[sqlx::test(migrations = false)]
+    async fn unassigned_companies_go_to_the_demo_workspace_with_their_tags(db: PgPool) {
+        for sql in [
+            include_str!("../../migrations/0001_companies_and_read_notifications.sql"),
+            include_str!("../../migrations/0002_users_and_sessions.sql"),
+            include_str!("../../migrations/0003_session_start.sql"),
+            "insert into companies (id, name, segment, stage, owner, open_deals, pipeline_value,
+                win_probability, interaction_date, interaction_type)
+             values ('acme-1', 'Acme', 'SMB', 'Pilot', 'Ana', 0, 0, 0, current_date, 'Call');",
+            include_str!("../../migrations/0004_workspaces.sql"),
+            include_str!("../../migrations/0005_companies_per_workspace.sql"),
+        ] {
+            sqlx::raw_sql(sql).execute(&db).await.unwrap();
+        }
+        let (demo, tags): (bool, Vec<String>) = sqlx::query_as(
+            "select w.demo, c.tags from companies c join workspaces w on w.id = c.workspace_id",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert!(demo);
+        assert_eq!(tags, ["SMB", "Pilot"]);
     }
 }
