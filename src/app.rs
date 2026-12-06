@@ -47,7 +47,7 @@ use topcoat::{
         response::IntoResponse,
         route,
     },
-    runtime::{RuntimeLayer, signal},
+    runtime::RuntimeLayer,
     tailwind,
     view::{View, view},
 };
@@ -127,7 +127,7 @@ fn trusted_proxies() -> TrustedProxies {
 async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
     Ok(view! {
         <!DOCTYPE html>
-        <html lang="en" class=(theme::html_class(cx))>
+        <html lang="en" class=(format!("{} {}", theme::html_class(cx), sidebar::html_class(cx)).trim().to_owned())>
             <head>
                 topcoat::metadata::tags()
                 <link rel="icon" type="image/svg+xml" href=(asset!("../assets/favicon.svg"))>
@@ -135,6 +135,7 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 topcoat::font::link(font: GEIST)
                 topcoat::font::link(font: INTER_DISPLAY)
                 <script src=(asset!("../assets/button.js"))></script>
+                <script src=(asset!("../assets/shell.js"))></script>
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
@@ -196,16 +197,13 @@ async fn home(cx: &Cx) -> Result<impl View> {
                 profile_by_name(name).map(profile::Person::Owner)
             }
         });
-    // Whether the sidebar sheet is open below `lg`.
-    let nav_open = signal(cx, || false);
     let rows = filter_companies(&filters);
     let count = rows.len();
     Ok(view! {
         <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open, filters: filters, current: "Companies")
+            sidebar::sidebar(filters: filters, current: "Companies")
             <section id="companies" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
-                    nav_open: &nav_open,
                     profile: filters.href_with_profile(&user.name),
                     user: user.clone(),
                     filters: filters,
@@ -617,6 +615,31 @@ mod tests {
                 .status(),
             StatusCode::OK
         );
+    }
+
+    #[sqlx::test]
+    async fn a_hidden_sidebar_stays_hidden_on_the_next_page(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let session = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        for (cookies, hidden) in [
+            (session.clone(), false),
+            (format!("{session}; nav=closed"), true),
+        ] {
+            let res = app.handle(with(request("GET", "/deals"), &cookies)).await;
+            let html = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            let html = String::from_utf8_lossy(&html);
+            assert_eq!(html.contains(r#"class="nav-closed""#), hidden, "{cookies}");
+            assert_eq!(html.contains(r#"aria-label="Open navigation" aria-controls="sidebar" aria-expanded="false" onclick="crmsNavToggle"#), hidden, "{cookies}");
+        }
     }
 
     #[sqlx::test]

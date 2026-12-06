@@ -5,7 +5,7 @@ use topcoat::{
     context::Cx,
     metadata::Metadata,
     router::{page, query_params},
-    runtime::{link_attrs, prefetch_mode, signal},
+    runtime::{link_attrs, prefetch_mode},
     view::{View, view},
 };
 
@@ -61,16 +61,14 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
             (label.to_owned(), to.href_at(PATH), to == f)
         })
         .collect();
-    let nav_open = signal(cx, || false);
     // The other pages' links (profile, palette, Notifications) open on the Companies table.
     let table = Filters::default();
     let here = f.href_at(PATH);
     Ok(view! {
         <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open, filters: table, current: "Contacts")
+            sidebar::sidebar(filters: table, current: "Contacts")
             <section id="contacts" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
-                    nav_open: &nav_open,
                     profile: table.href_with_profile(&user.name),
                     user: user.clone(),
                     filters: table,

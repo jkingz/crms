@@ -16,8 +16,6 @@ use crate::{app::button, icons};
 /// 350ms in / 250ms out curves.
 const MOTION: &str = "invisible transition-[translate,opacity,visibility] duration-250 ease-power3-in data-open:visible data-open:duration-350 data-open:ease-power3-out";
 
-// shortcut: focus isn't moved into the sheet on open or back to its opener on close; add a
-// small focus script when keyboard use is tested.
 #[component]
 pub async fn sheet(
     cx: &Cx,

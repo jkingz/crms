@@ -5,7 +5,7 @@ use topcoat::{
     context::Cx,
     metadata::Metadata,
     router::{page, query_params},
-    runtime::{link_attrs, prefetch_mode, signal},
+    runtime::{link_attrs, prefetch_mode},
     view::{View, component, view},
 };
 
@@ -36,7 +36,6 @@ async fn deals(cx: &Cx) -> Result<impl View> {
     let q = query_params::<DealsQuery>(cx)?;
     let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref());
     let company = q.company.as_deref().and_then(company_by_id);
-    let nav_open = signal(cx, || false);
     let rows = filter_deals(f.owner, f.segment);
     let owners: Vec<Choice> = std::iter::once(None)
         .chain(OWNERS.iter().map(|o| Some(o.name)))
@@ -57,10 +56,9 @@ async fn deals(cx: &Cx) -> Result<impl View> {
     let table = Filters::default();
     Ok(view! {
         <main inert=(company.is_some()) class="flex h-dvh max-w-full overflow-hidden">
-            sidebar::sidebar(open: &nav_open, filters: table, current: "Deals Board")
+            sidebar::sidebar(filters: table, current: "Deals Board")
             <section id="deals" class="flex min-h-0 min-w-0 flex-1 flex-col">
                 header::companies_header(
-                    nav_open: &nav_open,
                     profile: table.href_with_profile(&user.name),
                     user: user.clone(),
                     filters: table,

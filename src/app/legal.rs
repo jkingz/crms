@@ -36,12 +36,13 @@ async fn privacy(cx: &Cx) -> Result<impl View> {
                     <li>"Your account: your name, your email and your password as an Argon2id hash. The password itself is never stored."</li>
                     <li>"Your sessions: a cookie holding a random token, and on our side only a hash of it. A session ends " (session_days) " days after sign-in at the latest, or sooner when you sign out or stop using it."</li>
                     <li>"Your theme: a " <code>"theme"</code> " cookie saying light or dark, kept for a year once you pick one."</li>
+                    <li>"Your sidebar: a " <code>"nav"</code> " cookie saying you hid it, kept for a year until you show it again."</li>
                     <li>"What you add: Companies, their uploaded logos, and which Notifications have been read."</li>
                     <li>"Attempt limits: your IP address, and the email you sign in with, are counted in memory to limit repeated sign-in, sign-up and demo attempts. They are not written to the database and are gone within an hour."</li>
                 </ul>
             )
             section(heading: "Where it is kept",
-                <p>"The app runs on Render, and everything above is stored in a Neon Postgres database, both in the United States (Oregon). Nothing is sent anywhere else: CRMS loads no analytics, advertising or third-party scripts, and sets no cookies but the two above."</p>
+                <p>"The app runs on Render, and everything above is stored in a Neon Postgres database, both in the United States (Oregon). Nothing is sent anywhere else: CRMS loads no analytics, advertising or third-party scripts, and sets no cookies but the three above."</p>
             )
             section(heading: "Who can see it",
                 <p>"Every signed-in User sees and can edit every Company, including what you add, and anyone can sign up. Don't add real customer data until sign-up is limited."</p>
