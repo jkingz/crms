@@ -16,7 +16,7 @@ use crate::features::{
 pub const WELCOME: &str = "/welcome";
 
 /// The signed-in User, or None without a live session. A live session is pushed a full
-/// lifetime ahead, so only idle ones expire.
+/// lifetime ahead, so it ends when idle, or 30 days after sign-in (`users::MAX_SESSION_DAYS`).
 pub async fn current_user(cx: &Cx) -> Result<Option<User>> {
     let Some(hash) = session::token_hash(cx).await? else {
         return Ok(None);
