@@ -1,14 +1,19 @@
-//! Contacts: people at the Companies (see GLOSSARY.md). The demo builds 1 to 3 per built-in
-//! Company from fixed name lists.
+//! Contacts: people at the Companies (see GLOSSARY.md). Each Workspace's Contacts are read from
+//! Postgres on every request (ADR 0005); the Demo Workspace's are 1 to 3 per built-in Company,
+//! built from fixed name lists.
 
-use std::sync::OnceLock;
+use sqlx::PgConnection;
 
-use crate::features::companies::{COMPANIES, Company, Segment, Tag};
+use crate::features::{
+    companies::{COMPANIES, Company, Segment, Tag, companies},
+    db::{WorkspaceId, in_workspace, pool},
+};
 
+#[derive(Clone, Debug)]
 pub struct Contact {
     pub name: String,
-    pub title: &'static str,
-    pub company: &'static Company,
+    pub title: String,
+    pub company: Company,
     pub email: String,
     pub phone: String,
 }
@@ -28,77 +33,226 @@ const TITLES: [&str; 6] = [
     "IT Security Lead",
 ];
 
-// shortcut: Companies added with the New Company form have no Contacts; add a Contacts table
-// when Contacts can be created.
-/// Every Contact, in the built-in Companies' order.
-pub fn contacts() -> &'static [Contact] {
-    static CONTACTS: OnceLock<Vec<Contact>> = OnceLock::new();
-    CONTACTS.get_or_init(|| {
-        let mut out = Vec::new();
-        let mut n = 0;
-        for (ci, c) in COMPANIES.iter().enumerate() {
-            for _ in 0..=ci % 3 {
-                let (first, last) = (FIRST[n % FIRST.len()], LAST[(n * 7) % LAST.len()]);
-                out.push(Contact {
-                    name: format!("{first} {last}"),
-                    title: TITLES[n % TITLES.len()],
-                    company: c,
-                    email: format!(
-                        "{}.{}@{}.com",
-                        first.to_lowercase(),
-                        last.to_lowercase(),
-                        c.id
-                    ),
-                    phone: format!(
-                        "+1 (415) {:03}-{:04}",
-                        200 + n * 13 % 700,
-                        1000 + n * 389 % 9000
-                    ),
-                });
-                n += 1;
-            }
+/// The Demo Workspace's Contacts, in the built-in Companies' order.
+fn build(companies: &[Company]) -> Vec<Contact> {
+    let mut out = Vec::new();
+    let mut n = 0;
+    for (ci, c) in companies.iter().enumerate() {
+        for _ in 0..=ci % 3 {
+            let (first, last) = (FIRST[n % FIRST.len()], LAST[(n * 7) % LAST.len()]);
+            out.push(Contact {
+                name: format!("{first} {last}"),
+                title: TITLES[n % TITLES.len()].to_owned(),
+                company: c.clone(),
+                email: format!(
+                    "{}.{}@{}.com",
+                    first.to_lowercase(),
+                    last.to_lowercase(),
+                    c.id
+                ),
+                phone: format!(
+                    "+1 (415) {:03}-{:04}",
+                    200 + n * 13 % 700,
+                    1000 + n * 389 % 9000
+                ),
+            });
+            n += 1;
         }
-        out
-    })
+    }
+    out
+}
+
+/// Seeds the Demo Workspace's built-in Companies with their Contacts, unless a Company has some
+/// already. Runs inside [`crate::features::companies::seed_demo`]'s transaction.
+pub async fn seed_demo(tx: &mut PgConnection) -> sqlx::Result<()> {
+    let contacts = build(&COMPANIES[..]);
+    let column = |f: fn(&Contact) -> String| contacts.iter().map(f).collect::<Vec<_>>();
+    sqlx::query(
+        "insert into contacts (workspace_id, company_id, name, title, email, phone)
+         select w.id, c.company_id, c.name, c.title, c.email, c.phone
+         from workspaces w,
+              unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::text[])
+                  with ordinality as c(company_id, name, title, email, phone, n)
+         where w.demo and not exists (
+             select 1 from contacts x where x.workspace_id = w.id and x.company_id = c.company_id
+         )
+         order by c.n",
+    )
+    .bind(column(|c| c.company.id.clone()))
+    .bind(column(|c| c.name.clone()))
+    .bind(column(|c| c.title.clone()))
+    .bind(column(|c| c.email.clone()))
+    .bind(column(|c| c.phone.clone()))
+    .execute(tx)
+    .await?;
+    Ok(())
+}
+
+// shortcut: Companies added with the New Company form have no Contacts until they can be added (#124).
+/// A Workspace's Contacts, in the order they were added.
+pub async fn contacts(workspace: WorkspaceId) -> sqlx::Result<Vec<Contact>> {
+    let companies = companies(workspace).await?;
+    let rows: Vec<(String, String, String, String, String)> = in_workspace(
+        "select company_id, name, title, email, phone from contacts
+         where workspace_id = $1 order by id",
+        workspace,
+    )
+    .fetch_all(pool())
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(company, name, title, email, phone)| {
+            Some(Contact {
+                company: companies.iter().find(|c| c.id == company)?.clone(),
+                name,
+                title,
+                email,
+                phone,
+            })
+        })
+        .collect())
 }
 
 /// The Contacts the page shows: `None` is every Owner (the Company's) or Segment.
-pub fn filter_contacts(owner: Option<&str>, segment: Option<Segment>) -> Vec<&'static Contact> {
-    contacts()
-        .iter()
-        .filter(|c| owner.is_none_or(|o| c.company.owner == o))
-        .filter(|c| segment.is_none_or(|s| c.company.tags.contains(&Tag::Segment(s))))
-        .collect()
+pub async fn filter_contacts(
+    workspace: WorkspaceId,
+    owner: Option<&str>,
+    segment: Option<Segment>,
+) -> sqlx::Result<Vec<Contact>> {
+    let mut rows = contacts(workspace).await?;
+    rows.retain(|c| owner.is_none_or(|o| c.company.owner == o));
+    rows.retain(|c| segment.is_none_or(|s| c.company.tags.contains(&Tag::Segment(s))));
+    Ok(rows)
+}
+
+/// The Contacts badge: the Workspace's Contacts.
+pub async fn contact_count(workspace: WorkspaceId) -> sqlx::Result<usize> {
+    let (n,): (i64,) = in_workspace(
+        "select count(*) from contacts where workspace_id = $1",
+        workspace,
+    )
+    .fetch_one(pool())
+    .await?;
+    Ok(usize::try_from(n).unwrap_or(0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::features::{
+        companies::{NewCompany, add_company},
+        db::demo_workspace,
+        users,
+    };
 
     #[test]
     fn one_to_three_contacts_per_company_with_unique_emails() {
+        let all = build(&COMPANIES[..]);
         for c in COMPANIES.iter() {
-            let n = contacts().iter().filter(|x| x.company.id == c.id).count();
+            let n = all.iter().filter(|x| x.company.id == c.id).count();
             assert!((1..=3).contains(&n), "{}: {n}", c.id);
         }
-        let mut emails: Vec<_> = contacts().iter().map(|c| c.email.as_str()).collect();
+        let mut emails: Vec<_> = all.iter().map(|c| c.email.as_str()).collect();
         let total = emails.len();
         emails.sort_unstable();
         emails.dedup();
         assert_eq!(emails.len(), total);
     }
 
-    #[test]
-    fn filters_by_owner_and_segment() {
-        assert_eq!(filter_contacts(None, None).len(), contacts().len());
-        let noah = filter_contacts(Some("Noah Lee"), None);
+    #[sqlx::test]
+    async fn the_demo_workspace_holds_the_built_in_contacts_and_filters_them(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        // Seeding again changes nothing.
+        crate::features::companies::seed_demo().await.unwrap();
+        let ws = demo_workspace().await.unwrap();
+        let key = |c: &Contact| {
+            (
+                c.company.id.clone(),
+                c.name.clone(),
+                c.title.clone(),
+                c.email.clone(),
+                c.phone.clone(),
+            )
+        };
+        let stored = contacts(ws).await.unwrap();
+        assert_eq!(
+            stored.iter().map(key).collect::<Vec<_>>(),
+            build(&COMPANIES[..]).iter().map(key).collect::<Vec<_>>()
+        );
+        assert_eq!(contact_count(ws).await.unwrap(), stored.len());
+
+        let all = filter_contacts(ws, None, None).await.unwrap();
+        assert_eq!(all.len(), stored.len());
+        let noah = filter_contacts(ws, Some("Noah Lee"), None).await.unwrap();
         assert!(!noah.is_empty() && noah.iter().all(|c| c.company.owner == "Noah Lee"));
-        let smb = filter_contacts(None, Some(Segment::Smb));
+        let smb = filter_contacts(ws, None, Some(Segment::Smb)).await.unwrap();
         assert!(!smb.is_empty());
         assert!(
             smb.iter()
                 .all(|c| c.company.tags.contains(&Tag::Segment(Segment::Smb)))
         );
-        assert!(filter_contacts(Some("Nobody"), None).is_empty());
+        assert!(
+            filter_contacts(ws, Some("Nobody"), None)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[sqlx::test]
+    async fn another_workspaces_contacts_never_appear(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let ana = users::sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let ws = WorkspaceId(
+            sqlx::query_scalar("select workspace_id from memberships where user_id = $1")
+                .bind(ana)
+                .fetch_one(pool())
+                .await
+                .unwrap(),
+        );
+        assert!(contacts(ws).await.unwrap().is_empty());
+        assert_eq!(contact_count(ws).await.unwrap(), 0);
+
+        let acme = add_company(
+            ws,
+            NewCompany {
+                name: "Acme".into(),
+                ..NewCompany::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        sqlx::query(
+            "insert into contacts (workspace_id, company_id, name, title, email, phone)
+             values ($1, $2, 'Wile Coyote', 'CTO', 'wile@acme.com', '+1')",
+        )
+        .bind(ws.0)
+        .bind(&acme.id)
+        .execute(pool())
+        .await
+        .unwrap();
+
+        let mine = contacts(ws).await.unwrap();
+        assert_eq!(
+            mine.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+            ["Wile Coyote"]
+        );
+        assert_eq!(contact_count(ws).await.unwrap(), 1);
+        let demo = demo_workspace().await.unwrap();
+        assert!(
+            contacts(demo)
+                .await
+                .unwrap()
+                .iter()
+                .all(|c| c.name != "Wile Coyote")
+        );
+        assert_eq!(
+            contact_count(demo).await.unwrap(),
+            build(&COMPANIES[..]).len()
+        );
     }
 }

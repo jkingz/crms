@@ -17,7 +17,7 @@ use crate::{
         toolbar::{Choice, filter_menu},
     },
     features::{
-        companies::{Filters, OWNERS, Owner, Tag, company_by_id, format_money, owner_of, owners},
+        companies::{Filters, Owner, Tag, company_by_id, format_money, owner_of, owners},
         deals::{BoardFilters, Deal, Phase, filter_deals, segments},
     },
 };
@@ -34,24 +34,30 @@ struct DealsQuery {
 async fn deals(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<DealsQuery>(cx)?;
-    let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref());
+    let members = owners(user.workspace).await?;
+    let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref(), &members);
     let company = match q.company.as_deref() {
         Some(id) => company_by_id(user.workspace, id).await?,
         None => None,
     };
-    let rows = filter_deals(user.workspace, f.owner, f.segment).await?;
-    let members = owners(user.workspace).await?;
+    let rows = filter_deals(user.workspace, f.owner.as_deref(), f.segment).await?;
     let owners: Vec<Choice> = std::iter::once(None)
-        .chain(OWNERS.iter().map(|o| Some(o.name.as_str())))
+        .chain(members.iter().map(|o| Some(o.name.as_str())))
         .map(|owner| {
-            let to = BoardFilters { owner, ..f };
+            let to = BoardFilters {
+                owner: owner.map(str::to_owned),
+                segment: f.segment,
+            };
             (owner.unwrap_or("All Owners").to_owned(), to.href(), to == f)
         })
         .collect();
     let segment_choices: Vec<Choice> = std::iter::once(None)
         .chain(segments().map(Some))
         .map(|segment| {
-            let to = BoardFilters { segment, ..f };
+            let to = BoardFilters {
+                owner: f.owner.clone(),
+                segment,
+            };
             let label = segment.map_or("Any", |s| Tag::Segment(s).label());
             (label.to_owned(), to.href(), to == f)
         })
@@ -84,7 +90,7 @@ async fn deals(cx: &Cx) -> Result<impl View> {
                             phase: phase,
                             items: rows.iter().filter(|d| d.phase == phase).cloned().collect(),
                             owners: &members,
-                            filters: f,
+                            filters: f.clone(),
                         )
                     }
                 </div>

@@ -13,7 +13,7 @@ use crate::{
     app::button,
     features::{
         companies::{Filters, Team, company_count},
-        contacts::contacts,
+        contacts::contact_count,
         db::WorkspaceId,
         deals::open_deal_count,
     },
@@ -95,7 +95,7 @@ pub async fn sidebar(
                             quiet: false,
                         )
                         for (data, label, href) in MAIN {
-                            nav_item(data: data, label: label, count: match label { "Deals Board" => Some(open_deal_count(workspace).await?), "Contacts" => Some(contacts().len()), _ => None }, href: Some(href.to_owned()), active: current == label, quiet: false)
+                            nav_item(data: data, label: label, count: match label { "Deals Board" => Some(open_deal_count(workspace).await?), "Contacts" => Some(contact_count(workspace).await?), _ => None }, href: Some(href.to_owned()), active: current == label, quiet: false)
                         }
                     </ul>
                 </div>

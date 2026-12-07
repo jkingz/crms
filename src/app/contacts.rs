@@ -17,7 +17,7 @@ use crate::{
         toolbar::{Choice, filter_menu},
     },
     features::{
-        companies::{Filters, OWNERS, Tag, company_by_id},
+        companies::{Filters, Tag, company_by_id, owners},
         contacts::filter_contacts,
         deals::{BoardFilters, segments, with_company},
     },
@@ -39,16 +39,20 @@ const HEAD: &str = "caption-style text-subtle border-border h-[38px] border-b px
 async fn contacts(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<ContactsQuery>(cx)?;
-    let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref());
+    let members = owners(user.workspace).await?;
+    let f = BoardFilters::parse(q.owner.as_deref(), q.segment.as_deref(), &members);
     let company = match q.company.as_deref() {
         Some(id) => company_by_id(user.workspace, id).await?,
         None => None,
     };
-    let rows = filter_contacts(f.owner, f.segment);
+    let rows = filter_contacts(user.workspace, f.owner.as_deref(), f.segment).await?;
     let owners: Vec<Choice> = std::iter::once(None)
-        .chain(OWNERS.iter().map(|o| Some(o.name.as_str())))
+        .chain(members.iter().map(|o| Some(o.name.as_str())))
         .map(|owner| {
-            let to = BoardFilters { owner, ..f };
+            let to = BoardFilters {
+                owner: owner.map(str::to_owned),
+                segment: f.segment,
+            };
             (
                 owner.unwrap_or("All Owners").to_owned(),
                 to.href_at(PATH),
@@ -59,7 +63,10 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
     let segment_choices: Vec<Choice> = std::iter::once(None)
         .chain(segments().map(Some))
         .map(|segment| {
-            let to = BoardFilters { segment, ..f };
+            let to = BoardFilters {
+                owner: f.owner.clone(),
+                segment,
+            };
             let label = segment.map_or("Any", |s| Tag::Segment(s).label());
             (label.to_owned(), to.href_at(PATH), to == f)
         })
@@ -100,10 +107,10 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
                             </tr>
                         </thead>
                         <tbody>
-                            for contact in rows.iter().copied() {
+                            for contact in &rows {
                                 <tr class="hover:bg-card/60 transition-colors duration-150 ease-power3-out">
                                     <th scope="row" class=(format!("{CELL} font-normal"))>(contact.name.as_str())</th>
-                                    <td class=(format!("{CELL} text-soft"))>(contact.title)</td>
+                                    <td class=(format!("{CELL} text-soft"))>(contact.title.as_str())</td>
                                     <td class=(CELL)>
                                         <a
                                             (link_attrs(cx, with_company(&here, &contact.company.id), prefetch_mode(cx)))
@@ -111,7 +118,7 @@ async fn contacts(cx: &Cx) -> Result<impl View> {
                                             class="hover:bg-ink/6 -mx-1.5 inline-flex items-center gap-2 rounded-full px-1.5 py-1 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         >
                                             <span class="flex size-5 shrink-0 items-center justify-center">
-                                                company_logo(company: contact.company, alt: String::new(), class: "size-5")
+                                                company_logo(company: &contact.company, alt: String::new(), class: "size-5")
                                             </span>
                                             (contact.company.name.as_str())
                                         </a>
