@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 use topcoat::asset::{Asset, asset};
 
 use crate::features::{
-    activities::last_interaction,
+    activities::{self, last_interaction},
     contacts,
     db::{WorkspaceId, in_workspace, pool},
     deals,
@@ -803,7 +803,8 @@ pub async fn companies(workspace: WorkspaceId) -> sqlx::Result<Vec<Company>> {
     // Open Deals and Pipeline Value add up from the Company's open Deals.
     let rows: Vec<StoredCompany> = in_workspace(
         "select c.id, c.name, c.tags, c.owner, d.open_deals, d.pipeline_value, c.win_probability,
-                c.trend, c.interaction_date::text as interaction_date, c.interaction_type,
+                c.trend, coalesce(a.date, c.interaction_date)::text as interaction_date,
+                coalesce(a.label, c.interaction_type) as interaction_type,
                 c.logo is not null as uploaded
          from companies c
          cross join lateral (
@@ -812,6 +813,12 @@ pub async fn companies(workspace: WorkspaceId) -> sqlx::Result<Vec<Company>> {
              where workspace_id = c.workspace_id and company_id = c.id
                and phase in ('Discovery', 'Evaluation', 'Procurement')
          ) d
+         -- The Last Interaction is the newest Activity, else what the New Company form stored.
+         left join lateral (
+             select date, label from activities
+             where workspace_id = c.workspace_id and company_id = c.id
+             order by date desc, id limit 1
+         ) a on true
          where c.workspace_id = $1 order by c.created_at desc, c.id desc",
         workspace,
     )
@@ -923,6 +930,7 @@ pub async fn seed_demo() -> sqlx::Result<()> {
     }
     deals::seed_demo(&mut tx).await?;
     contacts::seed_demo(&mut tx).await?;
+    activities::seed_demo(&mut tx).await?;
     tx.commit().await
 }
 
