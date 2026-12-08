@@ -1,6 +1,6 @@
 //! The Notifications popover from the header's bell.
 //! A native `popover` anchored to the bell. Signals hold the unread bits and count, so marking
-//! read updates the dots and count in place; a procedure stores it.
+//! read updates the dots and count in place; a procedure stores it for the Current User.
 
 use topcoat::{
     Result,
@@ -13,8 +13,9 @@ use topcoat::{
 use crate::{
     app::{button, companies::company_logo, gate},
     features::{
-        companies::{Filters, builtin_company, owner},
-        notifications::{NOTIFICATIONS, mark_all_read, mark_read, unread},
+        companies::{Company, Filters, Owner, companies, owner_of, owners},
+        notifications::{Notification, mark_all_read, mark_read, notifications as stored},
+        users::User,
     },
     icons,
 };
@@ -25,25 +26,36 @@ const POSITION: &str = "position-anchor: --notifications; inset: auto; margin: 0
 const TAB: &str = "group caption-style text-subtle hover:text-soft focus-visible:text-foreground aria-selected:border-foreground aria-selected:text-foreground -mb-px grid cursor-pointer border-b border-transparent py-3 text-center transition-[color,border-color] duration-150 ease-power3-out outline-none select-none";
 
 #[procedure]
-async fn mark_notification_read(cx: &Cx, index: usize) -> Result<()> {
-    // Read state is shared, so the Demo User's marks show only until the page reloads.
-    if !gate::signed_in(cx).await?.is_demo() {
-        mark_read(index).await?;
+async fn mark_notification_read(cx: &Cx, id: i64) -> Result<()> {
+    // The Demo User is read-only: their marks show only until the page reloads.
+    let user = gate::signed_in(cx).await?;
+    if !user.is_demo() {
+        mark_read(user.workspace, user.id, id).await?;
     }
     Ok(())
 }
 
 #[procedure]
 async fn mark_all_notifications_read(cx: &Cx) -> Result<()> {
-    if !gate::signed_in(cx).await?.is_demo() {
-        mark_all_read().await?;
+    let user = gate::signed_in(cx).await?;
+    if !user.is_demo() {
+        mark_all_read(user.workspace, user.id).await?;
     }
     Ok(())
 }
 
 #[component]
-pub async fn notifications(cx: &Cx, filters: Filters) -> Result<impl View> {
-    let unread = signal(cx, unread);
+pub async fn notifications(cx: &Cx, user: &User, filters: Filters) -> Result<impl View> {
+    let list = stored(user.workspace, user.id).await?;
+    let companies = companies(user.workspace).await?;
+    let members = owners(user.workspace).await?;
+    let empty = list.is_empty();
+    // Bit i is set while the i-th listed Notification is unread.
+    let bits = list
+        .iter()
+        .enumerate()
+        .fold(0u64, |bits, (i, n)| bits | u64::from(n.unread) << i);
+    let unread = signal(cx, move || bits);
     let count = signal(cx, || unread.get_untracked().count_ones() as usize);
     let only_unread = signal(cx, || false);
     Ok(view! {
@@ -118,20 +130,24 @@ pub async fn notifications(cx: &Cx, filters: Filters) -> Result<impl View> {
                 </button>
             </div>
 
-            <div :hidden=$(if only_unread.get() { count.get() == 0usize } else { false }) class="max-h-[min(420px,60dvh)] overflow-y-auto">
+            <div :hidden=$(if only_unread.get() { count.get() == 0usize } else { empty }) class="max-h-[min(420px,60dvh)] overflow-y-auto">
                 <ul class="flex flex-col gap-0.5 p-1.5">
-                    for i in 0..NOTIFICATIONS.len() {
+                    for (i, n) in list.iter().enumerate() {
                         notification_item(
                             index: i,
+                            id: n.id,
+                            notification: n,
+                            company: companies.iter().find(|c| c.id == n.company_id),
+                            actor: n.actor.as_deref().map(|name| owner_of(&members, name)),
                             unread: &unread,
                             count: &count,
                             only_unread: &only_unread,
-                            href: filters.href_with_company(NOTIFICATIONS[i].company),
+                            href: filters.href_with_company(&n.company_id),
                         )
                     }
                 </ul>
             </div>
-            <div :hidden=$(if only_unread.get() { count.get() != 0usize } else { true }) class="flex flex-col items-center gap-2 px-6 py-12 text-center">
+            <div :hidden=$(if only_unread.get() { count.get() != 0usize } else { if empty { false } else { true } }) class="flex flex-col items-center gap-2 px-6 py-12 text-center">
                 <span class="bg-muted flex size-10 items-center justify-center rounded-full shadow-[0px_0px_0px_1px_var(--border)]">
                     icon(data: icons::BELL, attrs: attributes! { aria-hidden="true" class="text-soft size-4" })
                 </span>
@@ -146,15 +162,16 @@ pub async fn notifications(cx: &Cx, filters: Filters) -> Result<impl View> {
 async fn notification_item(
     cx: &Cx,
     index: usize,
+    id: i64,
+    notification: &Notification,
+    company: Option<&Company>,
+    actor: Option<Owner>,
     unread: &Signal<u64>,
     count: &Signal<usize>,
     only_unread: &Signal<bool>,
     href: String,
 ) -> Result<impl View> {
-    let notification = &NOTIFICATIONS[index];
     let bit = 1u64 << index;
-    let company = builtin_company(notification.company);
-    let actor = notification.actor.map(owner);
     Ok(view! {
         <li :hidden=$(if only_unread.get() { unread.get() / bit % 2u64 == 0u64 } else { false }) class="relative">
             // Marks it read, closes the popover, then opens the Company.
@@ -165,15 +182,19 @@ async fn notification_item(
                     if unread.get() / bit % 2u64 == 1u64 {
                         unread.set(unread.get() - bit);
                         count.decrement();
-                        mark_notification_read(index).await;
+                        mark_notification_read(id).await;
                     }
                 })
                 onclick="this.closest('[popover]').hidePopover()"
                 class=(format!("{} data-unread:bg-ink/2 data-unread:hover:bg-ink/5 p-3", button::ITEM))
             >
                 <span class="relative mt-px shrink-0">
-                    if let Some(actor) = actor {
-                        <img src=(actor.avatar) alt="" class="size-8 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
+                    if let Some(actor) = &actor {
+                        if let Some(avatar) = actor.avatar {
+                            <img src=(avatar) alt="" class="size-8 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
+                        } else {
+                            <span aria-hidden="true" class="text-soft flex size-8 shrink-0 items-center justify-center rounded-full bg-(--avatar-bg) font-medium outline-1 -outline-offset-1 outline-ink/10">(actor.initial())</span>
+                        }
                         if let Some(company) = company {
                             <span class="bg-muted ring-popover absolute -right-1 -bottom-1 flex size-4 shrink-0 items-center justify-center overflow-hidden rounded-[5px] shadow-[0px_0px_0px_1px_var(--border)] ring-2">
                                 company_logo(company: company, alt: String::new(), class: "size-[60%]")
@@ -187,16 +208,16 @@ async fn notification_item(
                 </span>
                 <span class="flex min-w-0 flex-1 flex-col gap-2 pr-4">
                     <span class="p-style text-soft block">
-                        if let Some(actor) = actor {
+                        if let Some(actor) = &actor {
                             <span class="text-foreground font-medium">(actor.name.as_str()) " "</span>
                         }
-                        (notification.message)
+                        (notification.message.as_str())
                     </span>
-                    if let Some(quote) = notification.quote {
+                    if let Some(quote) = notification.quote.as_deref() {
                         <span class="p-style border-line-strong text-soft block rounded-lg border bg-ink/3 px-3 py-2">(quote)</span>
                     }
                     <span class="caption-style text-subtle flex items-center gap-1.5">
-                        (notification.time)
+                        (notification.time.as_str())
                         if let Some(company) = company {
                             <span aria-hidden="true" class="bg-subtle size-0.5 rounded-full"></span>
                             (company.name.as_str())

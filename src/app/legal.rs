@@ -37,7 +37,7 @@ async fn privacy(cx: &Cx) -> Result<impl View> {
                     <li>"Your sessions: a cookie holding a random token, and on our side only a hash of it. A session ends " (session_days) " days after sign-in at the latest, or sooner when you sign out or stop using it."</li>
                     <li>"Your theme: a " <code>"theme"</code> " cookie saying light or dark, kept for a year once you pick one."</li>
                     <li>"Your sidebar: a " <code>"nav"</code> " cookie saying you hid it, kept for a year until you show it again."</li>
-                    <li>"What you add: Companies, their uploaded logos, and which Notifications have been read."</li>
+                    <li>"What you add: Companies, their uploaded logos, and which Notifications you have read."</li>
                     <li>"Attempt limits: your IP address, and the email you sign in with, are counted in memory to limit repeated sign-in, sign-up and demo attempts. They are not written to the database and are gone within an hour."</li>
                 </ul>
             )

@@ -10,8 +10,8 @@ use crate::features::{
     activities::{self, last_interaction},
     contacts,
     db::{WorkspaceId, in_workspace, pool},
-    deals,
-    users::DEMO_EMAIL,
+    deals, notifications,
+    users::{self, DEMO_EMAIL},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -193,12 +193,7 @@ pub struct Company {
     pub activity_days: u16,
 }
 
-/// A built-in Owner, for the pages still on the built-in data (Activities, Notifications).
-pub fn owner(name: &str) -> &'static Owner {
-    OWNERS.iter().find(|o| o.name == name).unwrap_or(&OWNERS[0])
-}
-
-/// A built-in Company, for the pages still on the built-in data.
+/// A built-in Company, as compiled in.
 pub fn builtin_company(id: &str) -> Option<&'static Company> {
     COMPANIES.iter().find(|c| c.id == id)
 }
@@ -886,6 +881,8 @@ pub async fn uploaded_logo(
 /// Seeds the Demo Workspace with the built-in Owners, as Members no password signs in as, and
 /// the built-in Companies and their Deals. Idempotent; [`crate::features::db::init`] runs it at startup.
 pub async fn seed_demo() -> sqlx::Result<()> {
+    // Before the transaction, so seeding holds one connection at a time.
+    let demo_user = users::demo_user().await?;
     let mut tx = pool().begin().await?;
     for o in OWNERS.iter() {
         sqlx::query(
@@ -931,6 +928,7 @@ pub async fn seed_demo() -> sqlx::Result<()> {
     deals::seed_demo(&mut tx).await?;
     contacts::seed_demo(&mut tx).await?;
     activities::seed_demo(&mut tx).await?;
+    notifications::seed_demo(&mut tx, demo_user).await?;
     tx.commit().await
 }
 
@@ -1585,7 +1583,7 @@ mod tests {
     #[test]
     fn every_company_owner_exists() {
         for company in COMPANIES.iter() {
-            assert_eq!(owner(&company.owner).name, company.owner);
+            assert!(OWNERS.iter().any(|o| o.name == company.owner));
         }
     }
 
@@ -1741,7 +1739,10 @@ mod tests {
             };
             let kept = rows(&f);
             assert!(!kept.is_empty(), "{team:?}");
-            assert!(kept.iter().all(|c| owner(&c.owner).team == Some(team)));
+            assert!(
+                kept.iter()
+                    .all(|c| owner_of(&OWNERS[..], &c.owner).team == Some(team))
+            );
             assert_eq!(f.active_count(), 1);
         }
         let all = rows(&Filters::default()).len();

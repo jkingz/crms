@@ -200,6 +200,7 @@ pub async fn demo_user() -> sqlx::Result<i64> {
 /// A signed-in User: the Current User of their own requests.
 #[derive(Clone)]
 pub struct User {
+    pub id: i64,
     pub name: String,
     pub email: String,
     /// The Workspace this session is looking at; the User is a Member of it.
@@ -226,8 +227,8 @@ impl User {
 /// The User a session token hash belongs to, while the session is neither idle past its expiry
 /// nor older than [`MAX_SESSION_DAYS`], and the User is still a Member of its Workspace.
 pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
-    let row: Option<(String, String, i64)> = sqlx::query_as(
-        "select u.name, u.email, s.workspace_id from sessions s
+    let row: Option<(i64, String, String, i64)> = sqlx::query_as(
+        "select u.id, u.name, u.email, s.workspace_id from sessions s
          join users u on u.id = s.user_id
          join memberships m on m.workspace_id = s.workspace_id and m.user_id = s.user_id
          where s.token_hash = $1 and s.expires_at > now()
@@ -237,7 +238,8 @@ pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
     .bind(MAX_SESSION_DAYS)
     .fetch_optional(pool())
     .await?;
-    Ok(row.map(|(name, email, workspace)| User {
+    Ok(row.map(|(id, name, email, workspace)| User {
+        id,
         name,
         email,
         workspace: WorkspaceId(workspace),

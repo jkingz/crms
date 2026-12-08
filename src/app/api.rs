@@ -19,11 +19,11 @@ use topcoat::{
 use crate::features::{
     activities::last_interaction,
     companies::{
-        Company, SCORE_CARDS, builtin_company, companies as stored, company_activity,
-        company_by_id, filter_companies, owner_contact, owner_role, owners, pipeline_health,
-        profile_accounts, profile_by_name, profile_totals,
+        Company, SCORE_CARDS, companies as stored, company_activity, company_by_id,
+        filter_companies, owner_contact, owner_role, owners, pipeline_health, profile_accounts,
+        profile_by_name, profile_totals,
     },
-    notifications::{NOTIFICATIONS, mark_all_read, mark_read, unread},
+    notifications::{mark_all_read, mark_read, notifications as stored_notifications},
     users::{self, User},
 };
 
@@ -127,7 +127,6 @@ async fn companies(cx: &Cx) -> Result<Json<Vec<CompanyRow>>> {
 
 path_param!(id);
 path_param!(name);
-path_param!(index);
 
 #[derive(Serialize)]
 struct Contact {
@@ -267,50 +266,55 @@ async fn owner_profile(cx: &Cx) -> Result<Json<OwnerProfile>> {
 
 #[derive(Serialize)]
 struct NotificationJson {
-    /// Its place in the list; mark it read at `/api/v1/notifications/{index}/read`.
-    index: usize,
+    /// Mark it read at `/api/v1/notifications/{id}/read`.
+    id: i64,
     /// An Owner name; alerts have none.
-    actor: Option<&'static str>,
-    company: &'static str,
-    company_name: Option<&'static str>,
-    message: &'static str,
-    quote: Option<&'static str>,
-    time: &'static str,
+    actor: Option<String>,
+    company: String,
+    company_name: Option<String>,
+    message: String,
+    quote: Option<String>,
+    time: String,
     unread: bool,
 }
 
 /// The Notifications popover's list, newest first.
 #[route(GET "/api/v1/notifications")]
 async fn notifications(cx: &Cx) -> Result<Json<Vec<NotificationJson>>> {
-    bearer_user(cx).await?;
-    let bits = unread();
+    let user = bearer_user(cx).await?;
+    let rows = stored(user.workspace).await?;
     Ok(Json(
-        NOTIFICATIONS
-            .iter()
-            .enumerate()
-            .map(|(index, n)| NotificationJson {
-                index,
+        stored_notifications(user.workspace, user.id)
+            .await?
+            .into_iter()
+            .map(|n| NotificationJson {
+                id: n.id,
                 actor: n.actor,
-                company: n.company,
-                company_name: builtin_company(n.company).map(|c| c.name.as_str()),
+                company_name: rows
+                    .iter()
+                    .find(|c| c.id == n.company_id)
+                    .map(|c| c.name.clone()),
+                company: n.company_id,
                 message: n.message,
                 quote: n.quote,
                 time: n.time,
-                unread: bits >> index & 1 == 1,
+                unread: n.unread,
             })
             .collect(),
     ))
 }
 
-/// Marks one Notification read; an unknown index is 404. The Demo User changes nothing.
-#[route(POST "/api/v1/notifications/{index}/read")]
+/// Marks one Notification read; an id the list doesn't hold is 404. The Demo User changes nothing.
+#[route(POST "/api/v1/notifications/{id}/read")]
 async fn read_notification(cx: &Cx) -> Result<StatusCode> {
     let user = bearer_user(cx).await?;
-    let Some(i) = index(cx).parse().ok().filter(|i| *i < NOTIFICATIONS.len()) else {
+    let listed = stored_notifications(user.workspace, user.id).await?;
+    let asked = id(cx).parse().ok();
+    let Some(n) = listed.iter().find(|n| Some(n.id) == asked) else {
         return Err(not_found().into());
     };
     if !user.is_demo() {
-        mark_read(i).await?;
+        mark_read(user.workspace, user.id, n.id).await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
@@ -318,8 +322,9 @@ async fn read_notification(cx: &Cx) -> Result<StatusCode> {
 /// Marks every Notification read. The Demo User changes nothing.
 #[route(POST "/api/v1/notifications/read")]
 async fn read_all_notifications(cx: &Cx) -> Result<StatusCode> {
-    if !bearer_user(cx).await?.is_demo() {
-        mark_all_read().await?;
+    let user = bearer_user(cx).await?;
+    if !user.is_demo() {
+        mark_all_read(user.workspace, user.id).await?;
     }
     Ok(StatusCode::NO_CONTENT)
 }
