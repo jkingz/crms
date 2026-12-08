@@ -12,13 +12,13 @@ use topcoat::{
 use crate::{
     app::{
         button, command_palette,
-        companies::company_logo,
+        companies::{company_logo, owner_avatar},
         detail, gate, header, sidebar,
         toolbar::{Choice, filter_menu},
     },
     features::{
         activities::{FeedFilters, Kind, filter_activities},
-        companies::{ACTIVITY_WINDOWS, Filters, OWNERS, company_by_id, format_date, owner},
+        companies::{ACTIVITY_WINDOWS, Filters, company_by_id, format_date, owner_of, owners},
         deals::with_company,
     },
 };
@@ -40,19 +40,35 @@ const HEAD: &str = "caption-style text-subtle border-border h-[38px] border-b px
 async fn activities(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let q = query_params::<ActivitiesQuery>(cx)?;
-    let f = FeedFilters::parse(q.owner.as_deref(), q.kind.as_deref(), q.window.as_deref());
+    let members = owners(user.workspace).await?;
+    let f = FeedFilters::parse(
+        q.owner.as_deref(),
+        q.kind.as_deref(),
+        q.window.as_deref(),
+        &members,
+    );
     let company = match q.company.as_deref() {
         Some(id) => company_by_id(user.workspace, id).await?,
         None => None,
     };
-    let rows = filter_activities(&f);
+    let rows: Vec<_> = filter_activities(user.workspace, &f)
+        .await?
+        .into_iter()
+        .map(|a| {
+            let owner = owner_of(&members, a.owner());
+            (a, owner)
+        })
+        .collect();
     let choice = |label: String, to: FeedFilters| -> Choice { (label, to.href(), to == f) };
     let owners: Vec<Choice> = std::iter::once(None)
-        .chain(OWNERS.iter().map(|o| Some(o.name.as_str())))
+        .chain(members.iter().map(|o| Some(o.name.as_str())))
         .map(|owner| {
             choice(
                 owner.unwrap_or("All Owners").to_owned(),
-                FeedFilters { owner, ..f },
+                FeedFilters {
+                    owner: owner.map(str::to_owned),
+                    ..f.clone()
+                },
             )
         })
         .collect();
@@ -61,13 +77,21 @@ async fn activities(cx: &Cx) -> Result<impl View> {
         .map(|kind| {
             choice(
                 kind.map_or("Any", Kind::label).to_owned(),
-                FeedFilters { kind, ..f },
+                FeedFilters { kind, ..f.clone() },
             )
         })
         .collect();
     let windows: Vec<Choice> = ACTIVITY_WINDOWS
         .into_iter()
-        .map(|window| choice(format!("{window} Days"), FeedFilters { window, ..f }))
+        .map(|window| {
+            choice(
+                format!("{window} Days"),
+                FeedFilters {
+                    window,
+                    ..f.clone()
+                },
+            )
+        })
         .collect();
     // The other pages' links (profile, palette, Notifications) open on the Companies table.
     let table = Filters::default();
@@ -106,7 +130,7 @@ async fn activities(cx: &Cx) -> Result<impl View> {
                             </tr>
                         </thead>
                         <tbody>
-                            for activity in rows.iter().copied() {
+                            for (activity, owner) in &rows {
                                 <tr class="hover:bg-card/60 transition-colors duration-150 ease-power3-out">
                                     <td class=(format!("{CELL} text-soft tabular-nums"))>(format_date(&activity.date()))</td>
                                     <td class=(CELL)>
@@ -120,14 +144,14 @@ async fn activities(cx: &Cx) -> Result<impl View> {
                                             class="hover:bg-ink/6 -mx-1.5 inline-flex items-center gap-2 rounded-full px-1.5 py-1 transition-colors duration-150 ease-power3-out outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                         >
                                             <span class="flex size-5 shrink-0 items-center justify-center">
-                                                company_logo(company: activity.company, alt: String::new(), class: "size-5")
+                                                company_logo(company: &activity.company, alt: String::new(), class: "size-5")
                                             </span>
                                             (activity.company.name.as_str())
                                         </a>
                                     </td>
                                     <td class=(CELL)>
                                         <span class="flex items-center gap-1.5">
-                                            <img src=(owner(activity.owner()).avatar) alt="" class="size-5 shrink-0 rounded-full bg-(--avatar-bg) outline-1 -outline-offset-1 outline-ink/10">
+                                            owner_avatar(owner: owner)
                                             (activity.owner())
                                         </span>
                                     </td>
