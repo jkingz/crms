@@ -8,7 +8,7 @@ use sqlx::{
     query::QueryAs,
 };
 
-use crate::features::{companies, notifications};
+use crate::features::companies;
 
 static POOL: OnceLock<PgPool> = OnceLock::new();
 
@@ -20,7 +20,7 @@ pub fn pool() -> &'static PgPool {
     POOL.get().expect("db::init ran at startup")
 }
 
-/// Migrates, seeds the Demo Workspace, then loads stored data. Call once, before serving.
+/// Migrates, seeds the Demo Workspace and drops ended sessions. Call once, before serving.
 #[expect(
     clippy::expect_used,
     reason = "a second init is a startup bug, not a runtime error"
@@ -30,7 +30,7 @@ pub async fn init(pool: PgPool) -> sqlx::Result<()> {
     POOL.set(pool).expect("db::init runs once");
     companies::seed_demo().await?;
     super::users::delete_ended_sessions().await?;
-    notifications::load().await
+    Ok(())
 }
 
 /// A Workspace's id. Pages get it from the Current User's session, never from the request.

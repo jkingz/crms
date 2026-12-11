@@ -150,5 +150,5 @@ _Avoid_: Interaction, touch, event
 ### Inbox
 
 **Notification**:
-A message to the Current User about a Company: a mention, Stage change, alert, update or invite.
+A message about a Company to its Workspace: a mention, Stage change, alert, update or invite. Each User reads it for themselves.
 _Avoid_: Alert (alert is one kind of Notification)

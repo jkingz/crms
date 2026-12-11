@@ -79,7 +79,7 @@ pub async fn companies_header(
                     >
                         icon(data: icons::SEARCH, attrs: attributes! { aria-hidden="true" class="size-3.5" })
                     </button>
-                    notifications(filters: filters)
+                    notifications(user: &user, filters: filters)
                     <a
                         (link_attrs(cx, profile, prefetch_mode(cx)))
                         aria-label=(format!("Open profile for {}", user.name))

@@ -1080,7 +1080,6 @@ mod tests {
 
     #[sqlx::test]
     async fn api_serves_detail_owner_and_notifications_and_persists_reads(db: sqlx::PgPool) {
-        use crate::features::notifications::{NOTIFICATIONS, load, unread};
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
         let token = api_token(&app).await;
@@ -1093,7 +1092,7 @@ mod tests {
             ("GET", "/api/v1/companies/apple"),
             ("GET", "/api/v1/owners/Noah%20Lee"),
             ("GET", "/api/v1/notifications"),
-            ("POST", "/api/v1/notifications/0/read"),
+            ("POST", "/api/v1/notifications/1/read"),
             ("POST", "/api/v1/notifications/read"),
         ] {
             let res = app.handle(request(method, path)).await;
@@ -1128,18 +1127,17 @@ mod tests {
 
         let list = json(app.handle(get("/api/v1/notifications")).await).await;
         let list = list.as_array().unwrap();
-        assert_eq!(list.len(), NOTIFICATIONS.len());
+        assert_eq!(list.len(), 7);
         assert_eq!(list[0]["unread"], true);
         assert_eq!(list[0]["company_name"], "Microsoft");
 
+        let first = format!("/api/v1/notifications/{}/read", list[0]["id"]);
         assert_eq!(
-            app.handle(post("/api/v1/notifications/0/read"))
-                .await
-                .status(),
+            app.handle(post(&first)).await.status(),
             StatusCode::NO_CONTENT
         );
         assert_eq!(
-            app.handle(post("/api/v1/notifications/99/read"))
+            app.handle(post("/api/v1/notifications/999/read"))
                 .await
                 .status(),
             StatusCode::NOT_FOUND
@@ -1148,15 +1146,19 @@ mod tests {
         assert_eq!(list[0]["unread"], false);
         assert_eq!(list[1]["unread"], true);
 
-        // Reads persist: reloading from Postgres keeps them.
         assert_eq!(
             app.handle(post("/api/v1/notifications/read"))
                 .await
                 .status(),
             StatusCode::NO_CONTENT
         );
-        load().await.unwrap();
-        assert_eq!(unread(), 0);
+        let list = json(app.handle(get("/api/v1/notifications")).await).await;
+        assert!(
+            list.as_array()
+                .unwrap()
+                .iter()
+                .all(|n| n["unread"] == false)
+        );
     }
 
     /// Signs in Ana through `/api/v1/auth`, signing her up first if needed, and returns the token.
