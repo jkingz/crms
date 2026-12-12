@@ -17,7 +17,7 @@ use crate::{
     },
     features::{
         companies::{
-            Company, Filters, Owner, companies, format_money, owner_contact, owner_role,
+            Company, Filters, Owner, OwnerDetails, companies, format_money, owner_details,
             profile_accounts, profile_totals,
         },
         db::WorkspaceId,
@@ -48,6 +48,16 @@ pub async fn owner_profile(
         _ => None,
     };
     let me = open && owner.is_none();
+    // The Current User's own come with their session.
+    let details = match &person {
+        Some(Person::Owner(o)) => owner_details(workspace, &o.name).await?,
+        Some(Person::CurrentUser(u)) => Some(OwnerDetails {
+            title: u.title.clone(),
+            email: u.email.clone(),
+            phone: None,
+        }),
+        None => None,
+    };
     let accounts = if open {
         profile_accounts(companies(workspace).await?, owner.as_deref())
     } else {
@@ -73,9 +83,9 @@ pub async fn owner_profile(
             close: close.clone(),
             close_label: "Close profile",
             width: "sm:w-[480px]",
-            if let Some(person) = person {
+            if let (Some(person), Some(details)) = (person, details) {
                 <div class="min-h-0 flex-1 overflow-y-auto">
-                    profile_body(person: person, me: me, accounts: accounts.clone(), filters: filters)
+                    profile_body(person: person, details: details, me: me, accounts: accounts.clone(), filters: filters)
                 </div>
             } else {
                 <div class="flex-1"></div>
@@ -94,17 +104,19 @@ pub async fn owner_profile(
 async fn profile_body(
     cx: &Cx,
     person: Person,
+    details: OwnerDetails,
     me: bool,
     accounts: Vec<Company>,
     filters: Filters,
 ) -> Result<impl View> {
-    // The Current User has no phone number; Owners have demo ones.
-    let (name, email, phone) = match &person {
-        Person::Owner(o) => {
-            let (email, phone) = owner_contact(&o.name);
-            (o.name.clone(), email, Some(phone))
-        }
-        Person::CurrentUser(u) => (u.name.clone(), u.email.clone(), None),
+    let OwnerDetails {
+        title,
+        email,
+        phone,
+    } = details;
+    let name = match &person {
+        Person::Owner(o) => o.name.clone(),
+        Person::CurrentUser(u) => u.name.clone(),
     };
     let initial = name
         .chars()
@@ -135,7 +147,7 @@ async fn profile_body(
             }
             <div class="flex min-w-0 flex-col gap-2">
                 <h2 class="truncate">(name.as_str())</h2>
-                <span class="caption-style text-soft block truncate">(owner_role(&name))</span>
+                <span class="caption-style text-soft block truncate">(title.as_str())</span>
             </div>
         </div>
 

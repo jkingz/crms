@@ -186,9 +186,9 @@ pub async fn demo_user() -> sqlx::Result<i64> {
              on conflict (email) do update set password_hash = excluded.password_hash
              returning id
          ), m as (
-             insert into memberships (workspace_id, user_id, role)
-             select w.id, u.id, 'member' from workspaces w, u where w.demo
-             on conflict do nothing
+             insert into memberships (workspace_id, user_id, role, title)
+             select w.id, u.id, 'member', 'Head of Sales' from workspaces w, u where w.demo
+             on conflict (workspace_id, user_id) do update set title = excluded.title
          )
          select id from u",
     )
@@ -203,6 +203,8 @@ pub struct User {
     pub id: i64,
     pub name: String,
     pub email: String,
+    /// What their own profile shows: their title in that Workspace, else their role.
+    pub title: String,
     /// The Workspace this session is looking at; the User is a Member of it.
     pub workspace: WorkspaceId,
 }
@@ -227,8 +229,9 @@ impl User {
 /// The User a session token hash belongs to, while the session is neither idle past its expiry
 /// nor older than [`MAX_SESSION_DAYS`], and the User is still a Member of its Workspace.
 pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
-    let row: Option<(i64, String, String, i64)> = sqlx::query_as(
-        "select u.id, u.name, u.email, s.workspace_id from sessions s
+    let row: Option<(i64, String, String, String, i64)> = sqlx::query_as(
+        "select u.id, u.name, u.email, coalesce(m.title, initcap(m.role)), s.workspace_id
+         from sessions s
          join users u on u.id = s.user_id
          join memberships m on m.workspace_id = s.workspace_id and m.user_id = s.user_id
          where s.token_hash = $1 and s.expires_at > now()
@@ -238,10 +241,11 @@ pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
     .bind(MAX_SESSION_DAYS)
     .fetch_optional(pool())
     .await?;
-    Ok(row.map(|(id, name, email, workspace)| User {
+    Ok(row.map(|(id, name, email, title, workspace)| User {
         id,
         name,
         email,
+        title,
         workspace: WorkspaceId(workspace),
     }))
 }

@@ -16,7 +16,8 @@ The compiled-in demo data stays, but only as the seed for the **Demo Workspace**
 ## Consequences
 
 - Neon Postgres stays the database, reached through `DATABASE_URL` (ADR 0002's reasons still hold: free plan doesn't expire, direct connection string for migrations).
-- The in-memory copy of stored rows goes: pages read Postgres on each request, so more than one instance can serve.
+- The in-memory copy of stored rows goes: pages read Postgres on each request, so more than one instance can serve. Still compiled in: the demo's avatar and logo files (their URLs change with each build), and, for every Workspace, the Score Cards and the fixed demo date.
+- Rate limits are still counted in each instance's memory.
 - Companies already added under ADR 0003 move into one Workspace owned by the earliest User, so nothing is lost; the M19 migration says so.
 - Sign-up creates a Workspace and starts its trial; joining someone else's needs an invite (M20).
 - `/api/v1` and the mobile app gain a Workspace on every request before mobile resumes.
