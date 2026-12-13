@@ -95,7 +95,7 @@ The database schema, drawn by a test from the migrated database (`src/erd.rs`):
 | Styling | Tailwind CSS v4 through Topcoat's `tailwind` feature; tokens in `styles.css` ([docs/design.md](docs/design.md)) |
 | Overlays | Native `<dialog>` and `popover`, animated with CSS; no JS UI library |
 | Browser code | TypeScript in `assets/*.ts`, compiled by `build.rs` |
-| Data | Neon Postgres through sqlx ([ADR 0002](docs/adr/0002-neon-postgres-stores-what-users-change.md)). Each Workspace's Companies, Owners, Deals, Contacts, Activities and Notifications are read from it on every request, and which Notifications are read is kept per User; the built-in data, compiled in, seeds the Demo Workspace at startup ([ADR 0005](docs/adr/0005-workspaces-keep-each-teams-data-apart.md)) |
+| Data | Neon Postgres through sqlx. Each Workspace's Companies, Owners, Deals, Contacts, Activities and Notifications are read from it on every request, and which Notifications are read is kept per User; the built-in data, compiled in, only seeds the Demo Workspace at startup (its avatar and logo files, the Score Cards and the fixed demo date are still compiled in), so more than one instance can serve ([ADR 0005](docs/adr/0005-workspaces-keep-each-teams-data-apart.md)) |
 | Auth | Email and password (Argon2id), cookie sessions storing only a SHA-256 of the token |
 | Hosting | Docker on Render, deployed on every merge to `main` |
 

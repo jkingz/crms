@@ -20,9 +20,10 @@ use crate::features::{
     activities::last_interaction,
     companies::{
         Company, SCORE_CARDS, companies as stored, company_activity, company_by_id,
-        filter_companies, owner_contact, owner_role, owners, pipeline_health, profile_accounts,
+        filter_companies, owner_details, owners, pipeline_health, profile_accounts,
         profile_by_name, profile_totals,
     },
+    db::WorkspaceId,
     notifications::{mark_all_read, mark_read, notifications as stored_notifications},
     users::{self, User},
 };
@@ -131,19 +132,24 @@ path_param!(name);
 #[derive(Serialize)]
 struct Contact {
     name: String,
-    role: &'static str,
+    role: String,
     email: String,
     phone: String,
 }
 
-fn contact(name: &str) -> Contact {
-    let (email, phone) = owner_contact(name);
-    Contact {
+/// Blank where there is nothing to show: no phone is stored, or the Owner has left.
+async fn contact(workspace: WorkspaceId, name: &str) -> Result<Contact> {
+    let (role, email, phone) = owner_details(workspace, name)
+        .await?
+        .map_or_else(Default::default, |d| {
+            (d.title, d.email, d.phone.unwrap_or_default())
+        });
+    Ok(Contact {
         name: name.to_owned(),
-        role: owner_role(name),
+        role,
         email,
         phone,
-    }
+    })
 }
 
 #[derive(Serialize)]
@@ -194,7 +200,7 @@ async fn company(cx: &Cx) -> Result<Json<CompanyDetail>> {
     let [discovery, evaluation, procurement] = pipeline_health(&c);
     let a = company_activity(&c);
     Ok(Json(CompanyDetail {
-        owner: contact(&c.owner),
+        owner: contact(workspace, &c.owner).await?,
         company: c.into(),
         pipeline_health: PipelineHealth {
             discovery,
@@ -253,7 +259,7 @@ async fn owner_profile(cx: &Cx) -> Result<Json<OwnerProfile>> {
     let accounts = profile_accounts(stored(workspace).await?, Some(&o.name));
     let (open_deals, pipeline_value, win_probability) = profile_totals(&accounts);
     Ok(Json(OwnerProfile {
-        contact: contact(&o.name),
+        contact: contact(workspace, &o.name).await?,
         totals: Totals {
             accounts: accounts.len(),
             open_deals,

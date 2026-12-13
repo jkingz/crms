@@ -16,8 +16,8 @@ use crate::{
     },
     features::{
         companies::{
-            Company, Filters, Owner, SCORE_CARDS, ScoreCard, company_activity, owner_contact,
-            owner_of, owners, pipeline_health,
+            Company, Filters, Owner, OwnerDetails, SCORE_CARDS, ScoreCard, company_activity,
+            owner_details, owner_of, owners, pipeline_health,
         },
         db::WorkspaceId,
     },
@@ -36,9 +36,12 @@ pub async fn company_detail(
     /// The Company's Workspace, whose Owners it names.
     workspace: WorkspaceId,
 ) -> Result<impl View> {
-    let owner = match &company {
-        Some(c) => Some(owner_of(&owners(workspace).await?, &c.owner)),
-        None => None,
+    let (owner, details) = match &company {
+        Some(c) => (
+            Some(owner_of(&owners(workspace).await?, &c.owner)),
+            owner_details(workspace, &c.owner).await?,
+        ),
+        None => (None, None),
     };
     Ok(view! {
         sheet(
@@ -51,7 +54,7 @@ pub async fn company_detail(
             width: "sm:w-[560px]",
             if let (Some(company), Some(owner)) = (&company, owner) {
                 <div class="min-h-0 flex-1 overflow-y-auto">
-                    detail_body(company: company, owner: owner, profile: filters.href_with_profile(&company.owner))
+                    detail_body(company: company, owner: owner, details: details, profile: filters.href_with_profile(&company.owner))
                 </div>
             } else {
                 <div class="flex-1"></div>
@@ -69,9 +72,10 @@ async fn detail_body(
     cx: &Cx,
     company: &Company,
     owner: Owner,
+    /// `None` once the Owner has left the Workspace.
+    details: Option<OwnerDetails>,
     profile: String,
 ) -> Result<impl View> {
-    let (email, phone) = owner_contact(&owner.name);
     let health = pipeline_health(company);
     let activity = company_activity(company);
     let stages = [
@@ -112,14 +116,18 @@ async fn detail_body(
                     owner_avatar(owner: &owner)
                     (owner.name.as_str())
                 </a>
-                <span class="flex items-center gap-1">
-                    icon(data: icons::MAIL_04, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
-                    (email)
-                </span>
-                <span class="flex items-center gap-1">
-                    icon(data: icons::PHONE, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
-                    (phone)
-                </span>
+                if let Some(details) = &details {
+                    <span class="flex items-center gap-1">
+                        icon(data: icons::MAIL_04, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
+                        (details.email.as_str())
+                    </span>
+                    if let Some(phone) = &details.phone {
+                        <span class="flex items-center gap-1">
+                            icon(data: icons::PHONE, attrs: attributes! { aria-hidden="true" class="text-soft size-3" })
+                            (phone.as_str())
+                        </span>
+                    }
+                }
             </div>
         )
 

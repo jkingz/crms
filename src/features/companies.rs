@@ -212,15 +212,6 @@ pub fn profile_by_name(owners: &[Owner], name: &str) -> Option<Owner> {
     owners.iter().find(|o| o.name == name).cloned()
 }
 
-/// Demo roles: anyone not an Owner (a Current User) is Head of Sales, every third Owner a senior one.
-pub fn owner_role(name: &str) -> &'static str {
-    match OWNERS.iter().position(|o| o.name == name) {
-        None => "Head of Sales",
-        Some(i) if i % 3 == 0 => "Senior Account Executive",
-        Some(_) => "Account Executive",
-    }
-}
-
 /// The Companies on a profile, by Pipeline Value: an Owner's, or every one for the Current User
 /// (`None`).
 pub fn profile_accounts(rows: Vec<Company>, owner: Option<&str>) -> Vec<Company> {
@@ -539,14 +530,6 @@ pub async fn company_by_id(workspace: WorkspaceId, id: &str) -> sqlx::Result<Opt
     Ok(companies(workspace).await?.into_iter().find(|c| c.id == id))
 }
 
-/// Demo email and phone, derived from the Owner's place in [`OWNERS`].
-pub fn owner_contact(name: &str) -> (String, String) {
-    let i = OWNERS.iter().position(|o| o.name == name).unwrap_or(0);
-    let email = format!("{}@crm.com", name.to_lowercase().replacen(' ', ".", 1));
-    let phone = format!("+1 (202) {:03}-{:04}", 199 + i, (5520 + i * 37) % 10_000);
-    (email, phone)
-}
-
 /// Pipeline Health: Discovery, Evaluation and Procurement percents, derived from Win Probability.
 pub fn pipeline_health(company: &Company) -> [u8; 3] {
     let p = f64::from(company.win_probability);
@@ -787,11 +770,6 @@ const MAX_NEW_OPEN_DEALS: u64 = 100;
 /// The table's row selection is a 64-bit mask, so it holds 64 Companies at most.
 pub const MAX_COMPANIES: usize = 64;
 
-/// Held across an add, so two at once can't take the same id or pass the 64-row cap.
-// shortcut: a lock in this process, which is right only while one instance serves; use a
-// transaction-level advisory lock if it scales out.
-static ADDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
 /// A Workspace's Companies: the added ones, newest first, then the seeded built-in ones in their
 /// order. Uploaded logo bytes stay in Postgres; `/logos/{id}` serves them.
 pub async fn companies(workspace: WorkspaceId) -> sqlx::Result<Vec<Company>> {
@@ -859,6 +837,36 @@ pub async fn owners(workspace: WorkspaceId) -> sqlx::Result<Vec<Owner>> {
         .collect())
 }
 
+/// What an Owner Profile and the Company Detail show about an Owner, besides their name and avatar.
+pub struct OwnerDetails {
+    pub title: String,
+    pub email: String,
+    pub phone: Option<String>,
+}
+
+/// `None` for a name that isn't one of the Workspace's Owners, such as one who has left.
+pub async fn owner_details(
+    workspace: WorkspaceId,
+    name: &str,
+) -> sqlx::Result<Option<OwnerDetails>> {
+    let row: Option<(String, String, Option<String>)> = in_workspace(
+        "select coalesce(m.title, initcap(m.role)), coalesce(m.contact_email, u.email), m.phone
+         from memberships m join users u on u.id = m.user_id
+         where m.workspace_id = $1 and u.name = $2 and u.email <> $3
+         order by m.created_at, u.id limit 1",
+        workspace,
+    )
+    .bind(name)
+    .bind(DEMO_EMAIL)
+    .fetch_optional(pool())
+    .await?;
+    Ok(row.map(|(title, email, phone)| OwnerDetails {
+        title,
+        email,
+        phone,
+    }))
+}
+
 /// An uploaded logo of the Workspace's Company: (content type, bytes).
 pub async fn uploaded_logo(
     workspace: WorkspaceId,
@@ -884,20 +892,33 @@ pub async fn seed_demo() -> sqlx::Result<()> {
     // Before the transaction, so seeding holds one connection at a time.
     let demo_user = users::demo_user().await?;
     let mut tx = pool().begin().await?;
-    for o in OWNERS.iter() {
+    for (i, o) in OWNERS.iter().enumerate() {
+        // Made up, like the rest of the demo: every third Owner is a senior one.
+        let title = if i % 3 == 0 {
+            "Senior Account Executive"
+        } else {
+            "Account Executive"
+        };
+        let email = format!("{}@crm.com", o.name.to_lowercase().replacen(' ', ".", 1));
+        let phone = format!("+1 (202) {:03}-{:04}", 199 + i, (5520 + i * 37) % 10_000);
         sqlx::query(
             "with u as (
                  insert into users (name, email, password_hash) values ($1, $2, '!')
                  on conflict (email) do update set password_hash = excluded.password_hash
                  returning id
              )
-             insert into memberships (workspace_id, user_id, role, team)
-             select w.id, u.id, 'member', $3 from workspaces w, u where w.demo
-             on conflict do nothing",
+             insert into memberships
+                 (workspace_id, user_id, role, team, title, contact_email, phone)
+             select w.id, u.id, 'member', $3, $4, $5, $6 from workspaces w, u where w.demo
+             on conflict (workspace_id, user_id) do update set title = excluded.title,
+                 contact_email = excluded.contact_email, phone = excluded.phone",
         )
         .bind(&o.name)
         .bind(format!("{}@owners.crms.invalid", slugify(&o.name)))
         .bind(o.team.map(Team::slug))
+        .bind(title)
+        .bind(email)
+        .bind(phone)
         .execute(&mut *tx)
         .await?;
     }
@@ -956,8 +977,21 @@ pub async fn add_company(
     workspace: WorkspaceId,
     input: NewCompany,
 ) -> sqlx::Result<Result<Company, &'static str>> {
-    let _adding = ADDING.lock().await;
-    let n = company_count(workspace).await?;
+    // Read first, so an add holds one connection at a time.
+    let owners = owners(workspace).await?;
+    let mut tx = pool().begin().await?;
+    // Held until commit, on any instance: two adds at once can't take the same id or pass the cap.
+    sqlx::query("select pg_advisory_xact_lock($1)")
+        .bind(workspace.0)
+        .execute(&mut *tx)
+        .await?;
+    let (n,): (i64,) = in_workspace(
+        "select count(*) from companies where workspace_id = $1",
+        workspace,
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let n = usize::try_from(n).unwrap_or(0);
     if n >= MAX_COMPANIES {
         return Ok(Err("The table is full."));
     }
@@ -967,13 +1001,12 @@ pub async fn add_company(
         if slug.is_empty() { "company" } else { &slug },
         n + 1
     );
-    let (company, logo) = match build(id, input, &owners(workspace).await?) {
+    let (company, logo) = match build(id, input, &owners) {
         Ok(built) => built,
         Err(message) => return Ok(Err(message)),
     };
     let tags: Vec<_> = company.tags.iter().map(|t| t.label()).collect();
     let (logo_type, logo) = logo.unzip();
-    let mut tx = pool().begin().await?;
     sqlx::query(
         "insert into companies (workspace_id, id, name, tags, owner, win_probability,
              interaction_date, interaction_type, logo_type, logo)
@@ -1989,6 +2022,29 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn two_adds_at_once_take_different_ids(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let ana = users::sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let ws = workspace_of(ana).await;
+        let add = || {
+            add_company(
+                ws,
+                NewCompany {
+                    name: "Acme".into(),
+                    ..NewCompany::default()
+                },
+            )
+        };
+        let (a, b) = tokio::join!(add(), add());
+        let mut ids = [a.unwrap().unwrap().id, b.unwrap().unwrap().id];
+        ids.sort();
+        assert_eq!(ids, ["acme-1", "acme-2"]);
+    }
+
+    #[sqlx::test]
     async fn the_demo_workspace_holds_the_built_in_companies_and_owners(db: sqlx::PgPool) {
         crate::features::db::init(db).await.unwrap();
         // Seeding again changes nothing.
@@ -2031,6 +2087,33 @@ mod tests {
             "United Airlines"
         );
         assert!(company_by_id(demo, "nope").await.unwrap().is_none());
+        let details = |ws, name| async move {
+            let d = owner_details(ws, name).await.unwrap()?;
+            Some((d.title, d.email, d.phone))
+        };
+        assert_eq!(
+            details(demo, "Noah Lee").await,
+            Some((
+                "Senior Account Executive".to_owned(),
+                "noah.lee@crm.com".to_owned(),
+                Some("+1 (202) 214-6075".to_owned())
+            ))
+        );
+        assert_eq!(
+            details(demo, "James Taylor").await.unwrap().0,
+            "Account Executive"
+        );
+        // A real Member shows their own email and role, and no made-up phone, even under a
+        // built-in Owner's name.
+        let noah = users::sign_up("Noah Lee", "noah@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            details(workspace_of(noah).await, "Noah Lee").await,
+            Some(("Admin".to_owned(), "noah@example.com".to_owned(), None))
+        );
+        assert_eq!(details(demo, "Nobody").await, None);
         // No password signs in as a built-in Owner.
         assert!(
             users::sign_in("noah-lee@owners.crms.invalid", "!")
@@ -2047,9 +2130,6 @@ mod tests {
             "/?profile=Noah%20Lee"
         );
         assert!(profile_by_name(&OWNERS[..], "nope").is_none());
-        assert_eq!(owner_role("Sarah Nguyen"), "Senior Account Executive");
-        assert_eq!(owner_role("James Taylor"), "Account Executive");
-        assert_eq!(owner_role("Ana"), "Head of Sales");
         // The Current User's profile covers every Company, largest Pipeline Value first.
         let all = profile_accounts(COMPANIES.to_vec(), None);
         assert_eq!(all.len(), COMPANIES.len());
@@ -2070,14 +2150,7 @@ mod tests {
 
     #[test]
     fn detail_numbers() {
-        // OWNERS[15], and Pipeline Health and activity on Apple (82%, 6 deals).
-        assert_eq!(
-            owner_contact("Noah Lee"),
-            (
-                "noah.lee@crm.com".to_owned(),
-                "+1 (202) 214-6075".to_owned()
-            )
-        );
+        // Pipeline Health and activity on Apple (82%, 6 deals).
         let apple = builtin_company("apple").unwrap();
         assert_eq!(pipeline_health(apple), [31, 53, 31]);
         let a = company_activity(apple);
