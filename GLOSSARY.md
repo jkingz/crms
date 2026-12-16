@@ -104,7 +104,7 @@ A reviewer's rating of a Company on one dimension (such as business or technical
 _Avoid_: Rating, review
 
 **Company Detail**:
-The sheet that slides in over the table with one Company's account summary, Pipeline Health, activity and Score Cards. Opened by `?company=<id>`.
+The sheet that slides in over the table with one Company's account summary, Pipeline Health, activity and Score Cards, where a Member also edits or deletes it. Opened by `?company=<id>`.
 _Avoid_: Drawer, side panel, modal
 
 **New Company**:

@@ -967,6 +967,8 @@ pub struct NewCompany {
     pub interaction_type: String,
     /// Content type and bytes, when a file was chosen.
     pub logo: Option<(String, Vec<u8>)>,
+    /// The edit form's Remove logo; a chosen file wins over it.
+    pub remove_logo: bool,
 }
 
 /// Validates and stores a new Company in the Workspace. A blank name, a bad logo or a full table
@@ -985,8 +987,10 @@ pub async fn add_company(
         .bind(workspace.0)
         .execute(&mut *tx)
         .await?;
-    let (n,): (i64,) = in_workspace(
-        "select count(*) from companies where workspace_id = $1",
+    // The next id suffix is past the highest, not the count: a delete would repeat one.
+    let (n, last): (i64, i64) = in_workspace(
+        "select count(*), coalesce(max(substring(id from '-([0-9]+)$')::bigint), 0)
+         from companies where workspace_id = $1",
         workspace,
     )
     .fetch_one(&mut *tx)
@@ -999,7 +1003,7 @@ pub async fn add_company(
     let id = format!(
         "{}-{}",
         if slug.is_empty() { "company" } else { &slug },
-        n + 1
+        last + 1
     );
     let (company, logo) = match build(id, input, &owners) {
         Ok(built) => built,
@@ -1034,6 +1038,67 @@ pub async fn add_company(
     .await?;
     tx.commit().await?;
     Ok(Ok(company))
+}
+
+/// Changes a Company of the Workspace by the New Company form's rules. `false` means the
+/// Workspace has no such Company. The id stays, as do its Deals, which give Open Deals and Pipeline
+/// Value, so the edit form sends neither. A logo changes only with a new file or Remove logo.
+// shortcut: Stages beyond the first are dropped, and Last Interaction shows only while the Company
+// has no Activity; the form can give a Company neither yet, so revisit with Log an Activity (#125).
+pub async fn update_company(
+    workspace: WorkspaceId,
+    id: &str,
+    input: NewCompany,
+) -> sqlx::Result<Result<bool, &'static str>> {
+    let Some(current) = company_by_id(workspace, id).await? else {
+        return Ok(Ok(false));
+    };
+    let mut owners = owners(workspace).await?;
+    // An Owner who has left stays unless another is chosen.
+    if input.owner == current.owner {
+        owners.push(owner_of(&owners, &current.owner));
+    }
+    let remove_logo = input.remove_logo && input.logo.is_none();
+    let (company, logo) = match build(current.id, input, &owners) {
+        Ok(built) => built,
+        Err(message) => return Ok(Err(message)),
+    };
+    let tags: Vec<_> = company.tags.iter().map(|t| t.label()).collect();
+    let (logo_type, logo) = logo.unzip();
+    let updated: Option<(String,)> = in_workspace(
+        "update companies set name = $3, tags = $4, owner = $5, win_probability = $6,
+             interaction_date = $7::date, interaction_type = $8,
+             logo_type = case when $9 then null else coalesce($10, logo_type) end,
+             logo = case when $9 then null else coalesce($11, logo) end
+         where workspace_id = $1 and id = $2 returning id",
+        workspace,
+    )
+    .bind(company.id)
+    .bind(company.name)
+    .bind(tags)
+    .bind(company.owner)
+    .bind(i16::from(company.win_probability))
+    .bind(company.last_interaction.date)
+    .bind(company.last_interaction.label)
+    .bind(remove_logo)
+    .bind(logo_type)
+    .bind(logo)
+    .fetch_optional(pool())
+    .await?;
+    Ok(Ok(updated.is_some()))
+}
+
+/// Deletes a Company of the Workspace; its Deals, Contacts, Activities and Notifications go with
+/// it (`on delete cascade`). `false` means the Workspace has no such Company.
+pub async fn delete_company(workspace: WorkspaceId, id: &str) -> sqlx::Result<bool> {
+    let deleted: Option<(String,)> = in_workspace(
+        "delete from companies where workspace_id = $1 and id = $2 returning id",
+        workspace,
+    )
+    .bind(id)
+    .fetch_optional(pool())
+    .await?;
+    Ok(deleted.is_some())
 }
 
 #[derive(sqlx::FromRow)]
@@ -1928,6 +1993,7 @@ mod tests {
                 interaction_date: "2026-08-15".into(),
                 interaction_type: "Demo".into(),
                 logo: Some(("image/png".into(), vec![1, 2, 3])),
+                remove_logo: false,
             },
         )
         .await
@@ -2042,6 +2108,137 @@ mod tests {
         let mut ids = [a.unwrap().unwrap().id, b.unwrap().unwrap().id];
         ids.sort();
         assert_eq!(ids, ["acme-1", "acme-2"]);
+    }
+
+    #[sqlx::test]
+    async fn edit_and_delete_touch_only_that_workspaces_company(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let ana = users::sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let ben = users::sign_up("Ben", "ben@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let (a, b) = (workspace_of(ana).await, workspace_of(ben).await);
+        let new = |name: &str| NewCompany {
+            name: name.into(),
+            open_deals: "1".into(),
+            pipeline_value: "500".into(),
+            logo: Some(("image/png".into(), vec![1])),
+            ..NewCompany::default()
+        };
+        for (ws, name) in [(a, "Acme"), (a, "Acme"), (b, "Acme")] {
+            add_company(ws, new(name)).await.unwrap().unwrap();
+        }
+        let edit = |name: &str| NewCompany {
+            name: name.into(),
+            segment: "SMB".into(),
+            ..NewCompany::default()
+        };
+
+        // Ben can't reach the id only Ana has.
+        assert_eq!(
+            update_company(b, "acme-2", edit("Mine")).await.unwrap(),
+            Ok(false)
+        );
+        assert!(!delete_company(b, "acme-2").await.unwrap());
+        assert_eq!(
+            company_by_id(a, "acme-2").await.unwrap().unwrap().name,
+            "Acme"
+        );
+
+        assert_eq!(
+            update_company(a, "acme-1", edit(" ")).await.unwrap(),
+            Err("Enter a company name.")
+        );
+        assert_eq!(
+            update_company(a, "acme-1", edit("Zed")).await.unwrap(),
+            Ok(true)
+        );
+        let zed = company_by_id(a, "acme-1").await.unwrap().unwrap();
+        assert_eq!(
+            (
+                &zed.name[..],
+                zed.tags[0],
+                zed.open_deals,
+                zed.pipeline_value,
+                zed.logo
+            ),
+            ("Zed", Tag::Segment(Segment::Smb), 1, 500, Logo::Uploaded)
+        );
+        let remove = NewCompany {
+            remove_logo: true,
+            ..edit("Zed")
+        };
+        update_company(a, "acme-1", remove).await.unwrap().unwrap();
+        assert!(uploaded_logo(a, "acme-1").await.unwrap().is_none());
+
+        // Deleting takes the Company's dependent rows, and only in Ana's Workspace.
+        sqlx::raw_sql(
+            "insert into contacts (workspace_id, company_id, name, title, email, phone)
+                 select workspace_id, id, 'C', 't', 'e', 'p' from companies where id = 'acme-1';
+             insert into activities (workspace_id, company_id, kind, label, date)
+                 select workspace_id, id, 'Call', 'Demo', current_date from companies where id = 'acme-1';
+             insert into notifications (workspace_id, company_id, message, time)
+                 select workspace_id, id, 'm', 'now' from companies where id = 'acme-1';
+             insert into read_notifications (user_id, notification_id)
+                 select m.user_id, n.id from notifications n
+                 join memberships m using (workspace_id) join companies c
+                     on c.workspace_id = n.workspace_id and c.id = n.company_id
+                 where c.id = 'acme-1';",
+        )
+        .execute(pool())
+        .await
+        .unwrap();
+        assert!(delete_company(a, "acme-1").await.unwrap());
+        for table in ["deals", "contacts", "activities", "notifications"] {
+            let left: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "select count(*) from {table} where workspace_id = $1 and company_id = 'acme-1'"
+            )))
+            .bind(a.0)
+            .fetch_one(pool())
+            .await
+            .unwrap();
+            assert_eq!(left, 0, "{table}");
+        }
+        assert!(company_by_id(b, "acme-1").await.unwrap().is_some());
+        // Ana's read mark went with her Notification; Ben's rows stay.
+        let left: (i64, i64, i64, i64) = sqlx::query_as(
+            "select (select count(*) from contacts), (select count(*) from activities),
+                    (select count(*) from notifications where workspace_id = $1),
+                    (select count(*) from read_notifications r join notifications n
+                        on n.id = r.notification_id where n.workspace_id = $1)",
+        )
+        .bind(b.0)
+        .fetch_one(pool())
+        .await
+        .unwrap();
+        // The demo's built-in rows are in contacts and activities too.
+        let demo = demo_workspace().await.unwrap();
+        let demo_rows: (i64, i64) = sqlx::query_as(
+            "select (select count(*) from contacts where workspace_id = $1),
+                    (select count(*) from activities where workspace_id = $1)",
+        )
+        .bind(demo.0)
+        .fetch_one(pool())
+        .await
+        .unwrap();
+        assert_eq!(
+            (left.0 - demo_rows.0, left.1 - demo_rows.1, left.2, left.3),
+            (1, 1, 1, 1)
+        );
+
+        // With acme-2 left, the next add doesn't take its id.
+        delete_company(a, "acme-2").await.unwrap();
+        add_company(a, new("Acme")).await.unwrap().unwrap();
+        add_company(a, new("Acme")).await.unwrap().unwrap();
+        delete_company(a, "acme-1").await.unwrap();
+        assert_eq!(
+            add_company(a, new("Acme")).await.unwrap().unwrap().id,
+            "acme-3"
+        );
     }
 
     #[sqlx::test]

@@ -64,6 +64,18 @@ pub fn ghost_sm() -> String {
     format!("{BASE} text-subtle hover:bg-ink/6 hover:text-foreground {SM}")
 }
 
+/// Destructive, `size="sm"`.
+pub fn danger_sm() -> String {
+    format!("{BASE} text-danger hover:bg-ink/6 {SM}")
+}
+
+/// Destructive, `size="lg"`: the button that confirms a delete.
+pub fn danger_lg() -> String {
+    format!(
+        "{BASE} shadow-raised bg-secondary text-danger hover:bg-muted {LG} [--busy:var(--danger)]"
+    )
+}
+
 /// `variant="subtle" size="sm"`.
 pub fn subtle_sm() -> String {
     format!("{BASE} shadow-raised bg-border text-foreground hover:bg-muted {SM}")

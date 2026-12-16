@@ -97,7 +97,7 @@ async fn deals(cx: &Cx) -> Result<impl View> {
             </section>
         </main>
         command_palette::command_palette(filters: table.clone(), demo: user.is_demo(), workspace: user.workspace)
-        detail::company_detail(company: company, filters: table.clone(), close: f.href(), workspace: user.workspace)
+        detail::company_detail(company: company, filters: table.clone(), close: f.href(), workspace: user.workspace, demo: user.is_demo())
     })
 }
 

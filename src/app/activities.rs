@@ -168,6 +168,6 @@ async fn activities(cx: &Cx) -> Result<impl View> {
             </section>
         </main>
         command_palette::command_palette(filters: table.clone(), demo: user.is_demo(), workspace: user.workspace)
-        detail::company_detail(company: company, filters: table.clone(), close: here.clone(), workspace: user.workspace)
+        detail::company_detail(company: company, filters: table.clone(), close: here.clone(), workspace: user.workspace, demo: user.is_demo())
     })
 }
