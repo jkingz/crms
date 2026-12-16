@@ -104,7 +104,7 @@ A reviewer's rating of a Company on one dimension (such as business or technical
 _Avoid_: Rating, review
 
 **Company Detail**:
-The sheet that slides in over the table with one Company's account summary, Pipeline Health, activity and Score Cards, where a Member also edits or deletes it. Opened by `?company=<id>`.
+The sheet that slides in over the table with one Company's account summary, Pipeline Health, activity and Score Cards, where a Member also adds a Deal to it, edits it or deletes it. Opened by `?company=<id>`.
 _Avoid_: Drawer, side panel, modal
 
 **New Company**:
@@ -122,8 +122,12 @@ _Avoid_: Date range, recency filter
 ### Deals
 
 **Deal**:
-One sale in progress with a Company: a name, a value, a Win Probability, a close date, a Phase and an Owner.
+One sale in progress with a Company: a name, a value, a Win Probability, a close date, a Phase and an Owner. A Deal not given its own Win Probability or Owner (the ones New Company creates) follows the Company's.
 _Avoid_: Opportunity, oppty
+
+**New Deal**:
+The dialog, opened from the Company Detail, that adds a Deal to that Company: name, value, Win Probability, close date, Phase and Owner.
+_Avoid_: Create form, add dialog
 
 **Phase**:
 Where a Deal is in the pipeline: Discovery, Evaluation and Procurement are open; Won and Lost are closed. Not a Stage.

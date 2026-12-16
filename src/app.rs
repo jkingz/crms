@@ -1311,6 +1311,108 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn a_member_adds_and_moves_a_deal_and_nobody_else_can(db: sqlx::PgPool) {
+        use crate::features::{companies::company_by_id, db::WorkspaceId, deals};
+        crate::features::db::init(db.clone()).await.unwrap();
+        let app = routes(assets());
+        let sign_up = |body: &'static str| app.handle(form("/sign-up", body));
+        let ana = cookie(&sign_up("name=Ana&email=ana%40example.com&password=correct+horse").await);
+        let ben =
+            cookie(&sign_up("name=Ben&email=ben%40example.com&password=battery+staple").await);
+        let ws = WorkspaceId(
+            sqlx::query_scalar(
+                "select workspace_id from memberships m join users u on u.id = m.user_id
+                 where u.email = 'ana@example.com'",
+            )
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        );
+        let acme = crate::features::companies::add_company(
+            ws,
+            crate::features::companies::NewCompany {
+                name: "Acme".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let add = "company=acme-1&name=Big+one&value=5000&win=80&date=2026-10-01&phase=Discovery&owner=Ana";
+        let status = |path: &'static str, body: &'static str, who: String| {
+            let res = app.handle(with(form(path, body), &who));
+            async { res.await.status() }
+        };
+
+        // Ben's own Owner, so only the Company is another Workspace's.
+        let theirs = "company=acme-1&name=x&value=1&win=1&date=2026-10-01&phase=Won&owner=Ben";
+        assert_eq!(
+            status("/deals", theirs, ben.clone()).await,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            status("/deals", add, ana.clone()).await,
+            StatusCode::SEE_OTHER
+        );
+        let bad = "company=acme-1&name=x&value=-1&win=80&date=2026-02-31&phase=Discovery&owner=Ana";
+        assert_eq!(
+            status("/deals", bad, ana.clone()).await,
+            StatusCode::BAD_REQUEST
+        );
+        let added = deals::deals(ws).await.unwrap();
+        let deal = added.iter().find(|d| d.name == "Big one").unwrap();
+        assert_eq!(
+            (deal.value, deal.win_probability(), &deal.owner[..]),
+            (5000, 80, "Ana")
+        );
+        let company = company_by_id(ws, &acme.id).await.unwrap().unwrap();
+        assert_eq!(
+            (company.open_deals, company.pipeline_value),
+            (acme.open_deals + 1, 5000)
+        );
+
+        let path: &'static str = format!("/deals/{}/phase", deal.id).leak();
+        assert_eq!(status(path, "phase=Won", ben).await, StatusCode::NOT_FOUND);
+        assert_eq!(
+            status(path, "phase=Won", ana.clone()).await,
+            StatusCode::SEE_OTHER
+        );
+        let company = company_by_id(ws, &acme.id).await.unwrap().unwrap();
+        assert_eq!(
+            (company.open_deals, company.pipeline_value),
+            (acme.open_deals, 0)
+        );
+        // The close date's quarter, which counts it as Won.
+        let res = app
+            .handle(with(request("GET", "/forecast?quarter=2026-Q4"), &ana))
+            .await;
+        let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("$5,000"));
+        // Past the last quarter the Forecast offers.
+        let late = "company=acme-1&name=x&value=1&win=1&date=2028-01-01&phase=Won&owner=Ana";
+        assert_eq!(
+            status("/deals", late, ana.clone()).await,
+            StatusCode::BAD_REQUEST
+        );
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        assert_eq!(
+            status("/deals", add, demo.clone()).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            status(path, "phase=Lost", demo).await,
+            StatusCode::FORBIDDEN
+        );
+        let won = deals::deals(ws).await.unwrap();
+        assert!(
+            won.iter()
+                .any(|d| d.name == "Big one" && d.phase == deals::Phase::Won)
+        );
+    }
+
+    #[sqlx::test]
     async fn the_demo_user_cannot_edit_or_delete_a_company(db: sqlx::PgPool) {
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());
