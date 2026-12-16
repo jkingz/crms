@@ -30,7 +30,8 @@ mod welcome;
 
 use crate::features::companies::{
     Filters, MAX_COMPANIES, NewCompany, Owner, add_company, companies, companies_csv,
-    filter_companies, keep_selected, owners, profile_by_name, selected_ids, uploaded_logo,
+    delete_company, filter_companies, keep_selected, owners, profile_by_name, selected_ids,
+    update_company, uploaded_logo,
 };
 use topcoat::{
     Result,
@@ -136,13 +137,15 @@ async fn root(cx: &Cx, slot: Slot<'_>) -> Result<impl View> {
                 topcoat::font::link(font: INTER_DISPLAY)
                 <script src=(asset!("../assets/button.js"))></script>
                 <script src=(asset!("../assets/shell.js"))></script>
+                <script src=(asset!("../assets/new-company.js"))></script>
                 topcoat::runtime::script()
                 topcoat::dev::script()
             </head>
-            // Esc closes an open sheet through its close link, so it navigates like a click.
+            // Esc closes an open sheet through its close link, so it navigates like a click; with a
+            // modal dialog open over it, Esc closes only the dialog.
             <body
                 class="relative z-0 font-sans antialiased"
-                onkeydown="if (event.key === 'Escape') document.querySelector('[role=dialog]:not([inert]) [data-close]')?.click()"
+                onkeydown="if (event.key === 'Escape' && !document.querySelector('dialog:modal')) document.querySelector('[role=dialog]:not([inert]) [data-close]')?.click()"
             >
                 (slot)
             </body>
@@ -236,7 +239,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
         </main>
         // Outside `main`, so an open sheet making `main` inert leaves the palette usable.
         command_palette::command_palette(filters: filters.clone(), demo: demo, workspace: workspace)
-        detail::company_detail(company: company, filters: filters.clone(), close: filters.href(), workspace: workspace)
+        detail::company_detail(company: company, filters: filters.clone(), close: filters.href(), workspace: workspace, demo: demo)
         profile::owner_profile(person: profile, filters: filters, workspace: workspace)
     })
 }
@@ -244,12 +247,22 @@ async fn home(cx: &Cx) -> Result<impl View> {
 /// Adds a Company from the New Company form, then shows the table with the same filters.
 /// The form already checks the name and logo; this refuses what slips past it with a 400.
 #[route(POST "/companies", with(BodyLimit::max(3 * 1024 * 1024)))]
-async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
+async fn create_company(cx: &Cx, form: Multipart) -> Result<SeeOther> {
     // The Demo User is read-only: the Demo Workspace is shared by every visitor.
     let user = gate::signed_in(cx).await?;
     if user.is_demo() {
         return Err(forbidden().into());
     }
+    add_company(user.workspace, company_form(form).await?)
+        .await?
+        .map_err(bad_request)?;
+    Ok(see_other(
+        filters(cx, &owners(user.workspace).await?)?.href(),
+    ))
+}
+
+/// The New Company and edit forms' fields.
+async fn company_form(mut form: Multipart) -> Result<NewCompany> {
     let mut input = NewCompany::default();
     while let Some(field) = form.next_field().await? {
         let name = field.name().unwrap_or_default().to_owned();
@@ -273,18 +286,51 @@ async fn create_company(cx: &Cx, mut form: Multipart) -> Result<SeeOther> {
             "win" => input.win_probability = value,
             "date" => input.interaction_date = value,
             "type" => input.interaction_type = value,
+            "remove_logo" => input.remove_logo = true,
             _ => {}
         }
     }
-    add_company(user.workspace, input)
-        .await?
-        .map_err(bad_request)?;
-    Ok(see_other(
-        filters(cx, &owners(user.workspace).await?)?.href(),
-    ))
+    Ok(input)
+}
+
+/// The page an edit or delete was made from; [`auth::safe_next`] checks it.
+#[query_params(error = bad_request)]
+struct NextQuery {
+    next: Option<String>,
 }
 
 path_param!(id);
+
+/// Saves the Company Detail's edit form.
+#[route(POST "/companies/{id}", with(BodyLimit::max(3 * 1024 * 1024)))]
+async fn edit_company(cx: &Cx, form: Multipart) -> Result<SeeOther> {
+    let user = gate::signed_in(cx).await?;
+    if user.is_demo() {
+        return Err(forbidden().into());
+    }
+    let next = query_params::<NextQuery>(cx)?.next.as_deref();
+    let found = update_company(user.workspace, id(cx), company_form(form).await?)
+        .await?
+        .map_err(bad_request)?;
+    if !found {
+        return Err(not_found().into());
+    }
+    Ok(see_other(auth::safe_next(next)))
+}
+
+/// Deletes a Company, confirmed on the Company Detail.
+#[route(POST "/companies/{id}/delete")]
+async fn remove_company(cx: &Cx) -> Result<SeeOther> {
+    let user = gate::signed_in(cx).await?;
+    if user.is_demo() {
+        return Err(forbidden().into());
+    }
+    if !delete_company(user.workspace, id(cx)).await? {
+        return Err(not_found().into());
+    }
+    let next = query_params::<NextQuery>(cx)?.next.as_deref();
+    Ok(see_other(auth::safe_next(next)))
+}
 
 /// An uploaded logo of the Current User's Workspace. Sandboxed so an SVG opened on its own
 /// can't run script on this origin.
@@ -1260,6 +1306,27 @@ mod tests {
         req.headers_mut()
             .insert(header::COOKIE, cookie.parse().unwrap());
         req
+    }
+
+    #[sqlx::test]
+    async fn the_demo_user_cannot_edit_or_delete_a_company(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        for path in ["/companies/apple", "/companies/apple/delete"] {
+            let mut req = with(form(path, ""), &demo);
+            req.headers_mut().insert(
+                header::CONTENT_TYPE,
+                "multipart/form-data; boundary=x".parse().unwrap(),
+            );
+            let res = app.handle(req).await;
+            assert_eq!(res.status(), StatusCode::FORBIDDEN, "{path}");
+        }
+        let workspace = crate::features::db::demo_workspace().await.unwrap();
+        let apple = crate::features::companies::company_by_id(workspace, "apple")
+            .await
+            .unwrap();
+        assert!(apple.is_some());
     }
 
     #[sqlx::test]

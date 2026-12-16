@@ -1,4 +1,4 @@
-// The New Company dialog's browser-only parts: logo preview, drop and checks,
+// The New Company and edit dialogs' browser-only parts: logo preview, drop and checks,
 // the live initial, the Win Probability readout, and reset on close.
 const LOGO_TYPES = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
 const HINT = "PNG, JPG, WebP or SVG up to 2 MB. You can also drop a file here.";
@@ -9,15 +9,24 @@ function crmsLogo(input: HTMLInputElement): void {
   const preview = zone.querySelector("img")!;
   const file = input.files?.[0];
   URL.revokeObjectURL(preview.src);
+  // The edit dialog's saved logo and its hidden Remove logo box.
+  const current = zone.dataset.current;
+  const removed = zone.querySelector<HTMLInputElement>("[name=remove_logo]");
   let error: string | null = null;
   if (file && !LOGO_TYPES.includes(file.type)) error = "Use a PNG, JPG, WebP or SVG image.";
   else if (file && file.size > 2 * 1024 * 1024) error = "Keep the image under 2 MB.";
   if (error || !file) {
     // An invalid file is dropped; any earlier choice goes with it.
     input.value = "";
-    preview.removeAttribute("src");
-    delete zone.dataset.hasLogo;
+    if (current && !removed?.checked) {
+      preview.src = current;
+      zone.dataset.hasLogo = "";
+    } else {
+      preview.removeAttribute("src");
+      delete zone.dataset.hasLogo;
+    }
   } else {
+    if (removed) removed.checked = false;
     preview.src = URL.createObjectURL(file);
     zone.dataset.hasLogo = "";
   }
@@ -29,6 +38,8 @@ function crmsLogo(input: HTMLInputElement): void {
 function crmsLogoRemove(button: HTMLButtonElement): void {
   const input = button.closest("[data-logo]")!.querySelector<HTMLInputElement>("input[type=file]")!;
   input.value = "";
+  const removed = button.closest("[data-logo]")!.querySelector<HTMLInputElement>("[name=remove_logo]");
+  if (removed) removed.checked = true;
   crmsLogo(input);
 }
 

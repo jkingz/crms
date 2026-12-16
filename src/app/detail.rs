@@ -12,12 +12,13 @@ use crate::{
     app::{
         button,
         companies::{company_logo, owner_avatar, sparkline, tag_chip},
+        new_company::{DIALOG, new_company},
         sheet::{FOOTER, sheet},
     },
     features::{
         companies::{
             Company, Filters, Owner, OwnerDetails, SCORE_CARDS, ScoreCard, company_activity,
-            owner_details, owner_of, owners, pipeline_health,
+            encode, owner_details, owner_of, owners, pipeline_health,
         },
         db::WorkspaceId,
     },
@@ -35,14 +36,28 @@ pub async fn company_detail(
     close: String,
     /// The Company's Workspace, whose Owners it names.
     workspace: WorkspaceId,
+    /// The Demo User can't edit or delete.
+    demo: bool,
 ) -> Result<impl View> {
+    let members = match &company {
+        Some(_) => owners(workspace).await?,
+        None => Vec::new(),
+    };
     let (owner, details) = match &company {
         Some(c) => (
-            Some(owner_of(&owners(workspace).await?, &c.owner)),
+            Some(owner_of(&members, &c.owner)),
             owner_details(workspace, &c.owner).await?,
         ),
         None => (None, None),
     };
+    let editable = company.clone().filter(|_| !demo);
+    // What Edit saves, and the page to come back to: this one with the Company Detail open.
+    let edit = editable.map(|c| {
+        let sep = if close.contains('?') { '&' } else { '?' };
+        let here = format!("{close}{sep}company={}", encode(&c.id));
+        (c, here)
+    });
+    let can_edit = edit.is_some();
     Ok(view! {
         sheet(
             id: "company-detail",
@@ -59,11 +74,50 @@ pub async fn company_detail(
             } else {
                 <div class="flex-1"></div>
             }
-            // Nothing on Company Detail is editable yet, so the footer only closes it.
             <div class=(FOOTER)>
-                <a (link_attrs(cx, close, prefetch_mode(cx))) class=(format!("{} ml-auto", button::subtle_sm()))>"Close"</a>
+                if can_edit {
+                    <button type="button" commandfor="delete-company" command="show-modal" class=(button::danger_sm())>"Delete"</button>
+                }
+                <div class="ml-auto flex items-center gap-2">
+                    <a (link_attrs(cx, close.clone(), prefetch_mode(cx))) class=(button::subtle_sm())>"Close"</a>
+                    if can_edit {
+                        <button type="button" commandfor="edit-company" command="show-modal" class=(button::primary_sm())>"Edit"</button>
+                    }
+                </div>
             </div>
         )
+        if let Some((company, here)) = edit {
+            delete_dialog(company: company.clone(), next: close.clone())
+            new_company(filters: filters.clone(), edit: Some((company, here)), owners: members, full: false)
+        }
+    })
+}
+
+/// Asks before deleting a Company; `next` is the page to show after.
+#[component]
+async fn delete_dialog(cx: &Cx, company: Company, next: String) -> Result<impl View> {
+    let action = format!(
+        "/companies/{}/delete?next={}",
+        encode(&company.id),
+        encode(&next)
+    );
+    Ok(view! {
+        <dialog
+            id="delete-company"
+            aria-labelledby="delete-company-title"
+            aria-describedby="delete-company-description"
+            closedby="any"
+            class=(format!("{DIALOG} max-w-[420px]"))
+        >
+            <div class="flex flex-col gap-2 px-6 py-5">
+                <h2 id="delete-company-title" class="h2-style break-words">"Delete " (company.name.as_str()) "?"</h2>
+                <p id="delete-company-description" class="text-soft">"Its Deals, Contacts, Activities and Notifications are deleted too. This can't be undone."</p>
+            </div>
+            <form method="post" action=(action) class="border-line-strong flex items-center justify-end gap-2 border-t px-6 py-4">
+                <button type="button" commandfor="delete-company" command="close" autofocus="autofocus" class=(button::secondary_lg())>"Cancel"</button>
+                <button type="submit" data-busy="true" class=(button::danger_lg())>"Delete Company"</button>
+            </form>
+        </dialog>
     })
 }
 
