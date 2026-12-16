@@ -50,7 +50,7 @@ use topcoat::{
     },
     runtime::RuntimeLayer,
     tailwind,
-    view::{View, view},
+    view::{View, ViewExt, view},
 };
 
 /// The body font, a variable Geist (latin subset), served from `fonts/`.
@@ -213,6 +213,7 @@ async fn home(cx: &Cx) -> Result<impl View> {
     let count = rows.len();
     let workspace = user.workspace;
     let demo = user.is_demo();
+    // Boxed to keep the stack small: debug builds overflow the 2 MB test threads without it.
     Ok(view! {
         <main inert=(company.is_some() || profile.is_some()) class="flex h-dvh max-w-full overflow-hidden">
             sidebar::sidebar(filters: filters.clone(), current: "Companies", workspace: workspace, demo: demo)
@@ -241,7 +242,8 @@ async fn home(cx: &Cx) -> Result<impl View> {
         command_palette::command_palette(filters: filters.clone(), demo: demo, workspace: workspace)
         detail::company_detail(company: company, filters: filters.clone(), close: filters.href(), workspace: workspace, demo: demo)
         profile::owner_profile(person: profile, filters: filters, workspace: workspace)
-    })
+    }
+    .boxed())
 }
 
 /// Adds a Company from the New Company form, then shows the table with the same filters.
