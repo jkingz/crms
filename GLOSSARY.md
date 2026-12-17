@@ -144,7 +144,7 @@ _Avoid_: Projection, quota
 ### People at Companies
 
 **Contact**:
-A person at one Company: name, job title, email and phone. Listed at `/contacts`.
+A person at one Company: name, job title, email and phone; only the name is required. Listed at `/contacts`, where a Member adds and edits them in a sheet opened by `?contact=new` or `?contact=<id>`.
 _Avoid_: Lead, person, stakeholder
 
 **Activity**:

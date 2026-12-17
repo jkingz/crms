@@ -17,7 +17,7 @@ document.addEventListener(
     const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
     if (!(link instanceof HTMLAnchorElement)) return;
     const query = new URL(link.href).searchParams;
-    if (query.has("company") || query.has("profile")) sheetOpener = link.getAttribute("href");
+    if (query.has("company") || query.has("profile") || query.has("contact")) sheetOpener = link.getAttribute("href");
   },
   true,
 );
