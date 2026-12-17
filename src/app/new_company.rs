@@ -322,7 +322,7 @@ async fn section(cx: &Cx, title: &'static str, #[default] child: Child<'_>) -> R
 
 /// A field: a label over its control.
 #[component]
-async fn field(
+pub(super) async fn field(
     cx: &Cx,
     label: &'static str,
     id: String,
@@ -337,7 +337,7 @@ async fn field(
 }
 
 #[component]
-async fn select(
+pub(super) async fn select(
     cx: &Cx,
     id: String,
     name: &'static str,

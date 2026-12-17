@@ -7,7 +7,7 @@ use sqlx::PgConnection;
 use crate::features::{
     companies::{
         COMPANIES, Company, Owner, Segment, TODAY, Tag, companies, day_number, encode, iso_date,
-        today,
+        owners, today,
     },
     db::{WorkspaceId, in_workspace, pool},
 };
@@ -53,26 +53,25 @@ impl Phase {
 
 #[derive(Clone, Debug)]
 pub struct Deal {
+    pub id: i64,
     pub company: Company,
     pub name: String,
     pub value: u64,
     /// The close date as days since 1970-01-01.
     pub close_day: i64,
     pub phase: Phase,
+    pub owner: String,
+    /// The Win Probability while the Deal is open.
+    pub estimate: u8,
 }
 
 impl Deal {
-    /// The Company's Owner.
-    pub fn owner(&self) -> &str {
-        &self.company.owner
-    }
-
-    /// Percent, 0 to 100: the Company's for an open Deal, 100 if Won, 0 if Lost.
+    /// Percent, 0 to 100: the estimate for an open Deal, 100 if Won, 0 if Lost.
     pub fn win_probability(&self) -> u8 {
         match self.phase {
             Phase::Won => 100,
             Phase::Lost => 0,
-            _ => self.company.win_probability,
+            _ => self.estimate,
         }
     }
 }
@@ -112,6 +111,9 @@ fn build(companies: &[Company]) -> Vec<Deal> {
         let n = u64::from(c.open_deals);
         for (i, value) in shares(c.pipeline_value, n).enumerate() {
             out.push(Deal {
+                id: 0,
+                owner: c.owner.clone(),
+                estimate: c.win_probability,
                 company: c.clone(),
                 name: NAMES[i % NAMES.len()].to_owned(),
                 value,
@@ -121,6 +123,9 @@ fn build(companies: &[Company]) -> Vec<Deal> {
         }
         let won = ci % 2 == 0;
         out.push(Deal {
+            id: 0,
+            owner: c.owner.clone(),
+            estimate: c.win_probability,
             company: c.clone(),
             name: "First contract".to_owned(),
             value: c.pipeline_value.checked_div(n).unwrap_or(0).max(25_000),
@@ -188,11 +193,107 @@ pub async fn add_open_deals(
     Ok(())
 }
 
+/// The New Deal dialog's fields, as sent.
+#[derive(Default, serde::Deserialize)]
+pub struct NewDeal {
+    pub company: String,
+    pub name: String,
+    pub value: String,
+    pub win: String,
+    pub date: String,
+    pub phase: String,
+    pub owner: String,
+}
+
+/// Adds a Deal to a Company of the Workspace. `false` means the Workspace has no such Company.
+pub async fn add_deal(
+    workspace: WorkspaceId,
+    input: NewDeal,
+) -> sqlx::Result<Result<bool, &'static str>> {
+    let name = input.name.trim();
+    if !(1..=120).contains(&name.chars().count()) {
+        return Ok(Err("Enter a Deal name of up to 120 characters."));
+    }
+    // The cap keeps a column's total well inside u64.
+    let Some(value) = input
+        .value
+        .parse::<f64>()
+        .ok()
+        .filter(|v| (0.0..=1e12).contains(v))
+    else {
+        return Ok(Err("Enter a value of 0 or more."));
+    };
+    let Some(win) = input.win.parse::<u8>().ok().filter(|w| *w <= 100) else {
+        return Ok(Err("Enter a Win Probability from 0 to 100."));
+    };
+    // Round-tripped, so a day the month doesn't have is refused here and not by Postgres.
+    // Only the Forecast's quarters, so no Deal is left out of it.
+    let day = day_number(&input.date).filter(|d| iso_date(*d) == input.date);
+    if !day.is_some_and(|d| Quarter::choices().iter().any(|q| q.contains(d))) {
+        return Ok(Err("Enter a close date the Forecast covers."));
+    }
+    let Some(phase) = Phase::parse(&input.phase) else {
+        return Ok(Err("Choose a Phase."));
+    };
+    if !owners(workspace)
+        .await?
+        .iter()
+        .any(|o| o.name == input.owner)
+    {
+        return Ok(Err("Choose an Owner."));
+    }
+    let added: Option<(i64,)> = in_workspace(
+        "insert into deals (workspace_id, company_id, name, value, phase, close_date,
+             owner, win_probability)
+         select workspace_id, id, $3, $4, $5, $6::date, $7, $8
+         from companies where workspace_id = $1 and id = $2
+         returning id",
+        workspace,
+    )
+    .bind(input.company)
+    .bind(name)
+    .bind(value.round() as i64)
+    .bind(phase.label())
+    .bind(input.date)
+    .bind(input.owner)
+    .bind(i16::from(win))
+    .fetch_optional(pool())
+    .await?;
+    Ok(Ok(added.is_some()))
+}
+
+/// Moves a Deal to another Phase. `false` means the Workspace has no such Deal.
+pub async fn move_deal(workspace: WorkspaceId, id: i64, phase: &str) -> sqlx::Result<bool> {
+    let Some(phase) = Phase::parse(phase) else {
+        return Ok(false);
+    };
+    let moved: Option<(i64,)> = in_workspace(
+        "update deals set phase = $3 where workspace_id = $1 and id = $2 returning id",
+        workspace,
+    )
+    .bind(id)
+    .bind(phase.label())
+    .fetch_optional(pool())
+    .await?;
+    Ok(moved.is_some())
+}
+
 /// A Workspace's Deals, newest first; the seeded ones in built order.
 pub async fn deals(workspace: WorkspaceId) -> sqlx::Result<Vec<Deal>> {
     let companies = companies(workspace).await?;
-    let rows: Vec<(String, String, i64, String, i64)> = in_workspace(
-        "select company_id, name, value, phase, (close_date - date '1970-01-01')::bigint
+    #[expect(clippy::type_complexity, reason = "one row, read once, right here")]
+    let rows: Vec<(
+        i64,
+        String,
+        String,
+        i64,
+        String,
+        i64,
+        Option<String>,
+        Option<i16>,
+    )> = in_workspace(
+        "select id, company_id, name, value, phase, (close_date - date '1970-01-01')::bigint,
+                owner, win_probability
          from deals where workspace_id = $1 order by created_at desc, id",
         workspace,
     )
@@ -200,15 +301,23 @@ pub async fn deals(workspace: WorkspaceId) -> sqlx::Result<Vec<Deal>> {
     .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(company, name, value, phase, close_day)| {
-            Some(Deal {
-                company: companies.iter().find(|c| c.id == company)?.clone(),
-                name,
-                value: u64::try_from(value).unwrap_or(0),
-                close_day,
-                phase: Phase::parse(&phase)?,
-            })
-        })
+        .filter_map(
+            |(id, company, name, value, phase, close_day, owner, estimate)| {
+                let company = companies.iter().find(|c| c.id == company)?.clone();
+                Some(Deal {
+                    id,
+                    owner: owner.unwrap_or_else(|| company.owner.clone()),
+                    estimate: estimate
+                        .and_then(|p| u8::try_from(p).ok())
+                        .unwrap_or(company.win_probability),
+                    company,
+                    name,
+                    value: u64::try_from(value).unwrap_or(0),
+                    close_day,
+                    phase: Phase::parse(&phase)?,
+                })
+            },
+        )
         .collect())
 }
 
@@ -219,7 +328,7 @@ pub async fn filter_deals(
     segment: Option<Segment>,
 ) -> sqlx::Result<Vec<Deal>> {
     let mut rows = deals(workspace).await?;
-    rows.retain(|d| owner.is_none_or(|o| d.owner() == o));
+    rows.retain(|d| owner.is_none_or(|o| d.owner == o));
     rows.retain(|d| segment.is_none_or(|s| d.company.tags.contains(&Tag::Segment(s))));
     Ok(rows)
 }
@@ -325,6 +434,15 @@ impl Quarter {
         [now.offset(-1), now, now.offset(1), now.offset(2)]
     }
 
+    /// The first and last close dates the Forecast covers.
+    pub fn date_range() -> (String, String) {
+        let [first, .., last] = Quarter::choices();
+        (
+            iso_date(first.start()),
+            iso_date(last.offset(1).start() - 1),
+        )
+    }
+
     /// Reads `?quarter=`; anything but a choice falls back to the current quarter.
     pub fn parse(slug: Option<&str>) -> Self {
         Quarter::choices()
@@ -397,7 +515,7 @@ fn forecast_of(
         .filter_map(|o| {
             let mine: Vec<_> = deals
                 .iter()
-                .filter(|d| d.owner() == o.name && quarter.contains(d.close_day))
+                .filter(|d| d.owner == o.name && quarter.contains(d.close_day))
                 .collect();
             let open = mine.iter().filter(|d| d.phase.is_open());
             let row = ForecastRow {
@@ -558,7 +676,7 @@ mod tests {
         );
 
         let noah = filter_deals(ws, Some("Noah Lee"), None).await.unwrap();
-        assert!(!noah.is_empty() && noah.iter().all(|d| d.owner() == "Noah Lee"));
+        assert!(!noah.is_empty() && noah.iter().all(|d| d.owner == "Noah Lee"));
         let smb = filter_deals(ws, None, Some(Segment::Smb)).await.unwrap();
         assert!(!smb.is_empty());
         assert!(
@@ -636,7 +754,7 @@ mod tests {
             for r in &rows {
                 let mine: Vec<_> = demo()
                     .iter()
-                    .filter(|d| d.owner() == r.owner && quarter.contains(d.close_day))
+                    .filter(|d| d.owner == r.owner && quarter.contains(d.close_day))
                     .collect();
                 let open: u64 = mine
                     .iter()

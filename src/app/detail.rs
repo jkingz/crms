@@ -12,6 +12,7 @@ use crate::{
     app::{
         button,
         companies::{company_logo, owner_avatar, sparkline, tag_chip},
+        deals::new_deal,
         new_company::{DIALOG, new_company},
         sheet::{FOOTER, sheet},
     },
@@ -81,6 +82,7 @@ pub async fn company_detail(
                 <div class="ml-auto flex items-center gap-2">
                     <a (link_attrs(cx, close.clone(), prefetch_mode(cx))) class=(button::subtle_sm())>"Close"</a>
                     if can_edit {
+                        <button type="button" commandfor="new-deal" command="show-modal" class=(button::subtle_sm())>"Add Deal"</button>
                         <button type="button" commandfor="edit-company" command="show-modal" class=(button::primary_sm())>"Edit"</button>
                     }
                 </div>
@@ -88,6 +90,7 @@ pub async fn company_detail(
         )
         if let Some((company, here)) = edit {
             delete_dialog(company: company.clone(), next: close.clone())
+            new_deal(company: company.clone(), owners: members.clone(), next: here.clone())
             new_company(filters: filters.clone(), edit: Some((company, here)), owners: members, full: false)
         }
     })
