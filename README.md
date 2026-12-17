@@ -40,7 +40,7 @@ Track the Companies you sell to, run the pipeline from a Deals Board, forecast t
 | <img src="docs/media/command-palette.png" alt="Command palette filtering Company names" width="440"> | **Command palette.** ⌘K / Ctrl+K finds any Company and opens it. |
 | <img src="docs/media/mobile-companies.png" alt="Companies table at 390 pixels wide" width="200"> | **Works at 390 px.** Every screen is checked at 1440 and 390 wide against [docs/design.md](docs/design.md): filters move into a sheet, the Deals Board scrolls sideways. |
 
-Also: Contacts and Activities pages, Notifications with unread counts, New Company with logo upload, editing and deleting a Company, adding a Deal and moving it between Phases, adding and editing Contacts, light and dark themes, email and password sign-in, and a one-click read-only demo from the landing page.
+Also: Contacts and Activities pages, Notifications with unread counts, New Company with logo upload, editing and deleting a Company, adding a Deal and moving it between Phases, adding and editing Contacts, logging Activities, light and dark themes, email and password sign-in, and a one-click read-only demo from the landing page.
 
 <details>
 <summary>Landing page</summary>

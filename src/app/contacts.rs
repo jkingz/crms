@@ -3,7 +3,6 @@
 use topcoat::{
     Result,
     context::Cx,
-    icon::icon,
     metadata::Metadata,
     router::{
         content::Form,
@@ -11,7 +10,7 @@ use topcoat::{
         page, path_param, query_params, route,
     },
     runtime::{link_attrs, prefetch_mode},
-    view::{View, attributes, component, view},
+    view::{View, component, view},
 };
 
 use crate::{
@@ -19,7 +18,7 @@ use crate::{
         auth, button, command_palette,
         companies::company_logo,
         detail, gate, header,
-        new_company::{INPUT, SELECT, field},
+        new_company::{INPUT, company_select, field},
         sheet::{FOOTER, sheet},
         sidebar,
         toolbar::{Choice, filter_menu},
@@ -274,19 +273,7 @@ async fn contact_form(
             <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-5">
                 field(label: "Name", id: "contact-name".to_owned(), <input id="contact-name" name="name" required="required" pattern=".*\\S.*" maxlength="120" value=(name) autocomplete="off" class=(INPUT)>)
                 field(label: "Title", id: "contact-title-field".to_owned(), <input id="contact-title-field" name="title" maxlength="120" value=(title) autocomplete="off" class=(INPUT)>)
-                // Not new_company::select: two Companies can share a name, so the value is the id.
-                field(
-                    label: "Company",
-                    id: "contact-company".to_owned(),
-                    <div class="relative">
-                        <select id="contact-company" name="company" class=(SELECT)>
-                            for c in companies {
-                                <option value=(c.id.as_str()) selected=(c.id == company)>(c.name.as_str())</option>
-                            }
-                        </select>
-                        icon(data: icons::CHEVRON_DOWN, attrs: attributes! { aria-hidden="true" class="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-(--chevron)" })
-                    </div>
-                )
+                field(label: "Company", id: "contact-company".to_owned(), company_select(id: "contact-company", companies: companies, selected: company))
                 field(label: "Email", id: "contact-email".to_owned(), <input id="contact-email" name="email" type="email" pattern="[^@]+@[^@.]+(\\.[^@.]+)+" maxlength="254" value=(email) autocomplete="off" class=(INPUT)>)
                 field(label: "Phone", id: "contact-phone".to_owned(), <input id="contact-phone" name="phone" type="tel" maxlength="40" value=(phone) autocomplete="off" class=(format!("{INPUT} tabular-nums"))>)
             </div>

@@ -790,7 +790,7 @@ pub async fn companies(workspace: WorkspaceId) -> sqlx::Result<Vec<Company>> {
          left join lateral (
              select date, label from activities
              where workspace_id = c.workspace_id and company_id = c.id
-             order by date desc, id limit 1
+             order by date desc, id desc limit 1
          ) a on true
          where c.workspace_id = $1 order by c.created_at desc, c.id desc",
         workspace,

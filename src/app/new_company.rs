@@ -336,6 +336,28 @@ pub(super) async fn field(
     })
 }
 
+/// A select of Companies by id, since two can share a name.
+#[component]
+pub(super) async fn company_select(
+    cx: &Cx,
+    id: &'static str,
+    companies: Vec<Company>,
+    /// The chosen Company's id; any other value leaves the first one chosen.
+    #[default]
+    selected: String,
+) -> Result<impl View> {
+    Ok(view! {
+        <div class="relative">
+            <select id=(id) name="company" class=(SELECT)>
+                for c in companies {
+                    <option value=(c.id.as_str()) selected=(c.id == selected)>(c.name.as_str())</option>
+                }
+            </select>
+            icon(data: icons::CHEVRON_DOWN, attrs: attributes! { aria-hidden="true" class="pointer-events-none absolute top-1/2 right-3 size-3 -translate-y-1/2 text-(--chevron)" })
+        </div>
+    })
+}
+
 #[component]
 pub(super) async fn select(
     cx: &Cx,

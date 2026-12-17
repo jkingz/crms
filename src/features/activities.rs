@@ -89,7 +89,7 @@ fn build(companies: &[Company]) -> Vec<Activity> {
 pub async fn seed_demo(tx: &mut PgConnection) -> sqlx::Result<()> {
     let activities = build(&COMPANIES[..]);
     let column = |f: fn(&Activity) -> String| activities.iter().map(f).collect::<Vec<_>>();
-    // In feed order, so ties on a date keep it.
+    // In reverse feed order: on one date the feed shows the last inserted first.
     sqlx::query(
         "insert into activities (workspace_id, company_id, kind, label, date)
          select w.id, a.company_id, a.kind, a.label, a.date::date
@@ -99,7 +99,7 @@ pub async fn seed_demo(tx: &mut PgConnection) -> sqlx::Result<()> {
          where w.demo and not exists (
              select 1 from activities x where x.workspace_id = w.id and x.company_id = a.company_id
          )
-         order by a.n",
+         order by a.n desc",
     )
     .bind(column(|a| a.company.id.clone()))
     .bind(column(|a| a.kind.label().to_owned()))
@@ -110,12 +110,56 @@ pub async fn seed_demo(tx: &mut PgConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// A Workspace's Activities, newest first.
+/// The Log Activity form's fields, as sent.
+#[derive(serde::Deserialize)]
+pub struct ActivityInput {
+    pub company: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub label: String,
+    pub date: String,
+}
+
+/// Logs an Activity with a Company of the Workspace. `false` means the Workspace has no such
+/// Company.
+pub async fn log_activity(
+    workspace: WorkspaceId,
+    input: ActivityInput,
+) -> sqlx::Result<Result<bool, &'static str>> {
+    let Some(kind) = Kind::parse(&input.kind) else {
+        return Ok(Err("Choose a Call, Email, Meeting or Note."));
+    };
+    if !INTERACTION_TYPES.contains(&input.label.as_str()) {
+        return Ok(Err("Choose what it was about."));
+    }
+    // Round-tripped, so a day the month doesn't have is refused here and not by Postgres. Days
+    // since it are a u16, which also refuses a date after today.
+    let day = day_number(&input.date).filter(|d| iso_date(*d) == input.date);
+    if !day.is_some_and(|d| u16::try_from(today() - d).is_ok()) {
+        return Ok(Err("Enter a date up to today."));
+    }
+    let logged: Option<(i64,)> = in_workspace(
+        "insert into activities (workspace_id, company_id, kind, label, date)
+         select workspace_id, id, $3, $4, $5::date
+         from companies where workspace_id = $1 and id = $2
+         returning id",
+        workspace,
+    )
+    .bind(input.company)
+    .bind(kind.label())
+    .bind(input.label)
+    .bind(input.date)
+    .fetch_optional(pool())
+    .await?;
+    Ok(Ok(logged.is_some()))
+}
+
+/// A Workspace's Activities, newest first; on one date, the last logged comes first.
 pub async fn activities(workspace: WorkspaceId) -> sqlx::Result<Vec<Activity>> {
     let companies = companies(workspace).await?;
     let rows: Vec<(String, String, String, String)> = in_workspace(
         "select company_id, kind, label, date::text from activities
-         where workspace_id = $1 order by date desc, id",
+         where workspace_id = $1 order by date desc, id desc",
         workspace,
     )
     .fetch_all(pool())
