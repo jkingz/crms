@@ -1285,13 +1285,13 @@ mod tests {
         serde_json::from_slice(&body).unwrap()
     }
 
-    fn form(path: &str, body: &'static str) -> topcoat::router::request::Request {
+    fn form(path: &str, body: impl Into<Body>) -> topcoat::router::request::Request {
         let mut req = request("POST", path);
         req.headers_mut().insert(
             header::CONTENT_TYPE,
             "application/x-www-form-urlencoded".parse().unwrap(),
         );
-        *req.body_mut() = Body::from(body);
+        *req.body_mut() = body.into();
         req
     }
 
@@ -1513,6 +1513,125 @@ mod tests {
         assert!(open.contains("Edit Contact") && open.contains("value=\"Wile E.\""));
         let shown = html("/contacts?contact=new".into(), demo).await;
         assert!(!shown.contains("contact-name") && !shown.contains("Add Contact"));
+    }
+
+    #[sqlx::test]
+    async fn a_member_logs_an_activity_and_nobody_else_can(db: sqlx::PgPool) {
+        use crate::features::{
+            activities::{Kind, activities},
+            companies::{Filters, NewCompany, add_company, companies, filter_companies},
+        };
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let sign_up = |body: &'static str| app.handle(form("/sign-up", body));
+        let ana = cookie(&sign_up("name=Ana&email=ana%40example.com&password=correct+horse").await);
+        let ben =
+            cookie(&sign_up("name=Ben&email=ben%40example.com&password=battery+staple").await);
+        let (ws, bens) = (
+            workspace_of("ana@example.com").await,
+            workspace_of("ben@example.com").await,
+        );
+        // Ids acme-1 and Ben's initech-1; Acme was last heard from 75 days before "today".
+        for (workspace, name) in [(ws, "Acme"), (bens, "Initech")] {
+            let company = NewCompany {
+                name: name.into(),
+                interaction_date: "2026-07-01".into(),
+                ..Default::default()
+            };
+            add_company(workspace, company).await.unwrap().unwrap();
+        }
+        let in_week = async || {
+            let week = Filters {
+                window: 7,
+                ..Filters::default()
+            };
+            filter_companies(companies(ws).await.unwrap(), &week, &[]).len()
+        };
+        assert_eq!(in_week().await, 0);
+
+        let status = |body: &str, who: &str| {
+            let res = app.handle(with(form("/activities", body.to_owned()), who));
+            async { res.await.status() }
+        };
+        let log = "company=acme-1&type=Call&label=Pricing&date=2026-09-10";
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        for (body, who, expected) in [
+            // Another Workspace's Company.
+            (log, &ben, StatusCode::NOT_FOUND),
+            (log, &demo, StatusCode::FORBIDDEN),
+            (&log.replace("Call", "Fax"), &ana, StatusCode::BAD_REQUEST),
+            (
+                &log.replace("Pricing", "Gossip"),
+                &ana,
+                StatusCode::BAD_REQUEST,
+            ),
+            // After "today", a day September doesn't have, and no date.
+            (
+                &log.replace("09-10", "09-15"),
+                &ana,
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                &log.replace("09-10", "06-31"),
+                &ana,
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                &log.replace("2026-09-10", ""),
+                &ana,
+                StatusCode::BAD_REQUEST,
+            ),
+        ] {
+            assert_eq!(status(body, who).await, expected, "{body}");
+        }
+        assert!(activities(ws).await.unwrap().is_empty());
+        assert!(activities(bens).await.unwrap().is_empty());
+
+        // The second, logged later on the same date, is the newest; an older one changes nothing.
+        for body in [
+            log,
+            &log.replace("Call", "Email").replace("Pricing", "Legal"),
+            &log.replace("09-10", "08-01"),
+        ] {
+            assert_eq!(status(body, &ana).await, StatusCode::SEE_OTHER, "{body}");
+        }
+        let feed = activities(ws).await.unwrap();
+        assert_eq!(
+            feed.iter()
+                .map(|a| (a.kind, a.label, a.days_ago))
+                .collect::<Vec<_>>(),
+            [
+                (Kind::Email, "Legal", 4),
+                (Kind::Call, "Pricing", 4),
+                (Kind::Call, "Pricing", 44)
+            ]
+        );
+        let acme = companies(ws).await.unwrap().remove(0);
+        assert_eq!(
+            (
+                &acme.last_interaction.date[..],
+                acme.last_interaction.label,
+                acme.activity_days
+            ),
+            ("2026-09-10", "Legal", 4)
+        );
+        assert_eq!(in_week().await, 1);
+
+        // The form opens for a Member, never for the Demo User.
+        let html = |who: String| {
+            let res = app.handle(with(request("GET", "/activities?activity=new"), &who));
+            async {
+                let body = topcoat::router::to_bytes(res.await.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                String::from_utf8_lossy(&body).into_owned()
+            }
+        };
+        let open = html(ana).await;
+        assert!(open.contains("?activity=new") && open.contains("activity-label"));
+        assert!(open.contains("value=\"acme-1\""));
+        let shown = html(demo).await;
+        assert!(!shown.contains("activity-label") && !shown.contains("?activity=new"));
     }
 
     #[sqlx::test]

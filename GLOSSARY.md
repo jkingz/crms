@@ -90,7 +90,7 @@ _Avoid_: Revenue, ARR
 The estimated chance, as a percent, that a Company's Open Deals close won.
 
 **Last Interaction**:
-A Company's newest Activity, with its date and a short label. Companies added with New Company have no Activities and keep the one entered.
+A Company's newest Activity, with its date and a short label. A Company with no Activities keeps the one entered in New Company.
 _Avoid_: Last activity, last touch
 
 **Trend**:
@@ -148,7 +148,7 @@ A person at one Company: name, job title, email and phone; only the name is requ
 _Avoid_: Lead, person, stakeholder
 
 **Activity**:
-A Call, Email, Meeting or Note logged with one Company by one Owner on a date. Listed newest first at `/activities`.
+A Call, Email, Meeting or Note logged with one Company by one Owner on a date. Listed newest first at `/activities`, where a Member logs one in a sheet opened by `?activity=new`.
 _Avoid_: Interaction, touch, event
 
 ### Inbox
