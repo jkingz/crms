@@ -74,6 +74,6 @@ The UI should work when the user scans instead of reads. If a screen needs instr
 
 ## Screenshots
 
-Each UI change ends with screenshots at 1440 and 390 wide, checked against this document and the screens already built.
+A new screen or a layout change ends with a screenshot at 1440 wide, and at 390 when the phone layout changes, checked against this document and the screens already built.
 
 When the change opens a sheet, dialog or popover, also tab through it with the keyboard: focus moves inside when it opens, stays inside a modal while it is open, and returns to the control that opened it when Esc or Close shuts it.

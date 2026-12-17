@@ -49,7 +49,7 @@ EOF
 ## Pull request
 
 - **Title:** the main commit's subject without the `(#n)`, still in Conventional Commits form: `feat(auth): sign up a new Company and its first HR admin`.
-- **Body:** first line `Closes #<issue>.`, then the `/pr` template (Summary, Evidence, Merge Danger). Evidence names each command run and its result, and for anything visible shows before/after media (§Media). Add a **Not covered** line for anything CI can't reach: the Render deploy, and the screenshots at 1440 and 390 wide against `docs/design.md`.
+- **Body:** first line `Closes #<issue>.`, then the `/pr` template (Summary, Evidence, Merge Danger). Evidence names each command run and its result, and for a new screen or layout change links its `ui-evidence` artifact (§Media), even where `/pr` asks for more. Add a **Not covered** line for anything CI can't reach: the Render deploy, and any check against `docs/design.md` you skipped.
 - One PR per issue. No grab-bag PRs.
 - Open it as a draft (`gh pr create --draft`) until CI is green, then `gh pr ready`. A PR touching only docs, designs or `.claude/` runs no CI. Review comments and red checks are handled with `/babysitting-a-pr`.
 - **Merge:** merge commit (`gh pr merge --merge`), never squash or rebase; the PR's commits stay in `main`. Merging to `main` migrates staging, so a PR with a new migration says so under Merge Danger.
@@ -57,33 +57,17 @@ EOF
 
 ## Media
 
-AGENTS.md rule 11: visible changes are shown, not described. Media lives on the orphan branch `pr-media`, never on a feature branch or `main`, so the code history stays small. Pushing a PR's media is part of the go-ahead to push that PR.
+Only for a new screen or a layout change (AGENTS.md rule 11); any other PR has no media. Publishing a PR's artifact is part of the go-ahead to push that PR.
 
-1. **Capture** with the `playwright-cli` skill against a local server (start and stop it yourself, rule 5): `before-1440.png`, `after-1440.png`, `before-390.png`, `after-390.png`. Take "before" from `main` (a scratch worktree, or capture before changing the code). Keep each PNG under 1.5 MB.
-2. **Clip** anything that moves: record with playwright video, then turn it into a GIF of 10 seconds or less, under 8 MB:
+1. **Capture** with the `playwright-cli` skill against a local server (start and stop it yourself, rule 5): `before-1440.png` and `after-1440.png`, plus `before-390.png` and `after-390.png` only when the phone layout changes. Take "before" from `main` (a scratch worktree, or capture before changing the code); a new screen has none. Open only the "after" images to check them.
+2. **Write** `report.md`: one line on what changed, then a Before | After table that references the local files with alt text.
+3. **Publish** once the draft PR exists, then link the artifact under Evidence:
    ```bash
-   ffmpeg -i clip.webm -vf "fps=12,scale=1000:-1:flags=lanczos,split[a][b];[a]palettegen[p];[b][p]paletteuse" after.gif
+   gh extension install github/gh-pr-artifact   # once
+   gh pr-artifact publish <pr> --name ui-evidence --body-file report.md --attach before-1440.png --attach after-1440.png   # one --attach per image
    ```
-3. **Upload** each file under a folder named after the branch slug, with the contents API (no checkout, no worktree):
-   ```bash
-   gh api -X PUT "repos/jkingz/crms/contents/<type>-<slug>/after-1440.png" \
-     -f message="chore(media): <type>/<slug> after-1440" -f branch=pr-media \
-     -f content="$(base64 -i after-1440.png)"
-   ```
-   If `pr-media` doesn't exist yet, create it once, entirely through the API (it shares no history with `main`):
-   ```bash
-   tree=$(gh api repos/jkingz/crms/git/trees -f 'tree[][path]=README.md' -f 'tree[][mode]=100644' \
-     -f 'tree[][type]=blob' -f 'tree[][content]=Screenshots and clips for PR bodies (git-workflow skill §Media).' -q .sha)
-   commit=$(gh api repos/jkingz/crms/git/commits -f message='chore(media): start pr-media' -f tree="$tree" -q .sha)
-   gh api repos/jkingz/crms/git/refs -f ref=refs/heads/pr-media -f sha="$commit"
-   ```
-4. **Embed** in the PR body or comment as a table:
-   ```markdown
-   | Before | After |
-   | --- | --- |
-   | ![before](https://github.com/jkingz/crms/raw/pr-media/<type>-<slug>/before-1440.png) | ![after](https://github.com/jkingz/crms/raw/pr-media/<type>-<slug>/after-1440.png) |
-   ```
-   A GIF goes on its own line below the table. No media for a docs-only or backend-only PR; say "No visible change" instead.
+
+An artifact belongs to the PR's head commit: after a push that changes what the screenshots show, retake them and publish again under the same name. A PR that needs screenshots isn't ready without its artifact. Never delete the `pr-media` branch: older PRs link to its images.
 
 ## After merge
 
