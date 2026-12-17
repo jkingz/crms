@@ -14,7 +14,7 @@ use crate::{
         auth::{self, auth_card, field},
         gate,
         new_company::INPUT,
-        rate_limit,
+        rate_limit, verify_email,
     },
     features::users,
 };
@@ -43,7 +43,8 @@ async fn create_user(cx: &Cx, Form(input): Form<SignUpForm>) -> Result<impl View
         match users::sign_up(&input.name, &input.email, &input.password).await? {
             Ok(user_id) => {
                 auth::begin_session(cx, user_id).await?;
-                return Err(see_other("/").into());
+                let sent = verify_email::send_link(user_id).await;
+                return Err(see_other(verify_email::after_sending(sent, "/")).into());
             }
             // The password is never sent back.
             Err(message) => message,

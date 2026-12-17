@@ -26,6 +26,7 @@ mod sign_out;
 mod sign_up;
 mod theme;
 mod toolbar;
+mod verify_email;
 mod welcome;
 
 use crate::features::companies::{
@@ -683,6 +684,121 @@ mod tests {
                 .status(),
             StatusCode::OK
         );
+    }
+
+    #[sqlx::test]
+    async fn a_new_user_verifies_their_email_once_with_the_link_sent_to_them(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        // The address and token of each verify link sent so far.
+        let sent = || -> Vec<(String, String)> {
+            crate::features::email::OUTBOX
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(to, text)| {
+                    let link = text.split_once("/verify-email?token=").unwrap().1;
+                    (to.clone(), link.split_whitespace().next().unwrap().into())
+                })
+                .collect()
+        };
+        const BANNER: &str = r#"action="/verify-email/resend""#;
+
+        let res = app
+            .handle(form(
+                "/sign-up",
+                "name=Ana&email=Ana%40example.com&password=correct+horse",
+            ))
+            .await;
+        let ana = cookie(&res);
+        assert_eq!(sent().len(), 1, "signing up sends a link");
+        assert_eq!(sent()[0].0, "ana@example.com");
+        for path in ["/", "/deals", "/forecast", "/contacts", "/activities"] {
+            let html = page(app.handle(with(request("GET", path), &ana)).await).await;
+            assert!(html.contains(BANNER), "{path}");
+        }
+
+        // Only the hash is stored, and opening the link changes nothing until the button is
+        // pressed: mail scanners open links too.
+        let token = sent()[0].1.clone();
+        let stored: Vec<Vec<u8>> = sqlx::query_scalar("select token_hash from email_verifications")
+            .fetch_all(crate::features::db::pool())
+            .await
+            .unwrap();
+        assert_eq!(stored.len(), 1);
+        let opened = page(
+            app.handle(request("GET", &format!("/verify-email?token={token}")))
+                .await,
+        )
+        .await;
+        assert!(opened.contains("Verify email"));
+        assert!(
+            page(app.handle(with(request("GET", "/"), &ana)).await)
+                .await
+                .contains(BANNER)
+        );
+
+        // An expired link and a made-up one are refused.
+        let verify = |token: &str| app.handle(form("/verify-email", format!("token={token}")));
+        sqlx::query("update email_verifications set expires_at = now()")
+            .execute(crate::features::db::pool())
+            .await
+            .unwrap();
+        for bad in [token.as_str(), "nonsense"] {
+            let res = verify(bad).await;
+            assert_eq!(res.status(), StatusCode::OK, "{bad}");
+            assert!(page(res).await.contains("expired or was already used"));
+        }
+
+        // Three new links, then the limit. No email goes to the Demo User or a signed-out visitor.
+        for n in 2..=4 {
+            let res = app
+                .handle(with(form("/verify-email/resend", ""), &ana))
+                .await;
+            assert_eq!(res.headers()[header::LOCATION], "/?verify=sent");
+            assert_eq!(sent().len(), n);
+        }
+        let res = app
+            .handle(with(form("/verify-email/resend", ""), &ana))
+            .await;
+        assert_eq!(res.headers()[header::LOCATION], "/?verify=limited");
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        let res = app
+            .handle(with(form("/verify-email/resend", ""), &demo))
+            .await;
+        assert_eq!(res.status(), StatusCode::FORBIDDEN);
+        let res = app.handle(form("/verify-email/resend", "")).await;
+        assert_eq!(res.headers()[header::LOCATION], "/welcome");
+        assert_eq!(sent().len(), 4);
+        let html = page(app.handle(with(request("GET", "/"), &demo)).await).await;
+        assert!(!html.contains(BANNER));
+
+        // A live link works once, signed out too, and ends the User's other links.
+        let (first, second) = (sent()[2].1.clone(), sent()[3].1.clone());
+        let res = verify(&first).await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()[header::LOCATION], "/sign-in");
+        for used in [first, second] {
+            assert!(
+                page(verify(&used).await)
+                    .await
+                    .contains("expired or was already used")
+            );
+        }
+        let html = page(app.handle(with(request("GET", "/"), &ana)).await).await;
+        assert!(!html.contains(BANNER));
+        // Verified already: nothing more to send.
+        let res = app
+            .handle(with(form("/verify-email/resend", ""), &ana))
+            .await;
+        assert_eq!(res.headers()[header::LOCATION], "/");
+        assert_eq!(sent().len(), 4);
     }
 
     #[sqlx::test]

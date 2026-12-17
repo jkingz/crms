@@ -9,7 +9,7 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, notifications::notifications, theme::theme_toggle},
+    app::{button, notifications::notifications, theme::theme_toggle, verify_email},
     features::{companies::Filters, users::User},
     icons,
 };
@@ -35,6 +35,9 @@ pub async fn companies_header(
 ) -> Result<impl View> {
     Ok(view! {
         <header class="shrink-0">
+            if !user.verified && !user.is_demo() {
+                verify_email::banner(email: user.email.clone())
+            }
             <div class="flex items-center justify-between gap-2 px-4 py-[14px]">
                 <div class="flex min-w-0 items-center gap-2">
                     // Below lg the sidebar slides in over the page (assets/shell.ts).

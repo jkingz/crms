@@ -9,6 +9,8 @@ serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate"] }
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread", "sync"] }
 topcoat = { version = "0.12.1", default-features = false, features = ["asset", "cookie", "discover", "font", "icon", "metadata", "multipart", "router", "runtime", "serve", "session", "tailwind", "view"] }
+# Sends email; already in the tree through Topcoat's Tailwind build step.
+ureq = { version = "3.5.2", default-features = false, features = ["json", "rustls"] }
 
 [dev-dependencies]
 # Builds requests for the router in tests.
