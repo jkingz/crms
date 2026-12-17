@@ -6,5 +6,6 @@ pub mod companies;
 pub mod contacts;
 pub mod db;
 pub mod deals;
+pub mod email;
 pub mod notifications;
 pub mod users;

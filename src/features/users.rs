@@ -10,6 +10,8 @@ use argon2::{
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
 };
 
+use topcoat::session::Token;
+
 use crate::features::db::{WorkspaceId, pool};
 
 /// Checks the sign-up form and creates the User, with a Workspace of their own as its Admin
@@ -81,7 +83,7 @@ pub async fn sign_in(email: &str, password: &str) -> topcoat::Result<Option<i64>
         reason = "hashing a fresh random password with default parameters cannot fail"
     )]
     static NO_USER: LazyLock<String> = LazyLock::new(|| {
-        let random = topcoat::session::Token::random().encode();
+        let random = Token::random().encode();
         Argon2::default()
             .hash_password(random.as_bytes())
             .expect("hashing a random password")
@@ -207,6 +209,8 @@ pub struct User {
     pub title: String,
     /// The Workspace this session is looking at; the User is a Member of it.
     pub workspace: WorkspaceId,
+    /// Whether they opened a link sent to their email.
+    pub verified: bool,
 }
 
 impl User {
@@ -229,8 +233,9 @@ impl User {
 /// The User a session token hash belongs to, while the session is neither idle past its expiry
 /// nor older than [`MAX_SESSION_DAYS`], and the User is still a Member of its Workspace.
 pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
-    let row: Option<(i64, String, String, String, i64)> = sqlx::query_as(
-        "select u.id, u.name, u.email, coalesce(m.title, initcap(m.role)), s.workspace_id
+    let row: Option<(i64, String, String, String, i64, bool)> = sqlx::query_as(
+        "select u.id, u.name, u.email, coalesce(m.title, initcap(m.role)), s.workspace_id,
+                u.email_verified_at is not null
          from sessions s
          join users u on u.id = s.user_id
          join memberships m on m.workspace_id = s.workspace_id and m.user_id = s.user_id
@@ -241,16 +246,58 @@ pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
     .bind(MAX_SESSION_DAYS)
     .fetch_optional(pool())
     .await?;
-    Ok(row.map(|(id, name, email, title, workspace)| User {
-        id,
-        name,
-        email,
-        title,
-        workspace: WorkspaceId(workspace),
-    }))
+    Ok(
+        row.map(|(id, name, email, title, workspace, verified)| User {
+            id,
+            name,
+            email,
+            title,
+            workspace: WorkspaceId(workspace),
+            verified,
+        }),
+    )
 }
 
-// shortcut: a shape check, not delivery; confirm addresses by email when sign-in needs it.
+/// Stores a new verify link for the User, good for 24 hours; their email and the link's token.
+/// Deletes expired links, so the table holds only live ones.
+pub async fn new_verification(user_id: i64) -> sqlx::Result<(String, String)> {
+    sqlx::query("delete from email_verifications where expires_at <= now()")
+        .execute(pool())
+        .await?;
+    let token = Token::random();
+    let email = sqlx::query_scalar(
+        "insert into email_verifications (token_hash, user_id, expires_at)
+         values ($1, $2, now() + interval '24 hours')
+         returning (select email from users where id = $2)",
+    )
+    .bind(&token.hash()[..])
+    .bind(user_id)
+    .fetch_one(pool())
+    .await?;
+    Ok((email, token.encode()))
+}
+
+/// Verifies the email of the User a live link was sent to, and deletes all their links, so each
+/// works once. False when the token is malformed, expired or used.
+pub async fn verify_email(token: &str) -> sqlx::Result<bool> {
+    let Ok(token) = Token::decode(token) else {
+        return Ok(false);
+    };
+    let done = sqlx::query(
+        "with link as (
+             select user_id from email_verifications where token_hash = $1 and expires_at > now()
+         ), used as (
+             delete from email_verifications v using link where v.user_id = link.user_id
+         )
+         update users u set email_verified_at = now() from link where u.id = link.user_id",
+    )
+    .bind(&token.hash()[..])
+    .execute(pool())
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
+/// A shape check, not delivery: the verify link proves the address.
 pub(super) fn valid_email(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;

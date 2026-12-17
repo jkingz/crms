@@ -14,3 +14,9 @@ services:
       # header (unverified against Render's docs; see README §Configuration).
       - key: CLIENT_IP_HEADER
         value: true-client-ip
+      # Email through Resend, set in the Render dashboard: the API key, and the sender on the
+      # verified domain, such as "CRMS <hello@your-domain>" (README §Configuration).
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false

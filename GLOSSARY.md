@@ -11,7 +11,7 @@ The account executive responsible for a Company. Belongs to exactly one Team. Fr
 _Avoid_: Rep, assignee, account manager
 
 **User**:
-A person who can sign in: a name, an email and a password. Signing up creates one, and a Workspace with them as its Admin. A User sees only the Workspaces they belong to (ADR 0005).
+A person who can sign in: a name, an email and a password. Signing up creates one, and a Workspace with them as its Admin, and emails a link that verifies their address; until they open it they can't invite or pay. A User sees only the Workspaces they belong to (ADR 0005).
 _Avoid_: Member, login ("account" means a Company here)
 
 **Current User**:

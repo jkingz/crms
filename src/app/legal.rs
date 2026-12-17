@@ -42,7 +42,7 @@ async fn privacy(cx: &Cx) -> Result<impl View> {
                 </ul>
             )
             section(heading: "Where it is kept",
-                <p>"The app runs on Render, and everything above is stored in a Neon Postgres database, both in the United States (Oregon). Nothing is sent anywhere else: CRMS loads no analytics, advertising or third-party scripts, and sets no cookies but the three above."</p>
+                <p>"The app runs on Render, and everything above is stored in a Neon Postgres database, both in the United States (Oregon). Your email address also goes to Resend, which delivers the link that verifies it. Nothing is sent anywhere else: CRMS loads no analytics, advertising or third-party scripts, and sets no cookies but the three above."</p>
             )
             section(heading: "Who can see it",
                 <p>"Every signed-in User sees and can edit every Company, including what you add, and anyone can sign up. Don't add real customer data until sign-up is limited."</p>

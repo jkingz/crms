@@ -59,6 +59,7 @@ The UI should work when the user scans instead of reads. If a screen needs instr
 | Sheet | `app/sheet.rs` | Right-hand panel for a Company Detail, Owner profile, Contact form or Log Activity form; open state in the URL (ADR 0001) |
 | Dialog | New Company, Edit Company, New Deal, delete confirmation, command palette | Native modal `<dialog>` centred, or a bottom sheet below `sm` (mobile filters) |
 | Popover | Filter menus, Notifications, a Deal card's "Move to" menu | Native `popover` anchored with CSS anchor positioning |
+| Banner | `app/verify_email.rs` | One line on `card` above the page header with one `secondary` action, for something the User must do |
 | Tag | `app/companies.rs` | Segment or Stage label in its tone; at most two per row, then `+n` |
 | Field and select | New Company, mobile filters | 12px `soft` label over a 36px control on `secondary` with a `line-strong` edge |
 | Count badge | Sidebar, Notifications, mobile filters | 16px pill on `muted` with `chip` text |

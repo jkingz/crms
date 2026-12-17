@@ -1,5 +1,5 @@
 //! Attempt limits for sign-in, sign-up, API sign-in and the demo, checked before any password
-//! hash runs, so a flood of guesses costs neither accounts nor CPU.
+//! hash runs, so a flood of guesses costs neither accounts nor CPU; and for verify emails.
 
 use std::{
     collections::HashMap,
@@ -15,6 +15,8 @@ pub enum Action {
     SignIn,
     SignUp,
     Demo,
+    /// New verify links, per User.
+    VerifyEmail,
 }
 
 impl Action {
@@ -24,6 +26,7 @@ impl Action {
             Action::SignIn => (10, Duration::from_secs(15 * 60)),
             Action::SignUp => (5, Duration::from_secs(60 * 60)),
             Action::Demo => (30, Duration::from_secs(60 * 60)),
+            Action::VerifyEmail => (3, Duration::from_secs(15 * 60)),
         }
     }
 }
