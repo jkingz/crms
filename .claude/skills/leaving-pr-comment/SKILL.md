@@ -32,7 +32,7 @@ Anything else: no comment.
 ```
 
 - Six lines of body or fewer, not counting media. No headings, no emoji.
-- About something visible: add before/after screenshots or a GIF (AGENTS.md rule 11, git-workflow §Media).
+- About something visible: link the PR's `ui-evidence` artifact if it has one (AGENTS.md rule 11, git-workflow §Media); don't take new screenshots for a comment.
 - The disclaimer is **mandatory and always first**, even on one-liners. It names no one, so it notifies no one.
 - One comment per finding. Never paste the bot's text back at it.
 - Use this repo's words: GLOSSARY.md terms; cite ADR numbers, `docs/` paths.

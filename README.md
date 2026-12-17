@@ -205,7 +205,7 @@ Read [AGENTS.md](AGENTS.md) first: working rules, the skill for each stage, and 
 - Use the words in [GLOSSARY.md](GLOSSARY.md) in code, UI copy and docs.
 - Decisions are recorded in [docs/adr/](docs/adr/); reversing one needs a new ADR.
 - One issue, one branch, one PR, merged with a merge commit.
-- A PR that changes anything visible shows before/after screenshots at 1440 and 390 wide, and a short GIF when something moves.
+- A PR shows the failing then passing test or command output. One that adds a screen or changes a layout also carries a before/after screenshot at 1440 wide (and 390, if the phone layout changes), in a `ui-evidence` artifact on its Artifacts tab.
 - A PR that changes setup, configuration or deploy updates this README.
 
 ## License
