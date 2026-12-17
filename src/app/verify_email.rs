@@ -14,19 +14,17 @@ use topcoat::{
 };
 
 use crate::{
-    app::{auth::auth_card, button, gate, public_url, rate_limit},
-    features::{companies::encode, email, users},
+    app::{
+        auth::{auth_card, emailed_link},
+        button, gate, rate_limit,
+    },
+    features::{email, users},
 };
 
 /// Emails the User a new verify link.
 pub async fn send_link(user_id: i64) -> Result<()> {
     let (to, token) = users::new_verification(user_id).await?;
-    // The configured address, not the request's Host, which a visitor controls.
-    let url = format!(
-        "{}/verify-email?token={}",
-        public_url().trim_end_matches('/'),
-        encode(&token)
-    );
+    let url = emailed_link("/verify-email", &token);
     // No name in the text: anyone can sign up with any name and someone else's address.
     let text = format!(
         "Open this link to verify your email for CRMS:\n\n{url}\n\n\

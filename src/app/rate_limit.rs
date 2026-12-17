@@ -1,5 +1,5 @@
 //! Attempt limits for sign-in, sign-up, API sign-in and the demo, checked before any password
-//! hash runs, so a flood of guesses costs neither accounts nor CPU; and for verify emails.
+//! hash runs, so a flood of guesses costs neither accounts nor CPU; and for the emails CRMS sends.
 
 use std::{
     collections::HashMap,
@@ -17,6 +17,7 @@ pub enum Action {
     Demo,
     /// New verify links, per User.
     VerifyEmail,
+    PasswordReset,
 }
 
 impl Action {
@@ -27,6 +28,7 @@ impl Action {
             Action::SignUp => (5, Duration::from_secs(60 * 60)),
             Action::Demo => (30, Duration::from_secs(60 * 60)),
             Action::VerifyEmail => (3, Duration::from_secs(15 * 60)),
+            Action::PasswordReset => (5, Duration::from_secs(15 * 60)),
         }
     }
 }
@@ -71,11 +73,17 @@ pub fn client(cx: &Cx) -> String {
 /// Sign-in counts against both the client and the email, so neither many guesses from one
 /// address nor a few from many addresses gets far.
 pub fn check_sign_in(cx: &Cx, email: &str) -> Result<(), u64> {
-    check(Action::SignIn, &client(cx))?;
-    check(
-        Action::SignIn,
-        &format!("email:{}", email.trim().to_lowercase()),
-    )
+    check_client_and_email(cx, Action::SignIn, email)
+}
+
+/// Asking for a reset link counts against both too, so nobody can flood one inbox.
+pub fn check_password_reset(cx: &Cx, email: &str) -> Result<(), u64> {
+    check_client_and_email(cx, Action::PasswordReset, email)
+}
+
+fn check_client_and_email(cx: &Cx, action: Action, email: &str) -> Result<(), u64> {
+    check(action, &client(cx))?;
+    check(action, &format!("email:{}", email.trim().to_lowercase()))
 }
 
 #[cfg(test)]

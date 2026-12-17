@@ -83,6 +83,7 @@ async fn sign_in_form(
             )
             field(id: "sign-in-password", label: "Password",
                 <input id="sign-in-password" name="password" type="password" required="required" maxlength="1024" autocomplete="current-password" class=(INPUT)>
+                <a href="/forgot-password" class="caption-style text-soft hover:text-foreground self-start underline-offset-2 hover:underline">"Forgot password?"</a>
             )
         )
     })

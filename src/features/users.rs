@@ -33,22 +33,10 @@ pub async fn sign_up(
     if email == DEMO_EMAIL {
         return Ok(Err("A User with this email already exists."));
     }
-    if password.chars().count() < 8 {
-        return Ok(Err("Use at least 8 characters for your password."));
-    }
-    // Argon2 works on the whole input; a bound keeps one request from costing much more.
-    if password.len() > 1024 {
-        return Ok(Err("Keep your password under 1,024 characters."));
-    }
-    let password = password.to_owned();
-    // Hashing takes tens of milliseconds of CPU; keep it off the async workers.
-    let hash = tokio::task::spawn_blocking(move || {
-        Argon2::default()
-            .hash_password(password.as_bytes())
-            .map(|h| h.to_string())
-    })
-    .await?
-    .map_err(|e| std::io::Error::other(e.to_string()))?;
+    let hash = match hash_password(password).await? {
+        Ok(hash) => hash,
+        Err(message) => return Ok(Err(message)),
+    };
     let mut tx = pool().begin().await?;
     let id: Option<i64> = sqlx::query_scalar(
         "insert into users (name, email, password_hash) values ($1, $2, $3)
@@ -72,6 +60,27 @@ pub async fn sign_up(
     .await?;
     tx.commit().await?;
     Ok(Ok(id))
+}
+
+/// The Argon2id hash of a new password; the inner `Err` is a message for the form.
+async fn hash_password(password: &str) -> topcoat::Result<Result<String, &'static str>> {
+    if password.chars().count() < 8 {
+        return Ok(Err("Use at least 8 characters for your password."));
+    }
+    // Argon2 works on the whole input; a bound keeps one request from costing much more.
+    if password.len() > 1024 {
+        return Ok(Err("Keep your password under 1,024 characters."));
+    }
+    let password = password.to_owned();
+    // Hashing takes tens of milliseconds of CPU; keep it off the async workers.
+    let hash = tokio::task::spawn_blocking(move || {
+        Argon2::default()
+            .hash_password(password.as_bytes())
+            .map(|h| h.to_string())
+    })
+    .await?
+    .map_err(|e| std::io::Error::other(e.to_string()))?;
+    Ok(Ok(hash))
 }
 
 /// Checks an email and password; the User's id when they match. A wrong email still costs one
@@ -295,6 +304,80 @@ pub async fn verify_email(token: &str) -> sqlx::Result<bool> {
     .execute(pool())
     .await?;
     Ok(done.rows_affected() > 0)
+}
+
+/// Stores a new reset link for the User with this email, good for an hour; their email and the
+/// link's token. None when there is no such User, or it is the Demo User, who has no password.
+/// Deletes expired links, so the table holds only live ones.
+pub async fn new_password_reset(email: &str) -> sqlx::Result<Option<(String, String)>> {
+    sqlx::query("delete from password_resets where expires_at <= now()")
+        .execute(pool())
+        .await?;
+    let token = Token::random();
+    let email = email.trim().to_lowercase();
+    let done = sqlx::query(
+        "insert into password_resets (token_hash, user_id, expires_at)
+         select $1, id, now() + interval '1 hour' from users where email = $2 and email <> $3",
+    )
+    .bind(&token.hash()[..])
+    .bind(&email)
+    .bind(DEMO_EMAIL)
+    .execute(pool())
+    .await?;
+    Ok((done.rows_affected() > 0).then(|| (email, token.encode())))
+}
+
+/// Sets the password of the User a live reset link was sent to, deletes all their reset links, so
+/// each works once, and ends all their sessions; the User's id. The inner `Err` is a message for
+/// the form; a refused password leaves the link usable.
+pub async fn reset_password(
+    token: &str,
+    password: &str,
+) -> topcoat::Result<Result<i64, &'static str>> {
+    const DEAD: &str = "This link has expired or was already used.";
+    let Ok(token) = Token::decode(token) else {
+        return Ok(Err(DEAD));
+    };
+    let hash = token.hash();
+    // Checked before hashing the password, so a made-up link costs no CPU.
+    let live: bool = sqlx::query_scalar(
+        "select exists (select from password_resets where token_hash = $1 and expires_at > now())",
+    )
+    .bind(&hash[..])
+    .fetch_one(pool())
+    .await?;
+    if !live {
+        return Ok(Err(DEAD));
+    }
+    let password_hash = match hash_password(password).await? {
+        Ok(hash) => hash,
+        Err(message) => return Ok(Err(message)),
+    };
+    let mut tx = pool().begin().await?;
+    // Of two requests with one link, the second waits here and then finds it gone.
+    let id: Option<i64> = sqlx::query_scalar(
+        "delete from password_resets where token_hash = $1 and expires_at > now()
+         returning user_id",
+    )
+    .bind(&hash[..])
+    .fetch_optional(&mut *tx)
+    .await?;
+    let Some(id) = id else {
+        return Ok(Err(DEAD));
+    };
+    sqlx::query("update users set password_hash = $2 where id = $1")
+        .bind(id)
+        .bind(password_hash)
+        .execute(&mut *tx)
+        .await?;
+    for sql in [
+        "delete from password_resets where user_id = $1",
+        "delete from sessions where user_id = $1",
+    ] {
+        sqlx::query(sql).bind(id).execute(&mut *tx).await?;
+    }
+    tx.commit().await?;
+    Ok(Ok(id))
 }
 
 /// A shape check, not delivery: the verify link proves the address.
