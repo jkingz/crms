@@ -56,7 +56,7 @@ The UI should work when the user scans instead of reads. If a screen needs instr
 | Part | Where | Use |
 | --- | --- | --- |
 | Buttons | `app/button.rs` | `secondary` for most actions, `primary` once per view, `ghost` for low-weight actions (Reset, close), `nav` in the sidebar, `item` for list rows |
-| Sheet | `app/sheet.rs` | Right-hand panel for a Company Detail or Owner profile; open state in the URL (ADR 0001) |
+| Sheet | `app/sheet.rs` | Right-hand panel for a Company Detail, Owner profile or Contact form; open state in the URL (ADR 0001) |
 | Dialog | New Company, Edit Company, New Deal, delete confirmation, command palette | Native modal `<dialog>` centred, or a bottom sheet below `sm` (mobile filters) |
 | Popover | Filter menus, Notifications, a Deal card's "Move to" menu | Native `popover` anchored with CSS anchor positioning |
 | Tag | `app/companies.rs` | Segment or Stage label in its tone; at most two per row, then `+n` |

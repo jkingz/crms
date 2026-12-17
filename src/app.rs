@@ -1413,6 +1413,109 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn a_member_adds_and_edits_a_contact_and_nobody_else_can(db: sqlx::PgPool) {
+        use crate::features::{
+            companies::{NewCompany, add_company},
+            contacts::contacts,
+        };
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let sign_up = |body: &'static str| app.handle(form("/sign-up", body));
+        let ana = cookie(&sign_up("name=Ana&email=ana%40example.com&password=correct+horse").await);
+        let ben =
+            cookie(&sign_up("name=Ben&email=ben%40example.com&password=battery+staple").await);
+        let (ws, bens) = (
+            workspace_of("ana@example.com").await,
+            workspace_of("ben@example.com").await,
+        );
+        // Ids acme-1, globex-2 and Ben's initech-1.
+        for (workspace, name) in [(ws, "Acme"), (ws, "Globex"), (bens, "Initech")] {
+            let company = NewCompany {
+                name: name.into(),
+                ..Default::default()
+            };
+            add_company(workspace, company).await.unwrap().unwrap();
+        }
+        let status = |path: &str, body: &'static str, who: &str| {
+            let res = app.handle(with(form(path, body), who));
+            async { res.await.status() }
+        };
+        let add = "company=acme-1&name=+Wile+Coyote+&title=CTO&email=wile%40acme.com&phone=%2B1";
+        assert_eq!(status("/contacts", add, &ana).await, StatusCode::SEE_OTHER);
+        let added = contacts(ws).await.unwrap().remove(0);
+        assert_eq!(
+            (&added.name[..], &added.company.name[..], &added.email[..]),
+            ("Wile Coyote", "Acme", "wile@acme.com")
+        );
+
+        let path = format!("/contacts/{}", added.id);
+        let edit = "company=globex-2&name=Wile+E.&title=&email=&phone=";
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        for (path, body, who, expected) in [
+            // Another Workspace's Company, then another Workspace's Contact.
+            ("/contacts", add, &ben, StatusCode::NOT_FOUND),
+            (
+                &path[..],
+                "company=initech-1&name=x&title=&email=&phone=",
+                &ben,
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                &path[..],
+                "company=initech-1&name=x&title=&email=&phone=",
+                &ana,
+                StatusCode::NOT_FOUND,
+            ),
+            ("/contacts", add, &demo, StatusCode::FORBIDDEN),
+            (&path[..], edit, &demo, StatusCode::FORBIDDEN),
+            ("/contacts/x", edit, &ana, StatusCode::NOT_FOUND),
+            (
+                "/contacts",
+                "company=acme-1&name=+&title=&email=&phone=",
+                &ana,
+                StatusCode::BAD_REQUEST,
+            ),
+            (
+                "/contacts",
+                "company=acme-1&name=x&title=&email=nope&phone=",
+                &ana,
+                StatusCode::BAD_REQUEST,
+            ),
+        ] {
+            assert_eq!(status(path, body, who).await, expected, "{path} {body}");
+        }
+        assert_eq!(contacts(ws).await.unwrap()[0].name, "Wile Coyote");
+        assert!(contacts(bens).await.unwrap().is_empty());
+
+        assert_eq!(status(&path, edit, &ana).await, StatusCode::SEE_OTHER);
+        let all = contacts(ws).await.unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(
+            (
+                &all[0].name[..],
+                &all[0].company.name[..],
+                &all[0].email[..]
+            ),
+            ("Wile E.", "Globex", "")
+        );
+
+        // The form opens with the Contact's values for a Member, never for the Demo User.
+        let html = |path: String, who: String| {
+            let res = app.handle(with(request("GET", &path), &who));
+            async {
+                let body = topcoat::router::to_bytes(res.await.into_body(), usize::MAX)
+                    .await
+                    .unwrap();
+                String::from_utf8_lossy(&body).into_owned()
+            }
+        };
+        let open = html(format!("/contacts?contact={}", added.id), ana).await;
+        assert!(open.contains("Edit Contact") && open.contains("value=\"Wile E.\""));
+        let shown = html("/contacts?contact=new".into(), demo).await;
+        assert!(!shown.contains("contact-name") && !shown.contains("Add Contact"));
+    }
+
+    #[sqlx::test]
     async fn the_demo_user_cannot_edit_or_delete_a_company(db: sqlx::PgPool) {
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());

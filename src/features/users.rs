@@ -251,7 +251,7 @@ pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
 }
 
 // shortcut: a shape check, not delivery; confirm addresses by email when sign-in needs it.
-fn valid_email(email: &str) -> bool {
+pub(super) fn valid_email(email: &str) -> bool {
     let Some((local, domain)) = email.split_once('@') else {
         return false;
     };

@@ -7,10 +7,12 @@ use sqlx::PgConnection;
 use crate::features::{
     companies::{COMPANIES, Company, Segment, Tag, companies},
     db::{WorkspaceId, in_workspace, pool},
+    users::valid_email,
 };
 
 #[derive(Clone, Debug)]
 pub struct Contact {
+    pub id: i64,
     pub name: String,
     pub title: String,
     pub company: Company,
@@ -41,6 +43,7 @@ fn build(companies: &[Company]) -> Vec<Contact> {
         for _ in 0..=ci % 3 {
             let (first, last) = (FIRST[n % FIRST.len()], LAST[(n * 7) % LAST.len()]);
             out.push(Contact {
+                id: 0,
                 name: format!("{first} {last}"),
                 title: TITLES[n % TITLES.len()].to_owned(),
                 company: c.clone(),
@@ -88,12 +91,72 @@ pub async fn seed_demo(tx: &mut PgConnection) -> sqlx::Result<()> {
     Ok(())
 }
 
-// shortcut: Companies added with the New Company form have no Contacts until they can be added (#124).
+/// The Contact form's fields, as sent.
+#[derive(serde::Deserialize)]
+pub struct ContactInput {
+    pub company: String,
+    pub name: String,
+    pub title: String,
+    pub email: String,
+    pub phone: String,
+}
+
+/// Adds a Contact to a Company of the Workspace, or saves the Contact `id`. `false` means the
+/// Workspace has no such Company or Contact.
+pub async fn save_contact(
+    workspace: WorkspaceId,
+    id: Option<i64>,
+    input: ContactInput,
+) -> sqlx::Result<Result<bool, &'static str>> {
+    let [name, title, email, phone] =
+        [&input.name, &input.title, &input.email, &input.phone].map(|v| v.trim());
+    if !(1..=120).contains(&name.chars().count()) {
+        return Ok(Err("Enter a name of up to 120 characters."));
+    }
+    if title.chars().count() > 120 {
+        return Ok(Err("Keep the title under 120 characters."));
+    }
+    if !email.is_empty() && !valid_email(email) {
+        return Ok(Err("Enter a valid email address."));
+    }
+    if phone.chars().count() > 40 {
+        return Ok(Err("Keep the phone number under 40 characters."));
+    }
+    // Both read the Company from the Workspace, so another Workspace's is never joined.
+    let saved = match id {
+        None => in_workspace::<(i64,)>(
+            "insert into contacts (workspace_id, company_id, name, title, email, phone)
+             select workspace_id, id, $3, $4, $5, $6 from companies
+             where workspace_id = $1 and id = $2
+             returning id",
+            workspace,
+        ),
+        Some(_) => in_workspace(
+            "update contacts x set company_id = c.id, name = $3, title = $4, email = $5, phone = $6
+             from companies c
+             where c.workspace_id = $1 and c.id = $2
+               and x.workspace_id = c.workspace_id and x.id = $7
+             returning x.id",
+            workspace,
+        ),
+    }
+    .bind(&input.company)
+    .bind(name)
+    .bind(title)
+    .bind(email)
+    .bind(phone);
+    let saved = match id {
+        None => saved,
+        Some(id) => saved.bind(id),
+    };
+    Ok(Ok(saved.fetch_optional(pool()).await?.is_some()))
+}
+
 /// A Workspace's Contacts, in the order they were added.
 pub async fn contacts(workspace: WorkspaceId) -> sqlx::Result<Vec<Contact>> {
     let companies = companies(workspace).await?;
-    let rows: Vec<(String, String, String, String, String)> = in_workspace(
-        "select company_id, name, title, email, phone from contacts
+    let rows: Vec<(i64, String, String, String, String, String)> = in_workspace(
+        "select id, company_id, name, title, email, phone from contacts
          where workspace_id = $1 order by id",
         workspace,
     )
@@ -101,8 +164,9 @@ pub async fn contacts(workspace: WorkspaceId) -> sqlx::Result<Vec<Contact>> {
     .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(company, name, title, email, phone)| {
+        .filter_map(|(id, company, name, title, email, phone)| {
             Some(Contact {
+                id,
                 company: companies.iter().find(|c| c.id == company)?.clone(),
                 name,
                 title,
