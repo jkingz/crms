@@ -148,7 +148,7 @@ CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU an
 
 ### M28 — AI call intake
 
-Pulled ahead of M21 (decided 2026-12-18): a client-facing demo of an AI phone agent logging into CRMS, built at zero cost. The why and the stack are in [ai-agents-plan.md](ai-agents-plan.md).
+Pulled ahead of M21 (decided 2026-12-18): a client-facing demo of an AI phone agent logging into CRMS, built at zero cost.
 
 - Inbound Calls arrive on a signed webhook and are saved raw before any processing (#152).
 - An LLM (Gemini free tier through an OpenAI-compatible endpoint) turns each into a Call Activity and a Contact (#153).
