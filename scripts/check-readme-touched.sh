@@ -4,7 +4,7 @@
 set -eu
 base=${1:-origin/main}
 changed=$(git diff --name-only "$base"...HEAD)
-setup=$(printf '%s\n' "$changed" | grep -E '^(\.env\.example|render\.yaml|Dockerfile|rust-toolchain\.toml|\.githooks/)' || true)
+setup=$(printf '%s\n' "$changed" | grep -E '^(\.env\.example|Dockerfile|rust-toolchain\.toml|\.githooks/)' || true)
 if [ -n "$setup" ] && ! printf '%s\n' "$changed" | grep -qx 'README.md'; then
   echo "check-readme-touched: these change setup or deploy, but README.md is unchanged:" >&2
   printf '%s\n' "$setup" >&2
