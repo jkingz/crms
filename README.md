@@ -53,7 +53,7 @@ The words used here (Company, Owner, Segment, Stage, Deal, Phase, Activity Windo
 
 ## Status and roadmap
 
-The web app (M0–M8, M14–M18) is built. Next, CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU and the US: separate Workspaces per team, billing, compliance, an MCP endpoint so customers can connect Claude and other assistants to their Workspace, and in-product automation (Reminders, Rules, AI summaries). The public demo stays as it is.
+The web app (M0–M8, M14–M18) is built. Next, CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU and the US: separate Workspaces per team, billing, compliance, an MCP endpoint so customers can connect Claude and other assistants to their Workspace, and in-product automation (Reminders, Rules, AI summaries). Next up is M28, an AI call intake: a voice agent's calls become Activities through an LLM, with retries, an alert when writes stop, a Slack or Discord post and an MCP endpoint. The public demo stays as it is.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/roadmap-dark.svg">
