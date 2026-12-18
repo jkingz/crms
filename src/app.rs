@@ -101,7 +101,7 @@ fn routes(assets: AssetConfig) -> Router {
 }
 
 /// Where the app is publicly reachable, for absolute URLs in link previews: `PUBLIC_URL`, else
-/// the URL Render gives the service, else the local server.
+/// the URL Render gives the service (unset on Vercel), else the local server.
 fn public_url() -> String {
     std::env::var("PUBLIC_URL")
         .or_else(|_| std::env::var("RENDER_EXTERNAL_URL"))
@@ -109,7 +109,7 @@ fn public_url() -> String {
 }
 
 /// Where the client's IP address comes from, for rate limits. Locally it is the connection;
-/// behind Render's proxy, the header `CLIENT_IP_HEADER` names (README §Configuration).
+/// behind the host's proxy, the header `CLIENT_IP_HEADER` names (README §Configuration).
 #[expect(
     clippy::expect_used,
     reason = "a malformed CLIENT_IP_HEADER is a deploy mistake; failing at startup surfaces it"

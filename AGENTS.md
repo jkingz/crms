@@ -12,7 +12,7 @@ Sales CRM where account executives track the Companies they sell to. Rust on Top
 6. **Secrets stay secret.** Reference by name, never value. `.env*` never enters git.
 7. **Git actions need my go-ahead.** Commit, push, PR or merge only when asked. No `--no-verify`, no force-push to a shared branch.
 8. **Unknowns are labelled, not invented.** Once code exists it is the truth; when a doc disagrees, fix the doc.
-9. **README stays current.** A change to setup, configuration, env vars, routes users see, features or deploy updates README.md in the same PR. CI fails a PR that changes `.env.example`, `render.yaml`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` without touching README.md (`scripts/check-readme-touched.sh`).
+9. **README stays current.** A change to setup, configuration, env vars, routes users see, features or deploy updates README.md in the same PR. CI fails a PR that changes `.env.example`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` without touching README.md (`scripts/check-readme-touched.sh`).
 10. **Every env var is in `.env.example`.** Placeholders only, each with a comment saying what it does and whether it's required. CI fails when the code reads one that isn't listed (`scripts/check-env-example.sh`).
 11. **Evidence, sized to the change.** Every PR body shows the failing then passing test or command output. Only a PR that adds a screen or changes a screen's layout also carries screenshots, to keep token use down: one before/after pair at 1440 wide, plus a 390 pair only when the phone layout changes. Copy, state and logic changes need none, and no GIFs unless I ask. They go in a `ui-evidence` artifact on the PR's Artifacts tab, linked from the body. How: git-workflow skill §Media.
 

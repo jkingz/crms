@@ -37,7 +37,7 @@
     <div class="diagram-container">
       <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-today-title architecture-today-desc">
         <title id="architecture-today-title">CRMS today: where it runs</title>
-        <desc id="architecture-today-desc">Architecture of CRMS today: the browser and UptimeRobot call the crms binary on Render, where src/app uses src/features, the focal data and rules layer, which reads and writes Neon Postgres; GitHub Actions checks each change and Render deploys main.</desc>
+        <desc id="architecture-today-desc">Architecture of CRMS today: the browser and UptimeRobot call the crms binary on Vercel, where src/app uses src/features, the focal data and rules layer, which reads and writes Neon Postgres; GitHub Actions checks each change and Vercel deploys main.</desc>
         <defs>
 <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#66666d"/></marker>
 <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4124fb"/></marker>
@@ -45,10 +45,10 @@
 
         </defs>
         <rect width="100%" height="100%" fill="#ffffff"/>
-<!-- Zone: Render (drawn before arrows and nodes) -->
+<!-- Zone: Vercel (drawn before arrows and nodes) -->
 <rect x="272" y="184" width="384" height="300" rx="8" fill="rgba(22,24,29,0.02)" stroke="rgba(22,24,29,0.1)" stroke-width="0.8"/>
 <rect x="280" y="188" width="152" height="12" rx="2" fill="#ffffff"/>
-<text x="284" y="197" fill="#52525b" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.14em">RENDER · DOCKER · FREE PLAN</text>
+<text x="284" y="197" fill="#52525b" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" letter-spacing="0.14em">VERCEL · DOCKER</text>
 <!-- Arrows first -->
 <path d="M560,136 V184" fill="none" stroke="#66666d" stroke-width="1.2" marker-end="url(#arrow)"/>
 <path d="M200,268 H296" fill="none" stroke="#0f766e" stroke-width="1.2" marker-end="url(#arrow-link)"/>

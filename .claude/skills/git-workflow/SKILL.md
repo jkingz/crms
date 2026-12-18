@@ -49,7 +49,7 @@ EOF
 ## Pull request
 
 - **Title:** the main commit's subject without the `(#n)`, still in Conventional Commits form: `feat(auth): sign up a new Company and its first HR admin`.
-- **Body:** first line `Closes #<issue>.`, then the `/pr` template (Summary, Evidence, Merge Danger). Evidence names each command run and its result, and for a new screen or layout change links its `ui-evidence` artifact (§Media), even where `/pr` asks for more. Add a **Not covered** line for anything CI can't reach: the Render deploy, and any check against `docs/design.md` you skipped.
+- **Body:** first line `Closes #<issue>.`, then the `/pr` template (Summary, Evidence, Merge Danger). Evidence names each command run and its result, and for a new screen or layout change links its `ui-evidence` artifact (§Media), even where `/pr` asks for more. Add a **Not covered** line for anything CI can't reach: the Vercel deploy, and any check against `docs/design.md` you skipped.
 - One PR per issue. No grab-bag PRs.
 - Open it as a draft (`gh pr create --draft`) until CI is green, then `gh pr ready`. A PR touching only docs, designs or `.claude/` runs no CI. Review comments and red checks are handled with `/babysitting-a-pr`.
 - **Merge:** merge commit (`gh pr merge --merge`), never squash or rebase; the PR's commits stay in `main`. Merging to `main` migrates staging, so a PR with a new migration says so under Merge Danger.

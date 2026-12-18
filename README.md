@@ -66,7 +66,7 @@ Each milestone and its "done when" is in [docs/implementation-plan.md](docs/impl
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-today-dark.svg">
-  <img src="docs/media/architecture-today.svg" alt="Architecture today: the browser and UptimeRobot reach src/app in the crms binary on Render; src/app calls src/features, which talks to Neon Postgres through sqlx; Render deploys every merge to main after GitHub Actions checks" width="900">
+  <img src="docs/media/architecture-today.svg" alt="Architecture today: the browser and UptimeRobot reach src/app in the crms binary on Vercel; src/app calls src/features, which talks to Neon Postgres through sqlx; Vercel deploys every merge to main after GitHub Actions checks" width="900">
 </picture>
 
 How it changes with the SaaS plan (M19–M27):
@@ -98,7 +98,7 @@ The database schema, drawn by a test from the migrated database (`src/erd.rs`):
 | Data | Neon Postgres through sqlx. Each Workspace's Companies, Owners, Deals, Contacts, Activities and Notifications are read from it on every request, and which Notifications are read is kept per User; the built-in data, compiled in, only seeds the Demo Workspace at startup (its avatar and logo files, the Score Cards and the fixed demo date are still compiled in), so more than one instance can serve ([ADR 0005](docs/adr/0005-workspaces-keep-each-teams-data-apart.md)) |
 | Auth | Email and password (Argon2id), cookie sessions storing only a SHA-256 of the token |
 | Email | Resend's HTTP API (`features/email.rs`) |
-| Hosting | Docker on Render, deployed on every merge to `main` |
+| Hosting | Docker container on Vercel, deployed on every merge to `main` |
 
 ## Quick start
 
@@ -121,12 +121,12 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | none, required | Postgres connection string. Tests use it too: each `#[sqlx::test]` creates its own database on that server, so the user needs `CREATEDB`. On Render it's Neon's direct (non-pooled) connection string, set in the dashboard |
+| `DATABASE_URL` | none, required | Postgres connection string. Tests use it too: each `#[sqlx::test]` creates its own database on that server, so the user needs `CREATEDB`. On Vercel it's Neon's direct (non-pooled) connection string, set in the project's Environment Variables |
 | `HOST` | `127.0.0.1` | Bind address (the Docker image sets `0.0.0.0`) |
 | `PORT` | `3000` | Listen port (the Docker image sets `10000`) |
-| `CLIENT_IP_HEADER` | unset (the connection's address) | Header the nearest proxy sets to the client's IP, read for sign-in, sign-up and demo rate limits. `render.yaml` sets `true-client-ip` (Cloudflare in front of Render; not confirmed in Render's docs). Wrong or missing, every visitor shares one limit |
+| `CLIENT_IP_HEADER` | unset (the connection's address) | Header the nearest proxy sets to the client's IP, read for sign-in, sign-up and demo rate limits. On Vercel use `x-real-ip`, which Vercel overwrites with the visitor's IP so it can't be spoofed. Wrong or missing, every visitor shares one limit |
 | `PUBLIC_URL` | `RENDER_EXTERNAL_URL`, else `http://localhost:3000` | Base URL for absolute links in link previews and emails |
-| `RENDER_EXTERNAL_URL` | set by Render | Fallback for `PUBLIC_URL` |
+| `RENDER_EXTERNAL_URL` | unset | Fallback for `PUBLIC_URL`, set by Render only; on Vercel set `PUBLIC_URL` |
 | `RESEND_API_KEY` | unset | [Resend](https://resend.com) API key (secret) for the emails that verify a new User's address and reset a password. Unset, `topcoat dev` prints each email, with its link, to the console; a release build sends none and logs it |
 | `EMAIL_FROM` | `CRMS <onboarding@resend.dev>` | Sender of those emails, on a domain verified in Resend. The default reaches only the Resend account's own address |
 | `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` instead of failing when they're stale |
@@ -141,7 +141,7 @@ The same chain CI runs:
 sh scripts/check-env-example.sh && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release
 ```
 
-CI also runs `cargo audit`, and on pull requests `scripts/check-readme-touched.sh`: a PR that changes `.env.example`, `render.yaml`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` must update this README.
+CI also runs `cargo audit`, and on pull requests `scripts/check-readme-touched.sh`: a PR that changes `.env.example`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` must update this README.
 
 A PR that changes `migrations/` rebuilds the ERD above with `UPDATE_DIAGRAMS=1 cargo nextest run erd` and commits `docs/media/erd*.svg`; otherwise the `erd` test fails.
 
@@ -201,7 +201,7 @@ docker build -t crms .
 docker run --rm -p 3000:10000 -e DATABASE_URL=postgres://host.docker.internal/crms crms   # http://127.0.0.1:3000
 ```
 
-The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. `render.yaml` describes the Render service (health check `/healthz`, auto-deploy from `main`), with `DATABASE_URL` pointing at Neon (ADR 0002). The service is on Render's free plan, kept awake by an UptimeRobot monitor on `/healthz` until the first paying customer.
+The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. Production is the `crms` project on Vercel (Container preset, so Vercel builds the `Dockerfile`; region `iad1`), live at https://crms-swart.vercel.app and deployed on every merge to `main`. Its variables are set in the Vercel project, not in git: `DATABASE_URL` (Neon, ADR 0002), `PORT`, `CLIENT_IP_HEADER`, `PUBLIC_URL`, and for email `RESEND_API_KEY` and `EMAIL_FROM`. An UptimeRobot monitor watches `/healthz`.
 
 ## Contributing
 

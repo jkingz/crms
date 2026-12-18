@@ -10,7 +10,7 @@ CRMS is a sales CRM in Rust on Topcoat 0.12. Its look is described in [design.md
 - **Overlays:** the browser's `<dialog>` and `popover`, opened by Topcoat signals, animated with CSS (`@starting-style`, `transition-behavior: allow-discrete`) on the easing curves in `styles.css`. No JS UI or animation library.
 - **Animation:** all CSS in the app, including `SlidingNumber` (a column of digits a signal slides). The landing page alone uses GSAP and Lenis (ADR 0004). Rive/Lottie runtimes only when a real file needs one.
 - **Demo data:** the built-in Companies, Owners and Notifications are compiled in (one Segment, zero or more Stages per Company). All data lives in Neon Postgres and the built-in data only seeds the read-only Demo Workspace (ADR 0005).
-- **Deploy:** Docker on Render, deploying every merge to `main` from M0. The database is Neon Postgres, reached through `DATABASE_URL`.
+- **Deploy:** Docker on Render from M0, moved to a Vercel container in December 2026; every merge to `main` deploys. The database is Neon Postgres, reached through `DATABASE_URL`.
 - **Done when (every UI milestone):** the Checks chain in AGENTS.md is green, and screenshots at 1440 and 390 wide match [design.md](design.md) by eye.
 
 ## Milestones
@@ -124,7 +124,7 @@ Every sidebar item either opens a page or is removed. New pages use read-only, c
 
 CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU and the US, built solo with Claude. The Demo Workspace stays public and unchanged for prospects and the portfolio. Decisions: ADR 0005 (Workspaces), 0006 (billing), 0007 (MCP sign-in). Terms: Workspace, Admin, Member, Demo Workspace, Seat, Connected App, Reminder, Digest, Rule (GLOSSARY.md).
 
-- **Hosting:** Render's free plan, kept awake by UptimeRobot pinging `/healthz` every 5 minutes, until the first paying customer; then a paid Render plan.
+- **Hosting:** a Docker container on Vercel, watched by UptimeRobot on `/healthz`. Which Vercel plan after the first paying customer: not decided.
 - **Email:** Resend over its HTTP API, key in `RESEND_API_KEY`.
 - **Pricing:** US$2.99, €2.99 or ₱169 per Seat per month, at least 3 Seats, 14-day trial, read-only when unpaid (ADR 0006).
 - **Not yet:** two-factor sign-in, SOC 2 / ISO 27001, annual billing, a custom Rule editor, Postgres row-level security. Each waits for a customer to ask.
@@ -150,7 +150,7 @@ CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU an
 
 - Admins export the Workspace (CSV and JSON) and delete it; any User deletes their own account.
 - Audit log: sign-ins, invites, removals, exports, deletions, billing changes; Admins can read it.
-- Legal pages: privacy notice covering the Philippine Data Privacy Act, GDPR and US law; Terms; a DPA customers accept at sign-up; a public list of the services that handle data (Render, Neon, Resend, PayMongo, Anthropic); EU Standard Contractual Clauses for data in Oregon; the Data Protection Officer's contact.
+- Legal pages: privacy notice covering the Philippine Data Privacy Act, GDPR and US law; Terms; a DPA customers accept at sign-up; a public list of the services that handle data (Vercel, Neon, Resend, PayMongo, Anthropic); EU Standard Contractual Clauses for data in Oregon; the Data Protection Officer's contact.
 - Breach runbook in `docs/`: who is told, within 72 hours (NPC and GDPR).
 - Backups: Neon point-in-time restore checked once and the steps written down.
 - Before starting: confirm NPC registration rules (Circular 2022-04 thresholds) and get a one-off review from a Philippine lawyer before launch.
@@ -162,7 +162,7 @@ CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU an
 - Subscription rows in CRMS; PayMongo in test mode behind one `features/` module and a webhook route (ADR 0006).
 - 14-day trial; Seats counted from Members, at least 3; read-only when unpaid.
 - Pricing page in USD, EUR or PHP by the visitor's country, with a switcher.
-- Before starting: confirm PayMongo's test mode, recurring billing, currencies and fees, and that Cloudflare's country header reaches the app on Render.
+- Before starting: confirm PayMongo's test mode, recurring billing, currencies and fees, and that Cloudflare's country header reaches the app on Vercel.
 
 **Done when:** a test-mode payment turns a trial Workspace active, a failed renewal turns it read-only, and paying again unlocks it.
 
@@ -209,7 +209,7 @@ CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU an
 
 Paused until billing ships (M22; issues labelled `deferred`). `/api/v1` gains a Workspace on every request before it resumes.
 
-Native iOS and Android app built with [Exact](https://github.com/expo/exact) (pre-1.0, MIT; not Expo/React Native). App name "CRMS", bundle ID `pro.jkingz.crms` on both stores. Look comes from the design tokens ([design.md](design.md)). v1 is read-mostly: sign-in, Companies list with filters, company detail, Owner profile, Notifications. Create-company, CSV and the command palette stay web-only. No push and no over-the-air updates in v1 (`deploy.store.ios` = `"0"`). One Render service serves web and `/api/v1`. App lives in `mobile/` (decided after S0). Versions come from git tags (`EXACT_VERSION`); `EXACT_BUILD_NUMBER` is a counter raised on every upload. Builds run locally first; store uploads are manual.
+Native iOS and Android app built with [Exact](https://github.com/expo/exact) (pre-1.0, MIT; not Expo/React Native). App name "CRMS", bundle ID `pro.jkingz.crms` on both stores. Look comes from the design tokens ([design.md](design.md)). v1 is read-mostly: sign-in, Companies list with filters, company detail, Owner profile, Notifications. Create-company, CSV and the command palette stay web-only. No push and no over-the-air updates in v1 (`deploy.store.ios` = `"0"`). One Vercel deployment serves web and `/api/v1`. App lives in `mobile/` (decided after S0). Versions come from git tags (`EXACT_VERSION`); `EXACT_BUILD_NUMBER` is a counter raised on every upload. Builds run locally first; store uploads are manual.
 
 ### S0 — Spike (scratch checkout, parallel to M7/M8)
 

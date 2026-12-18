@@ -93,7 +93,7 @@ const FAQ: [(&str, &str); 4] = [
     ),
     (
         "Where does it run?",
-        "The app runs on Render, and what Users add (accounts, Companies, logos) is stored in Neon Postgres.",
+        "The app runs on Vercel, and what Users add (accounts, Companies, logos) is stored in Neon Postgres.",
     ),
 ];
 
