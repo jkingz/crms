@@ -10,8 +10,8 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, gate, theme::theme_toggle},
-    features::users,
+    app::{button, gate, public_url, theme::theme_toggle},
+    features::{companies::encode, users},
     icons,
 };
 
@@ -20,6 +20,16 @@ pub async fn begin_session(cx: &Cx, user_id: i64) -> Result<()> {
     let started = session::start(cx).await?;
     users::start_session(user_id, &started.token_hash[..], started.expires_at).await?;
     Ok(())
+}
+
+/// The absolute link to `path` an email carries a one-time token in. Built on the configured
+/// address, not the request's Host, which a visitor controls.
+pub fn emailed_link(path: &str, token: &str) -> String {
+    format!(
+        "{}{path}?token={}",
+        public_url().trim_end_matches('/'),
+        encode(token)
+    )
 }
 
 /// `next` if it is a path on this site, else the Companies page: never an open redirect.

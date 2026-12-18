@@ -40,7 +40,7 @@ Track the Companies you sell to, run the pipeline from a Deals Board, forecast t
 | <img src="docs/media/command-palette.png" alt="Command palette filtering Company names" width="440"> | **Command palette.** ⌘K / Ctrl+K finds any Company and opens it. |
 | <img src="docs/media/mobile-companies.png" alt="Companies table at 390 pixels wide" width="200"> | **Works at 390 px.** Every screen is checked at 1440 and 390 wide against [docs/design.md](docs/design.md): filters move into a sheet, the Deals Board scrolls sideways. |
 
-Also: Contacts and Activities pages, Notifications with unread counts, New Company with logo upload, editing and deleting a Company, adding a Deal and moving it between Phases, adding and editing Contacts, logging Activities, light and dark themes, email and password sign-in, email verification, and a one-click read-only demo from the landing page.
+Also: Contacts and Activities pages, Notifications with unread counts, New Company with logo upload, editing and deleting a Company, adding a Deal and moving it between Phases, adding and editing Contacts, logging Activities, light and dark themes, email and password sign-in, email verification, password reset by email, and a one-click read-only demo from the landing page.
 
 <details>
 <summary>Landing page</summary>
@@ -127,8 +127,8 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 | `CLIENT_IP_HEADER` | unset (the connection's address) | Header the nearest proxy sets to the client's IP, read for sign-in, sign-up and demo rate limits. `render.yaml` sets `true-client-ip` (Cloudflare in front of Render; not confirmed in Render's docs). Wrong or missing, every visitor shares one limit |
 | `PUBLIC_URL` | `RENDER_EXTERNAL_URL`, else `http://localhost:3000` | Base URL for absolute links in link previews and emails |
 | `RENDER_EXTERNAL_URL` | set by Render | Fallback for `PUBLIC_URL` |
-| `RESEND_API_KEY` | unset | [Resend](https://resend.com) API key (secret) for the email that verifies a new User's address. Unset, `topcoat dev` prints the email, with its link, to the console; a release build tells the User it couldn't be sent |
-| `EMAIL_FROM` | `CRMS <onboarding@resend.dev>` | Sender of that email, on a domain verified in Resend. The default reaches only the Resend account's own address |
+| `RESEND_API_KEY` | unset | [Resend](https://resend.com) API key (secret) for the emails that verify a new User's address and reset a password. Unset, `topcoat dev` prints each email, with its link, to the console; a release build sends none and logs it |
+| `EMAIL_FROM` | `CRMS <onboarding@resend.dev>` | Sender of those emails, on a domain verified in Resend. The default reaches only the Resend account's own address |
 | `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` instead of failing when they're stale |
 
 ## Development
@@ -186,7 +186,8 @@ A remote MCP endpoint at `/mcp`, with CRMS as its own OAuth server, is planned f
 
 - Passwords hashed with Argon2id; session and API tokens stored only as SHA-256 hashes, ending 30 days after sign-in at the latest.
 - A new User verifies their email with a link that works once and expires in 24 hours, stored only as a SHA-256 hash.
-- Rate limits on sign-in, sign-up, the demo button and new verify links.
+- A forgotten password is reset with an emailed link that works once and expires in 1 hour, stored the same way. Asking for one answers the same whether or not the email has a User, and using it ends their other sessions.
+- Rate limits on sign-in, sign-up, the demo button, and new verify and reset links.
 - Content-Security-Policy, HSTS and a strict referrer policy on every response, errors included (`src/app/security_headers.rs`).
 - No analytics, advertising or third-party scripts; the only cookies are the session, the theme and the sidebar state ([/privacy](src/app/legal.rs)).
 - `cargo audit` on every CI run; secrets never enter git (pre-commit hook, `.gitignore`).

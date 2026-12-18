@@ -15,6 +15,7 @@ mod healthz;
 mod legal;
 mod new_company;
 mod notifications;
+mod password_reset;
 mod profile;
 mod rate_limit;
 mod robots;
@@ -799,6 +800,141 @@ mod tests {
             .await;
         assert_eq!(res.headers()[header::LOCATION], "/");
         assert_eq!(sent().len(), 4);
+    }
+
+    #[sqlx::test]
+    async fn a_forgotten_password_is_reset_once_and_ends_other_sessions(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        // The tokens of the reset links sent, once there are `n`: they go out in the background.
+        let tokens = |n: usize| async move {
+            for _ in 0..100 {
+                let sent: Vec<String> = crate::features::email::OUTBOX
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter_map(|(to, text)| {
+                        let link = text.split_once("/reset-password?token=")?.1;
+                        assert_eq!(to, "ana@example.com");
+                        Some(link.split_whitespace().next()?.to_owned())
+                    })
+                    .collect();
+                if sent.len() >= n {
+                    return sent;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            panic!("fewer than {n} reset links sent");
+        };
+        let sign_in = |password: &str| {
+            app.handle(form(
+                "/sign-in",
+                format!("email=ana%40example.com&password={password}"),
+            ))
+        };
+        let reset = |token: &str, password: &str| {
+            app.handle(form(
+                "/reset-password",
+                format!("token={token}&password={password}"),
+            ))
+        };
+        let old = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let (app_ref, page_ref) = (&app, &page);
+        let ask = |email: &'static str| async move {
+            let res = app_ref
+                .handle(form("/forgot-password", format!("email={email}")))
+                .await;
+            assert_eq!(res.status(), StatusCode::OK);
+            page_ref(res).await
+        };
+
+        // The answer is the same with and without a User, and for the Demo User.
+        crate::features::users::demo_user().await.unwrap();
+        let nobody = ask("nobody%40example.com").await;
+        let demo = ask("demo%40crms.invalid").await;
+        let ana = ask("ANA%40example.com").await;
+        // From the form on: the icons above it render their attributes in a random order.
+        let blank =
+            |html: String, email: &str| html[html.find("<form").unwrap()..].replace(email, "");
+        let nobody = blank(nobody, "nobody@example.com");
+        assert!(nobody.contains("Check your email"), "{nobody}");
+        assert_eq!(nobody, blank(ana, "ANA@example.com"));
+        assert_eq!(nobody, blank(demo, "demo@crms.invalid"));
+        ask("ana%40example.com").await;
+        let sent = tokens(2).await;
+        assert_eq!(sent.len(), 2);
+
+        // Opening the link changes nothing; a short password, a made-up link and an expired one
+        // are refused.
+        let opened = app
+            .handle(request(
+                "GET",
+                &format!("/reset-password?token={}", sent[0]),
+            ))
+            .await;
+        assert!(page(opened).await.contains("New password"));
+        let refused = page(reset(&sent[0], "short").await).await;
+        assert!(refused.contains("Use at least 8 characters"));
+        let expired = "expired or was already used";
+        assert!(
+            page(reset("nonsense", "battery+staple").await)
+                .await
+                .contains(expired)
+        );
+        let expiry = |to: &'static str| sqlx::query(to).execute(crate::features::db::pool());
+        expiry("update password_resets set expires_at = now()")
+            .await
+            .unwrap();
+        assert!(
+            page(reset(&sent[0], "battery+staple").await)
+                .await
+                .contains(expired)
+        );
+        expiry("update password_resets set expires_at = now() + interval '1 hour'")
+            .await
+            .unwrap();
+        assert_eq!(
+            sign_in("correct+horse").await.status(),
+            StatusCode::SEE_OTHER
+        );
+
+        // A live link sets the password, signs this browser in and ends every earlier session.
+        let res = reset(&sent[0], "battery+staple").await;
+        assert_eq!(res.status(), StatusCode::SEE_OTHER);
+        assert_eq!(res.headers()[header::LOCATION], "/");
+        let new = cookie(&res);
+        let home = |session: String| app.handle(with(request("GET", "/"), &session));
+        assert_eq!(home(new).await.status(), StatusCode::OK);
+        assert_eq!(home(old).await.headers()[header::LOCATION], "/welcome");
+        assert_eq!(sign_in("correct+horse").await.status(), StatusCode::OK);
+        assert_eq!(
+            sign_in("battery+staple").await.status(),
+            StatusCode::SEE_OTHER
+        );
+        // It works once, and ends the User's other links.
+        for used in &sent {
+            assert!(
+                page(reset(used, "third+password").await)
+                    .await
+                    .contains(expired)
+            );
+        }
+
+        // Asked for too often, the form says so.
+        ask("ana%40example.com").await;
+        assert!(ask("ana%40example.com").await.contains("Too many attempts"));
     }
 
     #[sqlx::test]
