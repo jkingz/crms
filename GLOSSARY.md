@@ -156,7 +156,7 @@ A Call, Email, Meeting or Note logged with one Company by one Owner on a date. L
 _Avoid_: Interaction, touch, event
 
 **Inbound Call**:
-A voice agent's ended phone call as it reached CRMS, saved raw before anything processes it, with a status (`received` first). Listed newest first at `/intake` for Members of the intake Workspace. Not a Call: processing one makes a Call Activity.
+A voice agent's ended phone call as it reached CRMS, saved raw before anything processes it, with a status: `received` first, then `processed` once an LLM has turned it into a Call Activity, or `failed` with the reason. Listed newest first at `/intake` for Members of the intake Workspace. Not a Call: processing one makes a Call Activity.
 _Avoid_: Call (that is a kind of Activity), webhook, event
 
 ### Inbox

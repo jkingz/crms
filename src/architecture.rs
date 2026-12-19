@@ -35,6 +35,14 @@ const SERVICES: &[Service] = &[
         vars: &["RESEND_API_KEY", "EMAIL_FROM"],
     },
     Service {
+        name: "Gemini",
+        tag: "LLM",
+        lines: ["reads Inbound Calls", "OpenAI-compatible"],
+        via: "HTTPS",
+        inbound: false,
+        vars: &["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"],
+    },
+    Service {
         name: "Voice agent",
         tag: "INTAKE",
         lines: ["posts Inbound Calls", "HMAC-signed"],

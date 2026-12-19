@@ -23,12 +23,13 @@ use crate::{
     },
     features::{
         companies::Filters,
-        intake::{config, inbound_calls, receive, verify},
+        intake::{config, inbound_calls, process, receive, verify},
     },
 };
 
-/// Saves a signed Inbound Call as `received` and answers 202 before anything processes it. A bad
-/// or missing `X-Signature-256` is 401 and stores nothing; with intake unconfigured, 404.
+/// Saves a signed Inbound Call as `received` and answers 202, then processes it in the
+/// background. A bad or missing `X-Signature-256` is 401 and stores nothing; with intake
+/// unconfigured, 404.
 #[route(POST "/api/v1/intake/calls")]
 async fn receive_call(cx: &Cx, body: Bytes) -> Result<StatusCode> {
     let Some((secret, workspace)) = config() else {
@@ -41,9 +42,17 @@ async fn receive_call(cx: &Cx, body: Bytes) -> Result<StatusCode> {
     if !verify(&secret, &body, signature) {
         return Err(unauthorized().into());
     }
-    receive(workspace, &body)
+    let id = receive(workspace, &body)
         .await?
         .map_err(|_| bad_request("the body is not JSON"))?;
+    // Tests call `process` themselves, with the LLM's replies queued.
+    if cfg!(not(test)) {
+        tokio::spawn(async move {
+            if let Err(e) = process(id).await {
+                println!("Inbound Call {id} not processed: {e}");
+            }
+        });
+    }
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -80,6 +89,7 @@ async fn intake(cx: &Cx) -> Result<impl View> {
                                 <th scope="col" class=(HEAD)>"Received"</th>
                                 <th scope="col" class=(HEAD)>"Caller"</th>
                                 <th scope="col" class=(HEAD)>"Status"</th>
+                                <th scope="col" class=(HEAD)>"Summary or reason"</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -88,11 +98,12 @@ async fn intake(cx: &Cx) -> Result<impl View> {
                                     <td class=(format!("{CELL} tabular-nums"))>(call.received.as_str())</td>
                                     <td class=(format!("{CELL} tabular-nums"))>(if call.caller.is_empty() { "Unknown" } else { call.caller.as_str() })</td>
                                     <td class=(format!("{CELL} text-soft"))>(status_label(&call.status))</td>
+                                    <td class=(format!("{CELL} text-soft max-w-[560px] whitespace-normal"))>(call.detail.as_str())</td>
                                 </tr>
                             }
                             if rows.is_empty() {
                                 <tr>
-                                    <td colspan="3" class="caption-style text-muted-foreground h-[120px] text-center">"No Inbound Calls yet."</td>
+                                    <td colspan="4" class="caption-style text-muted-foreground h-[120px] text-center">"No Inbound Calls yet."</td>
                                 </tr>
                             }
                         </tbody>
@@ -107,6 +118,8 @@ async fn intake(cx: &Cx) -> Result<impl View> {
 fn status_label(status: &str) -> &'static str {
     match status {
         "received" => "Received",
+        "processed" => "Processed",
+        "failed" => "Failed",
         _ => "Unknown",
     }
 }

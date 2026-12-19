@@ -70,7 +70,7 @@ async fn save(cx: &Cx, id: Option<i64>, input: ContactInput) -> Result<SeeOther>
     if user.is_demo() {
         return Err(forbidden().into());
     }
-    if !save_contact(user.workspace, id, input)
+    if !save_contact(crate::features::db::pool(), user.workspace, id, input)
         .await?
         .map_err(bad_request)?
     {

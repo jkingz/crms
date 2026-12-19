@@ -8,6 +8,7 @@ pub mod db;
 pub mod deals;
 pub mod email;
 pub mod intake;
+pub mod llm;
 pub mod members;
 pub mod notifications;
 pub mod users;

@@ -101,9 +101,10 @@ pub struct ContactInput {
     pub phone: String,
 }
 
-/// Adds a Contact to a Company of the Workspace, or saves the Contact `id`. `false` means the
-/// Workspace has no such Company or Contact.
-pub async fn save_contact(
+/// Adds a Contact to a Company of the Workspace, or saves the Contact `id`, through `db` (the
+/// pool, or a transaction). `false` means the Workspace has no such Company or Contact.
+pub async fn save_contact<'c>(
+    db: impl sqlx::PgExecutor<'c>,
     workspace: WorkspaceId,
     id: Option<i64>,
     input: ContactInput,
@@ -149,7 +150,7 @@ pub async fn save_contact(
         None => saved,
         Some(id) => saved.bind(id),
     };
-    Ok(Ok(saved.fetch_optional(pool()).await?.is_some()))
+    Ok(Ok(saved.fetch_optional(db).await?.is_some()))
 }
 
 /// A Workspace's Contacts, in the order they were added.
