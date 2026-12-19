@@ -146,6 +146,19 @@ CRMS becomes a paid SaaS for small B2B sales teams in the Philippines, the EU an
 
 **Done when:** a new User signs up, verifies, invites a second User who joins as a Member, and a forgotten password can be reset.
 
+### M28 — AI call intake
+
+Pulled ahead of M21 (decided 2026-12-18): a client-facing demo of an AI phone agent logging into CRMS, built at zero cost.
+
+- Inbound Calls arrive on a signed webhook and are saved raw before any processing (#152).
+- An LLM (Gemini free tier through an OpenAI-compatible endpoint) turns each into a Call Activity and a Contact (#153).
+- Failed Inbound Calls retry on a schedule and can be replayed (#154); an alert fires when Calls arrive but none are processed for 2 hours (#155).
+- A processed Inbound Call posts to Slack or Discord (#156).
+- `/mcp` on API bearer tokens: search Companies, get a Company, list Activities, log an Activity; ADR 0008 defers ADR 0007's OAuth (#157).
+- Demo script, runbook and README diagram (#158); a 2-minute Loom (#159).
+
+**Done when:** a sample Call sent by the demo script shows up as an Activity and in Slack or Discord; with the LLM key revoked, the alert fires and a Replay after the fix logs the missed Call; and Claude Desktop logs an Activity over `/mcp`.
+
 ### M21 — Compliance
 
 - Admins export the Workspace (CSV and JSON) and delete it; any User deletes their own account.
