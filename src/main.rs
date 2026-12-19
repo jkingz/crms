@@ -5,6 +5,8 @@ mod architecture;
 mod erd;
 mod features;
 mod icons;
+#[cfg(test)]
+mod roadmap;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

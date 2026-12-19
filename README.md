@@ -58,10 +58,12 @@ The web app (M0–M8, M14–M18) is built. Next, CRMS becomes a paid SaaS for sm
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/roadmap-dark.svg">
-  <img src="docs/media/roadmap.svg" alt="Roadmap in build order: M0–M8 and M14–M18 shipped; M19 Workspaces next; then email and invites, compliance, billing, mobile resuming after billing, MCP read tools, Reminders and Rules, MCP write tools and AI summaries" width="900">
+  <img src="docs/media/roadmap.svg" alt="Roadmap: every milestone of the implementation plan in build order, with how many of its GitHub Milestone's issues are closed and a dot on the next one; the Mobile milestones are paused" width="900">
 </picture>
 
 Each milestone and its "done when" is in [docs/implementation-plan.md](docs/implementation-plan.md); decisions are in [docs/adr/](docs/adr/); progress is tracked in [GitHub Issues](https://github.com/jkingz/crms/issues).
+
+Nobody edits the roadmap. `src/roadmap.rs` draws it from the plan's `### M<n> — Title` headings and each GitHub Milestone's open and closed issues (M0–M18 shipped before Milestones and show as done; a section that says "Paused until" shows as paused). When an issue closes or reopens, a Milestone changes, or `main` moves, [.github/workflows/roadmap.yml](.github/workflows/roadmap.yml) fetches the Milestones into `docs/media/roadmap-milestones.json`, redraws the SVGs and opens or updates one `chore: refresh diagrams` PR (branch `bot/refresh-diagrams`) to merge; it never pushes to `main`, and opens nothing when the roadmap is unchanged. On a PR, the same workflow fails when the plan has a milestone with no GitHub Milestone: create one titled `M<n> — <title>`. Rebuild locally the same way: run the workflow's "Fetch Milestones" command, then `UPDATE_DIAGRAMS=1 cargo nextest run roadmap`.
 
 ## AI workflows
 
