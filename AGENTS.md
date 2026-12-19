@@ -78,7 +78,7 @@ Single-context: `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents
 sh scripts/check-env-example.sh && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run --no-tests=pass && cargo build --release && topcoat asset bundle --release   # same chain as CI
 ```
 
-A PR that changes `migrations/` rebuilds the ERD (`UPDATE_DIAGRAMS=1 cargo nextest run erd`) and commits `docs/media/erd*.svg`; the `erd` test fails otherwise. A PR that adds an outside service to `.env.example` adds it to `SERVICES` in `src/architecture.rs` and rebuilds the architecture diagram (`UPDATE_DIAGRAMS=1 cargo nextest run architecture`); the `architecture` test fails otherwise.
+A PR that changes `migrations/` rebuilds the ERD (`UPDATE_DIAGRAMS=1 cargo nextest run erd`) and commits `docs/media/erd*.svg`; the `erd` test fails otherwise. A PR that adds an outside service to `.env.example` adds it to `SERVICES` in `src/architecture.rs` and rebuilds the architecture diagram (`UPDATE_DIAGRAMS=1 cargo nextest run architecture`); the `architecture` test fails otherwise. The roadmap (`src/roadmap.rs`) is never edited by hand: `.github/workflows/roadmap.yml` redraws it from the plan's milestone headings and GitHub Milestones and opens a `chore: refresh diagrams` PR. A milestone added to `docs/implementation-plan.md` needs a GitHub Milestone titled `M<n> — <title>`, or that workflow fails the PR.
 
 Tests need `DATABASE_URL` pointing at a Postgres server where the user can create databases: copy `.env.example` to `.env` and load it (README §Configuration).
 

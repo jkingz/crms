@@ -1,0 +1,77 @@
+# Redraws the README roadmap from docs/implementation-plan.md and GitHub Milestones (#134).
+# Issues close without a code change, so this runs on issue and Milestone events too, and hands
+# the result to the user as a PR; it never pushes to main.
+name: Roadmap
+
+on:
+  push:
+    branches: [main]
+  issues:
+    types: [closed, reopened, milestoned, demilestoned]
+  milestone:
+    types: [created, edited, closed, opened, deleted]
+  pull_request:
+    paths: [docs/implementation-plan.md, src/roadmap.rs, .github/workflows/roadmap.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: roadmap-${{ github.event_name == 'pull_request' && github.ref || 'refresh' }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: every plan milestone has a GitHub Milestone
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Fetch Milestones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${{ github.repository }}/milestones?state=all&per_page=100" --jq '[.[] | {title, state, open_issues, closed_issues}] | sort_by(.title)' > docs/media/roadmap-milestones.json
+      - run: cargo nextest run roadmap::every_plan_milestone_has_a_github_milestone
+
+  refresh:
+    name: open or update the refresh PR
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+      - name: Fetch Milestones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/${{ github.repository }}/milestones?state=all&per_page=100" --jq '[.[] | {title, state, open_issues, closed_issues}] | sort_by(.title)' > docs/media/roadmap-milestones.json
+      - run: UPDATE_DIAGRAMS=1 cargo nextest run roadmap
+      # Opens nothing when the files are unchanged; otherwise one PR, updated in place.
+      - uses: peter-evans/create-pull-request@v7
+        with:
+          branch: bot/refresh-diagrams
+          add-paths: docs/media/roadmap*
+          commit-message: 'chore: refresh diagrams'
+          title: 'chore: refresh diagrams'
+          body: Redrawn by .github/workflows/roadmap.yml from the plan and GitHub Milestones. Merge to update the README roadmap.
+          delete-branch: true
