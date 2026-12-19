@@ -10,6 +10,7 @@ use crate::features::{
 /// One row of the Members page.
 #[derive(sqlx::FromRow)]
 pub struct Member {
+    pub id: i64,
     pub name: String,
     pub email: String,
     pub admin: bool,
@@ -18,7 +19,7 @@ pub struct Member {
 /// The Workspace's Members, Admins first, then by name.
 pub async fn members(workspace: WorkspaceId) -> sqlx::Result<Vec<Member>> {
     in_workspace(
-        "select u.name, u.email, m.role = 'admin' as admin
+        "select u.id, u.name, u.email, m.role = 'admin' as admin
          from memberships m join users u on u.id = m.user_id
          where m.workspace_id = $1
          order by m.role = 'admin' desc, lower(u.name), u.id",
@@ -109,6 +110,66 @@ pub async fn accept_invite(
     Ok(Some(WorkspaceId(workspace)))
 }
 
+/// Why [`remove_member`] removed no one.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refused {
+    Yourself,
+    /// The Member, or the Admin's own Admin role, is no longer in the Workspace.
+    Gone,
+}
+
+/// An Admin removes a Member: the Member's Companies and Deals pass to the Admin, and their
+/// sessions in the Workspace end.
+pub async fn remove_member(
+    workspace: WorkspaceId,
+    admin: i64,
+    member: i64,
+) -> sqlx::Result<Result<(), Refused>> {
+    // Only another Admin removes an Admin, so the last Admin can never be removed.
+    if admin == member {
+        return Ok(Err(Refused::Yourself));
+    }
+    let mut tx = pool().begin().await?;
+    // Locks the Workspace's Memberships, so two Admins removing each other can't leave none.
+    let rows: Vec<(i64, String, bool)> = in_workspace(
+        "select u.id, u.name, m.role = 'admin' from memberships m join users u on u.id = m.user_id
+         where m.workspace_id = $1 for update of m",
+        workspace,
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    let find = |id| rows.iter().find(|(user, _, _)| *user == id);
+    let (Some((_, admin_name, true)), Some((_, member_name, _))) = (find(admin), find(member))
+    else {
+        return Ok(Err(Refused::Gone));
+    };
+    // shortcut: Owners are matched by name, so a Member who shares the removed Member's name keeps
+    // nothing apart; upgrade when Companies store an Owner's user id.
+    for sql in [
+        "update companies set owner = $3 where workspace_id = $1 and owner = $2",
+        "update deals set owner = $3 where workspace_id = $1 and owner = $2",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace.0)
+            .bind(member_name)
+            .bind(admin_name)
+            .execute(&mut *tx)
+            .await?;
+    }
+    for sql in [
+        "delete from memberships where workspace_id = $1 and user_id = $2",
+        "delete from sessions where workspace_id = $1 and user_id = $2",
+    ] {
+        sqlx::query(sql)
+            .bind(workspace.0)
+            .bind(member)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    Ok(Ok(()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +252,80 @@ mod tests {
             .unwrap();
         accept_invite(&again, ana, &ana_session).await.unwrap();
         assert!(session_user(&ana_session).await.unwrap().unwrap().admin);
+    }
+
+    #[sqlx::test]
+    async fn removing_a_member_hands_their_rows_to_the_admin_and_ends_access(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let ana = sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let ben = sign_up("Ben", "ben@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(86_400);
+        let (ana_session, ben_session) = ([1u8; 32], [2u8; 32]);
+        start_session(ana, &ana_session, later).await.unwrap();
+        start_session(ben, &ben_session, later).await.unwrap();
+        let workspace = session_user(&ana_session).await.unwrap().unwrap().workspace;
+        let (_, token) = new_invite(workspace, "ben@example.com")
+            .await
+            .unwrap()
+            .unwrap();
+        accept_invite(&token, ben, &ben_session).await.unwrap();
+        sqlx::query(
+            "insert into companies (workspace_id, id, name, owner, win_probability,
+                 interaction_date, interaction_type, tags)
+             values ($1, 'acme', 'Acme', 'Ben', 50, '2026-01-01', 'Call', '{Enterprise}')",
+        )
+        .bind(workspace.0)
+        .execute(pool())
+        .await
+        .unwrap();
+        sqlx::query(
+            "insert into deals (workspace_id, company_id, name, value, phase, close_date, owner)
+             values ($1, 'acme', 'Renewal', 100, 'Discovery', '2026-02-01', 'Ben')",
+        )
+        .bind(workspace.0)
+        .execute(pool())
+        .await
+        .unwrap();
+
+        // The last Admin can't be removed: only another Admin could, and no one removes themselves.
+        assert_eq!(
+            remove_member(workspace, ana, ana).await.unwrap(),
+            Err(Refused::Yourself)
+        );
+        // A Member isn't an Admin, so can't remove one.
+        assert_eq!(
+            remove_member(workspace, ben, ana).await.unwrap(),
+            Err(Refused::Gone)
+        );
+
+        remove_member(workspace, ana, ben).await.unwrap().unwrap();
+        // Ben's next request finds no session for the Workspace.
+        assert!(session_user(&ben_session).await.unwrap().is_none());
+        let owners: Vec<String> = sqlx::query_scalar(
+            "select owner from companies where workspace_id = $1
+             union all select owner from deals where workspace_id = $1",
+        )
+        .bind(workspace.0)
+        .fetch_all(pool())
+        .await
+        .unwrap();
+        assert_eq!(owners, ["Ana", "Ana"]);
+        let names: Vec<_> = members(workspace)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+        assert_eq!(names, ["Ana"]);
+        assert_eq!(
+            remove_member(workspace, ana, ben).await.unwrap(),
+            Err(Refused::Gone)
+        );
     }
 }
