@@ -5,6 +5,10 @@ edition = "2024"
 
 [dependencies]
 argon2 = { version = "0.6.0", features = ["getrandom"] }
+# Decodes the Inbound Call signature; already in the tree.
+hex = "0.4.3"
+# Checks the Inbound Call HMAC in constant time; already in the tree through rustls.
+ring = "0.17.14"
 serde = { version = "1", features = ["derive"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-ring-webpki", "postgres", "macros", "migrate"] }
 tokio = { version = "1.51.1", features = ["macros", "rt-multi-thread", "sync"] }

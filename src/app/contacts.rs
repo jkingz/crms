@@ -81,8 +81,8 @@ async fn save(cx: &Cx, id: Option<i64>, input: ContactInput) -> Result<SeeOther>
 }
 
 const PATH: &str = "/contacts";
-const CELL: &str = "border-border h-[42px] border-b px-3 text-left whitespace-nowrap";
-const HEAD: &str = "caption-style text-subtle border-border h-[38px] border-b px-3 text-left font-normal whitespace-nowrap";
+pub const CELL: &str = "border-border h-[42px] border-b px-3 text-left whitespace-nowrap";
+pub const HEAD: &str = "caption-style text-subtle border-border h-[38px] border-b px-3 text-left font-normal whitespace-nowrap";
 
 #[page(with(Metadata::new().title("Contacts · CRMS")))]
 async fn contacts(cx: &Cx) -> Result<impl View> {

@@ -12,6 +12,7 @@ mod forecast;
 mod gate;
 mod header;
 mod healthz;
+mod intake;
 mod legal;
 mod new_company;
 mod notifications;
@@ -1462,6 +1463,112 @@ mod tests {
     }
 
     /// Signs in Ana through `/api/v1/auth`, signing her up first if needed, and returns the token.
+    #[sqlx::test]
+    async fn a_signed_inbound_call_is_saved_raw_and_only_its_workspace_sees_it(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let status = res.status();
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            (status, String::from_utf8_lossy(&body).into_owned())
+        };
+        let ana = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+        let ben = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ben&email=ben%40example.com&password=battery+staple",
+            ))
+            .await,
+        );
+        let call = |body: &'static str, signature: Option<String>| {
+            let mut req = request("POST", "/api/v1/intake/calls");
+            req.headers_mut().remove(header::ORIGIN);
+            if let Some(s) = signature {
+                req.headers_mut()
+                    .insert("x-signature-256", s.parse().unwrap());
+            }
+            *req.body_mut() = Body::from(body);
+            req
+        };
+        let body = r#"{"caller":"+63 917 555 0100","transcript":"Hi, it's Mia from Acme."}"#;
+        let sign = crate::features::intake::sign;
+
+        // Unconfigured, the webhook isn't there.
+        assert_eq!(
+            app.handle(call(body, Some(sign("s3cret", body.as_bytes()))))
+                .await
+                .status(),
+            StatusCode::NOT_FOUND
+        );
+        let workspace = workspace_of("ana@example.com").await;
+        // SAFETY: nextest runs each test in its own process, and nothing else reads the
+        // environment while these are set.
+        unsafe {
+            std::env::set_var("INTAKE_SECRET", "s3cret");
+            std::env::set_var("INTAKE_WORKSPACE_ID", workspace.0.to_string());
+        }
+
+        let stored = || async {
+            sqlx::query_as::<_, (String, String, i64)>(
+                "select payload::text, status, workspace_id from inbound_calls",
+            )
+            .fetch_all(crate::features::db::pool())
+            .await
+            .unwrap()
+        };
+        for signature in [
+            None,
+            Some(sign("wrong", body.as_bytes())),
+            Some(sign("s3cret", b"{}")),
+        ] {
+            let res = app.handle(call(body, signature)).await;
+            assert_eq!(res.status(), StatusCode::UNAUTHORIZED);
+        }
+        assert!(stored().await.is_empty());
+        let not_json = "caller: +63";
+        assert_eq!(
+            app.handle(call(not_json, Some(sign("s3cret", not_json.as_bytes()))))
+                .await
+                .status(),
+            StatusCode::BAD_REQUEST
+        );
+        assert!(stored().await.is_empty());
+
+        let res = app
+            .handle(call(body, Some(sign("s3cret", body.as_bytes()))))
+            .await;
+        assert_eq!(res.status(), StatusCode::ACCEPTED);
+        let rows = stored().await;
+        assert_eq!(rows.len(), 1);
+        let (payload, status, in_workspace) = &rows[0];
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(payload).unwrap(),
+            serde_json::from_str::<serde_json::Value>(body).unwrap()
+        );
+        assert_eq!((status.as_str(), *in_workspace), ("received", workspace.0));
+
+        // Ana is a Member of the intake Workspace: the sidebar links to Intake, which lists it.
+        let (status, html) = page(app.handle(with(request("GET", "/intake"), &ana)).await).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(html.contains("+63 917 555 0100") && html.contains("Received"));
+        let (_, home) = page(app.handle(with(request("GET", "/"), &ana)).await).await;
+        assert!(home.contains(r#"href="/intake""#));
+        // Ben isn't: no link, and the page isn't there.
+        let (status, html) = page(app.handle(with(request("GET", "/intake"), &ben)).await).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert!(!html.contains("+63 917 555 0100"));
+        let (_, home) = page(app.handle(with(request("GET", "/"), &ben)).await).await;
+        assert!(!home.contains(r#"href="/intake""#));
+    }
+
     async fn api_token(app: &topcoat::router::Router) -> String {
         let _ = crate::features::users::sign_up("Ana", "ana@example.com", "correct horse").await;
         let res = app
