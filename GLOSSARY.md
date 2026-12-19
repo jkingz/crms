@@ -151,6 +151,10 @@ _Avoid_: Lead, person, stakeholder
 A Call, Email, Meeting or Note logged with one Company by one Owner on a date. Listed newest first at `/activities`, where a Member logs one in a sheet opened by `?activity=new`.
 _Avoid_: Interaction, touch, event
 
+**Inbound Call**:
+A voice agent's ended phone call as it reached CRMS, saved raw before anything processes it, with a status (`received` first). Listed newest first at `/intake` for Members of the intake Workspace. Not a Call: processing one makes a Call Activity.
+_Avoid_: Call (that is a kind of Activity), webhook, event
+
 ### Inbox
 
 **Notification**:

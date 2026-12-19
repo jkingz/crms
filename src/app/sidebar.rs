@@ -97,6 +97,9 @@ pub async fn sidebar(
                         for (data, label, href) in MAIN {
                             nav_item(data: data, label: label, count: match label { "Deals Board" => Some(open_deal_count(workspace).await?), "Contacts" => Some(contact_count(workspace).await?), _ => None }, href: Some(href.to_owned()), active: current == label, quiet: false)
                         }
+                        if super::intake::is_intake(workspace) {
+                            nav_item(data: icons::PHONE_CALL, label: "Intake", count: None, href: Some("/intake".to_owned()), active: current == "Intake", quiet: false)
+                        }
                     </ul>
                 </div>
                 <div class="flex flex-col gap-1 p-3">

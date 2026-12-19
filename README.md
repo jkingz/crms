@@ -65,14 +65,14 @@ Each milestone and its "done when" is in [docs/implementation-plan.md](docs/impl
 
 ## AI workflows
 
-Planned in M28, not built yet ([M28 in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS.
+M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS. Step 1 is built; the rest is planned.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/ai-call-intake-dark.svg">
   <img src="docs/media/ai-call-intake.svg" alt="AI call intake: a voice agent sends each Call to a signed webhook; the intake saves it raw, an LLM turns it into a Call Activity and a Contact in CRMS, and a processed Call posts to Slack or Discord. Failed Calls retry and can be replayed, an alert fires when none are processed for 2 hours, and Claude Desktop reads and logs Activities over /mcp with a bearer token" width="900">
 </picture>
 
-1. **Intake.** The voice agent posts each Inbound Call to a signed webhook. It is saved raw before anything else runs, so a Call is never lost (#152).
+1. **Intake.** The voice agent posts each Inbound Call to `POST /api/v1/intake/calls`, signed with `INTAKE_SECRET` (see [JSON API](#json-api)). It is saved raw as `received` before anything else runs, so a Call is never lost, and Members of the Workspace named by `INTAKE_WORKSPACE_ID` see it at `/intake` (#152).
 2. **LLM.** Gemini's free tier, through an OpenAI-compatible endpoint, turns the transcript into a Call Activity and a Contact (#153).
 3. **Recovery.** Failed Calls retry on a schedule and can be replayed. An alert fires when Calls arrive but none are processed for 2 hours (#154, #155).
 4. **Notify.** Each processed Call posts to Slack or Discord (#156).
@@ -145,6 +145,8 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 | `RENDER_EXTERNAL_URL` | unset | Fallback for `PUBLIC_URL`, set by Render only; on Vercel set `PUBLIC_URL` |
 | `RESEND_API_KEY` | unset | [Resend](https://resend.com) API key (secret) for the emails that verify a new User's address and reset a password. Unset, `topcoat dev` prints each email, with its link, to the console; a release build sends none and logs it |
 | `EMAIL_FROM` | `CRMS <onboarding@resend.dev>` | Sender of those emails, on a domain verified in Resend. The default reaches only the Resend account's own address |
+| `INTAKE_SECRET` | unset | Shared secret (secret) a voice agent signs each Inbound Call with. Set it and `INTAKE_WORKSPACE_ID` together; with either unset, the intake webhook answers 404 and `/intake` isn't shown |
+| `INTAKE_WORKSPACE_ID` | unset | Id of the Workspace Inbound Calls go into (`select id, name from workspaces`); its Members see `/intake` |
 | `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` instead of failing when they're stale |
 
 ## Development
@@ -195,6 +197,7 @@ Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` 
 | `GET` | `/api/v1/notifications` | Notifications and the unread count |
 | `POST` | `/api/v1/notifications/{id}/read` | Marks one read |
 | `POST` | `/api/v1/notifications/read` | Marks all read |
+| `POST` | `/api/v1/intake/calls` | Saves the JSON body as an Inbound Call and answers 202. No bearer token: send `X-Signature-256: sha256=<hex HMAC-SHA256 of the body keyed by INTAKE_SECRET>`; a bad or missing signature gets 401 and stores nothing, a body that isn't JSON gets 400 |
 
 A remote MCP endpoint at `/mcp`, with CRMS as its own OAuth server, is planned for M23 ([ADR 0007](docs/adr/0007-crms-is-its-own-oauth-server-for-mcp.md)).
 
