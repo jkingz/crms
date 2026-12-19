@@ -18,6 +18,8 @@ pub enum Action {
     /// New verify links, per User.
     VerifyEmail,
     PasswordReset,
+    /// Invites sent, per Admin.
+    Invite,
 }
 
 impl Action {
@@ -29,6 +31,7 @@ impl Action {
             Action::Demo => (30, Duration::from_secs(60 * 60)),
             Action::VerifyEmail => (3, Duration::from_secs(15 * 60)),
             Action::PasswordReset => (5, Duration::from_secs(15 * 60)),
+            Action::Invite => (20, Duration::from_secs(60 * 60)),
         }
     }
 }

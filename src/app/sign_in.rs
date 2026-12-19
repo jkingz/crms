@@ -16,7 +16,7 @@ use crate::{
         new_company::INPUT,
         rate_limit,
     },
-    features::users,
+    features::{companies::encode, users},
 };
 
 #[query_params(error = bad_request)]
@@ -67,6 +67,11 @@ async fn sign_in_form(
     next: Option<String>,
     error: Option<&'static str>,
 ) -> Result<impl View> {
+    // Signing up instead goes on to the same page, such as an invite.
+    let sign_up = next.as_deref().map_or_else(
+        || "/sign-up".to_owned(),
+        |n| format!("/sign-up?next={}", encode(n)),
+    );
     Ok(view! {
         auth_card(
             title: "Sign in to CRMS",
@@ -74,7 +79,7 @@ async fn sign_in_form(
             action: "/sign-in".to_owned(),
             error: error,
             submit: "Sign in",
-            other: ("New to CRMS?", "Sign up", "/sign-up".to_owned()),
+            other: ("New to CRMS?", "Sign up", sign_up),
             if let Some(next) = next {
                 <input type="hidden" name="next" value=(next)>
             }

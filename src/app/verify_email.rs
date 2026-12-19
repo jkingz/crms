@@ -102,7 +102,7 @@ async fn resend(cx: &Cx) -> Result<SeeOther> {
 
 /// `sent`, or the page whose banner says the email failed. The User is signed in either way and
 /// can send another.
-pub fn after_sending(result: Result<()>, sent: &'static str) -> &'static str {
+pub fn after_sending(result: Result<()>, sent: &str) -> &str {
     match result {
         Ok(()) => sent,
         Err(e) => {

@@ -24,11 +24,12 @@ use crate::{
 const BASE_COMPANY_COUNT: usize = 223;
 
 /// (icon, label, page) for each main nav item; the label doubles as the page's title.
-const MAIN: [(IconData, &str, &str); 4] = [
+const MAIN: [(IconData, &str, &str); 5] = [
     (icons::CLIPBOARD, "Deals Board", "/deals"),
     (icons::BAR_CHART, "Forecast", "/forecast"),
     (icons::LIST, "Activities", "/activities"),
     (icons::BOOK_CLOSED, "Contacts", "/contacts"),
+    (icons::USERS, "Members", "/members"),
 ];
 
 /// Each Team's icon, in [`Team::ALL`] order.
