@@ -19,6 +19,7 @@ Track the Companies you sell to, run the pipeline from a Deals Board, forecast t
 
 - [Features](#features)
 - [Status and roadmap](#status-and-roadmap)
+- [AI workflows](#ai-workflows)
 - [Architecture](#architecture)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
@@ -61,6 +62,21 @@ The web app (M0–M8, M14–M18) is built. Next, CRMS becomes a paid SaaS for sm
 </picture>
 
 Each milestone and its "done when" is in [docs/implementation-plan.md](docs/implementation-plan.md); decisions are in [docs/adr/](docs/adr/); progress is tracked in [GitHub Issues](https://github.com/jkingz/crms/issues).
+
+## AI workflows
+
+Planned in M28, not built yet ([M28 in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/ai-call-intake-dark.svg">
+  <img src="docs/media/ai-call-intake.svg" alt="AI call intake: a voice agent sends each Call to a signed webhook; the intake saves it raw, an LLM turns it into a Call Activity and a Contact in CRMS, and a processed Call posts to Slack or Discord. Failed Calls retry and can be replayed, an alert fires when none are processed for 2 hours, and Claude Desktop reads and logs Activities over /mcp with a bearer token" width="900">
+</picture>
+
+1. **Intake.** The voice agent posts each Inbound Call to a signed webhook. It is saved raw before anything else runs, so a Call is never lost (#152).
+2. **LLM.** Gemini's free tier, through an OpenAI-compatible endpoint, turns the transcript into a Call Activity and a Contact (#153).
+3. **Recovery.** Failed Calls retry on a schedule and can be replayed. An alert fires when Calls arrive but none are processed for 2 hours (#154, #155).
+4. **Notify.** Each processed Call posts to Slack or Discord (#156).
+5. **MCP.** Claude Desktop and other assistants use `/mcp` with an API bearer token to search Companies, get a Company, list Activities and log an Activity (#157, which also adds an ADR deferring ADR 0007's OAuth).
 
 ## Architecture
 
