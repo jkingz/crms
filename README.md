@@ -81,16 +81,11 @@ M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice ag
 ## Architecture
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-today-dark.svg">
-  <img src="docs/media/architecture-today.svg" alt="Architecture today: the browser and UptimeRobot reach src/app in the crms binary on Vercel; src/app calls src/features, which talks to Neon Postgres through sqlx; Vercel deploys every merge to main after GitHub Actions checks" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-dark.svg">
+  <img src="docs/media/architecture.svg" alt="Architecture: the browser, UptimeRobot and the voice agent reach src/app in the crms binary on Vercel; src/app calls src/features, which talks to Neon Postgres through sqlx and sends email through Resend; Vercel deploys every merge to main after GitHub Actions checks" width="900">
 </picture>
 
-How it changes with the SaaS plan (M19–M27):
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-saas-dark.svg">
-  <img src="docs/media/architecture-saas.svg" alt="Before and after: Postgres becomes Workspaces with workspace_id on every row; /mcp, the mobile app and outbound services (Resend, PayMongo, Anthropic) are added" width="900">
-</picture>
+A test draws it (`src/architecture.rs`), and its outside services come from `.env.example`: a variable for a new service fails CI until the diagram knows it and is rebuilt with `UPDATE_DIAGRAMS=1 cargo nextest run architecture`. The SaaS plan (M19–M27) is in [docs/implementation-plan.md](docs/implementation-plan.md).
 
 One Rust binary serves everything. Pages are rendered on the server by [Topcoat](https://github.com/tokio-rs/topcoat), and a small browser runtime reruns them when a signal changes, so page state lives in the URL (ADR 0001) and there is no client-side framework.
 
@@ -147,7 +142,7 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 | `EMAIL_FROM` | `CRMS <onboarding@resend.dev>` | Sender of those emails, on a domain verified in Resend. The default reaches only the Resend account's own address |
 | `INTAKE_SECRET` | unset | Shared secret (secret) a voice agent signs each Inbound Call with. Set it and `INTAKE_WORKSPACE_ID` together; with either unset, the intake webhook answers 404 and `/intake` isn't shown |
 | `INTAKE_WORKSPACE_ID` | unset | Id of the Workspace Inbound Calls go into (`select id, name from workspaces`); its Members see `/intake` |
-| `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` instead of failing when they're stale |
+| `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` and `docs/media/architecture*.svg` instead of failing when they're stale |
 
 ## Development
 
@@ -161,7 +156,7 @@ sh scripts/check-env-example.sh && cargo fmt --check && cargo clippy --all-targe
 
 CI also runs `cargo audit`, and on pull requests `scripts/check-readme-touched.sh`: a PR that changes `.env.example`, `Dockerfile`, `rust-toolchain.toml` or `.githooks/` must update this README.
 
-A PR that changes `migrations/` rebuilds the ERD above with `UPDATE_DIAGRAMS=1 cargo nextest run erd` and commits `docs/media/erd*.svg`; otherwise the `erd` test fails.
+A PR that changes `migrations/` rebuilds the ERD above with `UPDATE_DIAGRAMS=1 cargo nextest run erd` and commits `docs/media/erd*.svg`; otherwise the `erd` test fails. A PR that adds an outside service to `.env.example` adds it to `SERVICES` in `src/architecture.rs`, rebuilds with `UPDATE_DIAGRAMS=1 cargo nextest run architecture` and commits `docs/media/architecture*.svg`.
 
 Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` outside tests unless an `#[expect(..., reason = "...")]` says why it can't fail.
 
@@ -179,6 +174,7 @@ Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` 
 | `assets/*.ts` | Browser scripts, TypeScript only. `build.rs` writes the git-ignored `.js` beside each |
 | `migrations/` | SQL migrations, embedded in the binary and run at startup. A merged migration is never edited |
 | `src/erd.rs` | Test that draws `docs/media/erd*.svg` from the migrated schema |
+| `src/architecture.rs` | Test that draws `docs/media/architecture*.svg`, its outside services from `.env.example` |
 | `styles.css` | Tailwind input and design tokens (see docs/design.md) |
 | `scripts/` | CI checks for `.env.example` and README |
 | `docs/` | Implementation plan, design, ADRs, issue-tracker conventions; `docs/media/` holds this README's images |
