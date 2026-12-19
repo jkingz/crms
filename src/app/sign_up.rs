@@ -5,7 +5,7 @@ use topcoat::{
     Result,
     context::Cx,
     metadata::Metadata,
-    router::{content::Form, error::see_other, page},
+    router::{content::Form, error::see_other, page, query_params},
     view::{View, component, view},
 };
 
@@ -19,11 +19,18 @@ use crate::{
     features::users,
 };
 
+#[query_params(error = bad_request)]
+struct SignUpQuery {
+    /// Where to go after signing up, such as an invite; checked by [`auth::safe_next`].
+    next: Option<String>,
+}
+
 #[derive(Deserialize)]
 struct SignUpForm {
     name: String,
     email: String,
     password: String,
+    next: Option<String>,
 }
 
 #[page(with(Metadata::new().title("Sign up · CRMS")))]
@@ -32,7 +39,8 @@ async fn sign_up(cx: &Cx) -> Result<impl View> {
     if gate::current_user(cx).await?.is_some_and(|u| !u.is_demo()) {
         return Err(see_other("/").into());
     }
-    Ok(view! { sign_up_form(name: String::new(), email: String::new(), error: None) })
+    let next = query_params::<SignUpQuery>(cx)?.next.clone();
+    Ok(view! { sign_up_form(name: String::new(), email: String::new(), next: next, error: None) })
 }
 
 #[page(POST, with(Metadata::new().title("Sign up · CRMS")))]
@@ -44,13 +52,16 @@ async fn create_user(cx: &Cx, Form(input): Form<SignUpForm>) -> Result<impl View
             Ok(user_id) => {
                 auth::begin_session(cx, user_id).await?;
                 let sent = verify_email::send_link(user_id).await;
-                return Err(see_other(verify_email::after_sending(sent, "/")).into());
+                let next = auth::safe_next(input.next.as_deref());
+                return Err(see_other(verify_email::after_sending(sent, next)).into());
             }
             // The password is never sent back.
             Err(message) => message,
         }
     };
-    Ok(view! { sign_up_form(name: input.name, email: input.email, error: Some(error)) })
+    Ok(
+        view! { sign_up_form(name: input.name, email: input.email, next: input.next, error: Some(error)) },
+    )
 }
 
 #[component]
@@ -58,6 +69,7 @@ async fn sign_up_form(
     cx: &Cx,
     name: String,
     email: String,
+    next: Option<String>,
     error: Option<&'static str>,
 ) -> Result<impl View> {
     Ok(view! {
@@ -68,6 +80,9 @@ async fn sign_up_form(
             error: error,
             submit: "Sign up",
             other: ("Already signed up?", "Sign in", "/sign-in".to_owned()),
+            if let Some(next) = next {
+                <input type="hidden" name="next" value=(next)>
+            }
             field(id: "sign-up-name", label: "Name",
                 <input id="sign-up-name" name="name" required="required" maxlength="80" autocomplete="name" value=(name) class=(INPUT)>
             )

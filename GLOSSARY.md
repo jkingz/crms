@@ -36,6 +36,10 @@ _Avoid_: Owner (an Owner is responsible for Companies), superuser
 A User who belongs to a Workspace and can see and edit all of its data. Joins by an invite that lasts 7 days.
 _Avoid_: Seat holder, teammate
 
+**Invite**:
+A link a verified Admin emails from `/members` to bring someone into the Workspace as a Member. It works once, within 7 days, for whoever opens it, after they sign in or sign up.
+_Avoid_: Invitation code, referral
+
 **Demo Workspace**:
 The read-only Workspace filled with the built-in demo data, which the landing page's demo button signs visitors into as the Demo User. Never reset.
 _Avoid_: Sandbox, sample account

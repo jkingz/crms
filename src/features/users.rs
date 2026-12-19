@@ -220,6 +220,8 @@ pub struct User {
     pub workspace: WorkspaceId,
     /// Whether they opened a link sent to their email.
     pub verified: bool,
+    /// Whether they are an Admin of [`Self::workspace`].
+    pub admin: bool,
 }
 
 impl User {
@@ -242,9 +244,9 @@ impl User {
 /// The User a session token hash belongs to, while the session is neither idle past its expiry
 /// nor older than [`MAX_SESSION_DAYS`], and the User is still a Member of its Workspace.
 pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
-    let row: Option<(i64, String, String, String, i64, bool)> = sqlx::query_as(
+    let row: Option<(i64, String, String, String, i64, bool, bool)> = sqlx::query_as(
         "select u.id, u.name, u.email, coalesce(m.title, initcap(m.role)), s.workspace_id,
-                u.email_verified_at is not null
+                u.email_verified_at is not null, m.role = 'admin'
          from sessions s
          join users u on u.id = s.user_id
          join memberships m on m.workspace_id = s.workspace_id and m.user_id = s.user_id
@@ -255,16 +257,17 @@ pub async fn session_user(token_hash: &[u8]) -> sqlx::Result<Option<User>> {
     .bind(MAX_SESSION_DAYS)
     .fetch_optional(pool())
     .await?;
-    Ok(
-        row.map(|(id, name, email, title, workspace, verified)| User {
+    Ok(row.map(
+        |(id, name, email, title, workspace, verified, admin)| User {
             id,
             name,
             email,
             title,
             workspace: WorkspaceId(workspace),
             verified,
-        }),
-    )
+            admin,
+        },
+    ))
 }
 
 /// Stores a new verify link for the User, good for 24 hours; their email and the link's token.

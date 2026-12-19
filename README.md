@@ -41,7 +41,7 @@ Track the Companies you sell to, run the pipeline from a Deals Board, forecast t
 | <img src="docs/media/command-palette.png" alt="Command palette filtering Company names" width="440"> | **Command palette.** ⌘K / Ctrl+K finds any Company and opens it. |
 | <img src="docs/media/mobile-companies.png" alt="Companies table at 390 pixels wide" width="200"> | **Works at 390 px.** Every screen is checked at 1440 and 390 wide against [docs/design.md](docs/design.md): filters move into a sheet, the Deals Board scrolls sideways. |
 
-Also: Contacts and Activities pages, Notifications with unread counts, New Company with logo upload, editing and deleting a Company, adding a Deal and moving it between Phases, adding and editing Contacts, logging Activities, light and dark themes, email and password sign-in, email verification, password reset by email, and a one-click read-only demo from the landing page.
+Also: Contacts and Activities pages, Notifications with unread counts, New Company with logo upload, editing and deleting a Company, adding a Deal and moving it between Phases, adding and editing Contacts, logging Activities, light and dark themes, email and password sign-in, email verification, password reset by email, a Members page where an Admin invites people by email, and a one-click read-only demo from the landing page.
 
 <details>
 <summary>Landing page</summary>
@@ -206,7 +206,8 @@ A remote MCP endpoint at `/mcp`, with CRMS as its own OAuth server, is planned f
 - Passwords hashed with Argon2id; session and API tokens stored only as SHA-256 hashes, ending 30 days after sign-in at the latest.
 - A new User verifies their email with a link that works once and expires in 24 hours, stored only as a SHA-256 hash.
 - A forgotten password is reset with an emailed link that works once and expires in 1 hour, stored the same way. Asking for one answers the same whether or not the email has a User, and using it ends their other sessions.
-- Rate limits on sign-in, sign-up, the demo button, and new verify and reset links.
+- An invite link works once and expires in 7 days, stored only as a SHA-256 hash. Only a verified Admin can send one.
+- Rate limits on sign-in, sign-up, the demo button, new verify and reset links, and invites.
 - Content-Security-Policy, HSTS and a strict referrer policy on every response, errors included (`src/app/security_headers.rs`).
 - No analytics, advertising or third-party scripts; the only cookies are the session, the theme and the sidebar state ([/privacy](src/app/legal.rs)).
 - `cargo audit` on every CI run; secrets never enter git (pre-commit hook, `.gitignore`).

@@ -14,6 +14,7 @@ mod header;
 mod healthz;
 mod intake;
 mod legal;
+mod members;
 mod new_company;
 mod notifications;
 mod password_reset;
@@ -801,6 +802,101 @@ mod tests {
             .await;
         assert_eq!(res.headers()[header::LOCATION], "/");
         assert_eq!(sent().len(), 4);
+    }
+
+    #[sqlx::test]
+    async fn a_verified_admin_invites_and_a_new_user_joins_as_a_member(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        const FORM: &str = r#"action="/members/invite""#;
+        let invite = |cookie: &str| {
+            app.handle(with(
+                form("/members/invite", "email=Ben%40example.com"),
+                cookie,
+            ))
+        };
+        let ana = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ana&email=ana%40example.com&password=correct+horse",
+            ))
+            .await,
+        );
+
+        // An unverified Admin sees no form and can't post one.
+        let html = page(app.handle(with(request("GET", "/members"), &ana)).await).await;
+        assert!(html.contains("Verify your email to invite") && !html.contains(FORM));
+        assert_eq!(invite(&ana).await.status(), StatusCode::FORBIDDEN);
+        sqlx::query("update users set email_verified_at = now()")
+            .execute(crate::features::db::pool())
+            .await
+            .unwrap();
+        assert!(
+            page(app.handle(with(request("GET", "/members"), &ana)).await)
+                .await
+                .contains(FORM)
+        );
+        let res = invite(&ana).await;
+        assert_eq!(res.headers()[header::LOCATION], "/members?invite=sent");
+        let token = {
+            let outbox = crate::features::email::OUTBOX.lock().unwrap();
+            let (to, text) = outbox.last().unwrap();
+            assert_eq!(to, "ben@example.com");
+            let link = text.split_once("/invite?token=").unwrap().1;
+            link.split_whitespace().next().unwrap().to_owned()
+        };
+        let link = format!("/invite?token={token}");
+
+        // Signed out, the link goes by the landing page; a new User signs up and comes back.
+        let res = app.handle(request("GET", &link)).await;
+        assert_eq!(
+            res.headers()[header::LOCATION],
+            format!(
+                "/welcome?next={}",
+                crate::features::companies::encode(&link)
+            )
+        );
+        let res = app
+            .handle(form(
+                "/sign-up",
+                format!(
+                    "name=Ben&email=ben%40example.com&password=correct+horse&next={}",
+                    crate::features::companies::encode(&link)
+                ),
+            ))
+            .await;
+        assert_eq!(res.headers()[header::LOCATION], link.as_str());
+        let ben = cookie(&res);
+        let opened = page(app.handle(with(request("GET", &link), &ben)).await).await;
+        assert!(opened.contains("Ana&#39;s Workspace") || opened.contains("Ana's Workspace"));
+
+        // Accepting lands in Ana's Workspace as a Member, once.
+        let accept = || app.handle(with(form("/invite", format!("token={token}")), &ben));
+        let res = accept().await;
+        assert_eq!(res.headers()[header::LOCATION], "/");
+        let html = page(app.handle(with(request("GET", "/members"), &ben)).await).await;
+        assert!(html.contains("ana@example.com") && html.contains("ben@example.com"));
+        assert!(!html.contains(FORM));
+        assert!(
+            page(accept().await)
+                .await
+                .contains("expired or was already used")
+        );
+
+        // A Member can't invite, verified or not, and nor can the Demo User.
+        sqlx::query("update users set email_verified_at = now()")
+            .execute(crate::features::db::pool())
+            .await
+            .unwrap();
+        assert_eq!(invite(&ben).await.status(), StatusCode::FORBIDDEN);
+        let demo = cookie(&app.handle(form("/demo", "")).await);
+        assert_eq!(invite(&demo).await.status(), StatusCode::FORBIDDEN);
     }
 
     #[sqlx::test]
