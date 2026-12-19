@@ -27,7 +27,10 @@ use crate::{
     features::{
         companies::{Filters, encode},
         email,
-        members::{Member, Refused, accept_invite, invited_to, members, new_invite, remove_member},
+        members::{
+            Member, Refused, accept_invite, invited_to, members, new_invite, remove_member,
+            switch_workspace,
+        },
     },
 };
 
@@ -172,6 +175,24 @@ async fn remove(cx: &Cx) -> Result<SeeOther> {
             Err(Refused::Gone) => "/members?removed=gone",
         },
     ))
+}
+
+#[derive(Deserialize)]
+struct SwitchForm {
+    workspace: i64,
+}
+
+/// The sidebar's Workspace switcher; a Workspace the User isn't a Member of gets 403.
+#[route(POST "/workspace")]
+async fn switch(cx: &Cx, Form(input): Form<SwitchForm>) -> Result<SeeOther> {
+    gate::signed_in(cx).await?;
+    let Some(hash) = session::token_hash(cx).await? else {
+        return Err(see_other(gate::WELCOME).into());
+    };
+    if !switch_workspace(&hash[..], input.workspace).await? {
+        return Err(forbidden().into());
+    }
+    Ok(see_other("/"))
 }
 
 #[derive(Deserialize)]

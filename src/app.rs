@@ -1035,6 +1035,53 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn a_user_in_two_workspaces_switches_and_only_to_their_own(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let page = |res: topcoat::router::response::Response| async {
+            let body = topcoat::router::to_bytes(res.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            String::from_utf8_lossy(&body).into_owned()
+        };
+        const SWITCHER: &str = r#"action="/workspace""#;
+        let mut sessions = Vec::new();
+        for body in [
+            "name=Ana&email=ana%40example.com&password=correct+horse",
+            "name=Ben&email=ben%40example.com&password=battery+staple",
+        ] {
+            sessions.push(cookie(&app.handle(form("/sign-up", body)).await));
+        }
+        let ben = &sessions[1];
+        let members = || app.handle(with(request("GET", "/members"), ben));
+        assert!(!page(members().await).await.contains(SWITCHER));
+
+        let anas = workspace_of("ana@example.com").await;
+        sqlx::query(
+            "insert into memberships (workspace_id, user_id, role)
+             select $1, id, 'member' from users where email = 'ben@example.com'",
+        )
+        .bind(anas.0)
+        .execute(crate::features::db::pool())
+        .await
+        .unwrap();
+        let html = page(members().await).await;
+        assert!(html.contains(SWITCHER), "{html}");
+        assert!(html.contains("Ana&#39;s Workspace") || html.contains("Ana's Workspace"));
+        assert!(!html.contains("ana@example.com"));
+
+        let switch = |id: i64| app.handle(with(form("/workspace", format!("workspace={id}")), ben));
+        let res = switch(anas.0).await;
+        assert_eq!(res.headers()[header::LOCATION], "/");
+        assert!(page(members().await).await.contains("ana@example.com"));
+
+        // The Demo Workspace isn't Ben's: refused, and he stays in Ana's.
+        let demo = crate::features::db::demo_workspace().await.unwrap();
+        assert_eq!(switch(demo.0).await.status(), StatusCode::FORBIDDEN);
+        assert!(page(members().await).await.contains("ana@example.com"));
+    }
+
+    #[sqlx::test]
     async fn a_hidden_sidebar_stays_hidden_on_the_next_page(db: sqlx::PgPool) {
         crate::features::db::init(db).await.unwrap();
         let app = routes(assets());

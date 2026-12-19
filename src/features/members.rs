@@ -110,6 +110,36 @@ pub async fn accept_invite(
     Ok(Some(WorkspaceId(workspace)))
 }
 
+/// The Workspaces the session's User belongs to, by name: (id, name, whether the session is
+/// looking at it).
+pub async fn workspaces(session_hash: &[u8]) -> sqlx::Result<Vec<(i64, String, bool)>> {
+    sqlx::query_as(
+        "select w.id, w.name, w.id = s.workspace_id
+         from sessions s
+         join memberships m on m.user_id = s.user_id
+         join workspaces w on w.id = m.workspace_id
+         where s.token_hash = $1
+         order by lower(w.name), w.id",
+    )
+    .bind(session_hash)
+    .fetch_all(pool())
+    .await
+}
+
+/// Points the session at another Workspace; false, changing nothing, when its User isn't a
+/// Member of it.
+pub async fn switch_workspace(session_hash: &[u8], workspace: i64) -> sqlx::Result<bool> {
+    let done = sqlx::query(
+        "update sessions s set workspace_id = $2 where token_hash = $1
+         and exists (select from memberships m where m.workspace_id = $2 and m.user_id = s.user_id)",
+    )
+    .bind(session_hash)
+    .bind(workspace)
+    .execute(pool())
+    .await?;
+    Ok(done.rows_affected() > 0)
+}
+
 /// Why [`remove_member`] removed no one.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refused {
@@ -252,6 +282,46 @@ mod tests {
             .unwrap();
         accept_invite(&again, ana, &ana_session).await.unwrap();
         assert!(session_user(&ana_session).await.unwrap().unwrap().admin);
+    }
+
+    #[sqlx::test]
+    async fn a_user_switches_only_to_workspaces_they_belong_to(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let ana = sign_up("Ana", "ana@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let ben = sign_up("Ben", "ben@example.com", "correct horse")
+            .await
+            .unwrap()
+            .unwrap();
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(86_400);
+        let (ana_session, ben_session) = ([1u8; 32], [2u8; 32]);
+        start_session(ana, &ana_session, later).await.unwrap();
+        start_session(ben, &ben_session, later).await.unwrap();
+        let anas = session_user(&ana_session).await.unwrap().unwrap().workspace;
+        let bens = session_user(&ben_session).await.unwrap().unwrap().workspace;
+
+        // Ben isn't in Ana's Workspace yet: refused, and his session stays put.
+        assert!(!switch_workspace(&ben_session, anas.0).await.unwrap());
+        assert_eq!(
+            session_user(&ben_session).await.unwrap().unwrap().workspace,
+            bens
+        );
+        assert_eq!(workspaces(&ben_session).await.unwrap().len(), 1);
+
+        let (_, token) = new_invite(anas, "ben@example.com").await.unwrap().unwrap();
+        accept_invite(&token, ben, &ben_session).await.unwrap();
+        assert_eq!(
+            workspaces(&ben_session).await.unwrap(),
+            [
+                (anas.0, "Ana's Workspace".to_owned(), true),
+                (bens.0, "Ben's Workspace".to_owned(), false)
+            ]
+        );
+        assert!(switch_workspace(&ben_session, bens.0).await.unwrap());
+        let back = session_user(&ben_session).await.unwrap().unwrap();
+        assert_eq!((back.workspace, back.admin), (bens, true));
     }
 
     #[sqlx::test]
