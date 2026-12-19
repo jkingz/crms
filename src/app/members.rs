@@ -8,8 +8,8 @@ use topcoat::{
     metadata::Metadata,
     router::{
         content::Form,
-        error::{SeeOther, forbidden, see_other},
-        page, query_params, request, route,
+        error::{SeeOther, forbidden, not_found, see_other},
+        page, path_param, query_params, request, route,
     },
     session,
     view::{View, component, view},
@@ -21,13 +21,13 @@ use crate::{
         button, command_palette,
         contacts::{CELL, HEAD},
         gate, header,
-        new_company::INPUT,
+        new_company::{DIALOG, INPUT},
         rate_limit, sidebar,
     },
     features::{
         companies::{Filters, encode},
         email,
-        members::{accept_invite, invited_to, members, new_invite},
+        members::{Member, Refused, accept_invite, invited_to, members, new_invite, remove_member},
     },
 };
 
@@ -35,18 +35,29 @@ use crate::{
 struct MembersQuery {
     /// How the last invite went: `sent`, `invalid`, `limited` or `failed`.
     invite: Option<String>,
+    /// How the last removal went: `done`, `self` or `gone`.
+    removed: Option<String>,
 }
 
 #[page("/members", with(Metadata::new().title("Members · CRMS")))]
 async fn members_page(cx: &Cx) -> Result<impl View> {
     let user = gate::signed_in(cx).await?;
     let rows = members(user.workspace).await?;
-    let status = match query_params::<MembersQuery>(cx)?.invite.as_deref() {
+    let query = query_params::<MembersQuery>(cx)?;
+    let status = match query.invite.as_deref() {
         Some("sent") => Some(("Invite sent. The link works once, for 7 days.", false)),
         Some("invalid") => Some(("Enter a valid email address.", true)),
         Some("limited") => Some((rate_limit::MESSAGE, true)),
         Some("failed") => Some(("We couldn't send the invite. Try again later.", true)),
-        _ => None,
+        _ => match query.removed.as_deref() {
+            Some("done") => Some((
+                "Member removed. Their Companies and Deals are yours now.",
+                false,
+            )),
+            Some("self") => Some(("You can't remove yourself.", true)),
+            Some("gone") => Some(("That Member is no longer in the Workspace.", true)),
+            _ => None,
+        },
     };
     let table = Filters::default();
     Ok(view! {
@@ -84,6 +95,9 @@ async fn members_page(cx: &Cx) -> Result<impl View> {
                                 <th scope="col" class=(HEAD)>"Name"</th>
                                 <th scope="col" class=(HEAD)>"Email"</th>
                                 <th scope="col" class=(HEAD)>"Role"</th>
+                                if user.admin {
+                                    <th scope="col" class=(HEAD)><span class="sr-only">"Actions"</span></th>
+                                }
                             </tr>
                         </thead>
                         <tbody>
@@ -92,6 +106,13 @@ async fn members_page(cx: &Cx) -> Result<impl View> {
                                     <td class=(CELL)>(member.name.as_str())</td>
                                     <td class=(format!("{CELL} text-soft"))>(member.email.as_str())</td>
                                     <td class=(format!("{CELL} text-soft"))>(if member.admin { "Admin" } else { "Member" })</td>
+                                    if user.admin {
+                                        <td class=(format!("{CELL} text-right"))>
+                                            if member.id != user.id && !user.is_demo() {
+                                                <button type="button" commandfor=(format!("remove-member-{}", member.id)) command="show-modal" class=(button::danger_sm())>"Remove"</button>
+                                            }
+                                        </td>
+                                    }
                                 </tr>
                             }
                         </tbody>
@@ -99,8 +120,58 @@ async fn members_page(cx: &Cx) -> Result<impl View> {
                 </div>
             </section>
         </main>
+        if user.admin {
+            for member in rows.iter().filter(|m| m.id != user.id) {
+                remove_dialog(member: member)
+            }
+        }
         command_palette::command_palette(filters: table, demo: user.is_demo(), workspace: user.workspace)
     })
+}
+
+/// Asks before removing a Member.
+#[component]
+async fn remove_dialog(cx: &Cx, member: &Member) -> Result<impl View> {
+    let id = format!("remove-member-{}", member.id);
+    Ok(view! {
+        <dialog
+            id=(id.clone())
+            aria-labelledby=(format!("{id}-title"))
+            aria-describedby=(format!("{id}-description"))
+            closedby="any"
+            class=(format!("{DIALOG} max-w-[420px]"))
+        >
+            <div class="flex flex-col gap-2 px-6 py-5">
+                <h2 id=(format!("{id}-title")) class="h2-style break-words">"Remove " (member.name.as_str()) "?"</h2>
+                <p id=(format!("{id}-description")) class="text-soft">"They lose access to this Workspace at once. Their Companies and Deals become yours."</p>
+            </div>
+            <form method="post" action=(format!("/members/{}/remove", member.id)) class="border-line-strong flex items-center justify-end gap-2 border-t px-6 py-4">
+                <button type="button" commandfor=(id.clone()) command="close" autofocus="autofocus" class=(button::secondary_lg())>"Cancel"</button>
+                <button type="submit" data-busy="true" class=(button::danger_lg())>"Remove Member"</button>
+            </form>
+        </dialog>
+    })
+}
+
+path_param!(id);
+
+/// Only an Admin may remove; anyone else gets 403.
+#[route(POST "/members/{id}/remove")]
+async fn remove(cx: &Cx) -> Result<SeeOther> {
+    let user = gate::signed_in(cx).await?;
+    if !user.admin || user.is_demo() {
+        return Err(forbidden().into());
+    }
+    let Ok(member) = id(cx).parse() else {
+        return Err(not_found().into());
+    };
+    Ok(see_other(
+        match remove_member(user.workspace, user.id, member).await? {
+            Ok(()) => "/members?removed=done",
+            Err(Refused::Yourself) => "/members?removed=self",
+            Err(Refused::Gone) => "/members?removed=gone",
+        },
+    ))
 }
 
 #[derive(Deserialize)]
