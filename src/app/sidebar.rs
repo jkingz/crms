@@ -6,6 +6,7 @@ use topcoat::{
     context::Cx,
     cookie::{Cookies, cookies},
     icon::{IconData, icon},
+    session,
     view::{View, attributes, component, view},
 };
 
@@ -16,6 +17,7 @@ use crate::{
         contacts::contact_count,
         db::WorkspaceId,
         deals::open_deal_count,
+        members::workspaces,
     },
     icons,
 };
@@ -58,6 +60,10 @@ pub async fn sidebar(
     demo: bool,
 ) -> Result<impl View> {
     let on_companies = current == "Companies";
+    let workspaces = match session::token_hash(cx).await? {
+        Some(hash) => workspaces(&hash[..]).await?,
+        None => Vec::new(),
+    };
     let company_count = company_count(workspace).await? + if demo { BASE_COMPANY_COUNT } else { 0 };
     Ok(view! {
         <aside
@@ -118,6 +124,24 @@ pub async fn sidebar(
                         }
                     </ul>
                 </div>
+                // Only for a User in more than one Workspace (#130).
+                if workspaces.len() > 1 {
+                    <div class="border-sidebar-border flex flex-col gap-1 border-t p-3">
+                        <span class="eyebrow-style text-faint block font-medium">"Workspace"</span>
+                        <form method="post" action="/workspace">
+                            <ul class="flex flex-col">
+                                for (id, name, active) in workspaces {
+                                    <li class=(if active { "mb-0.75" } else { "" })>
+                                        <button type="submit" name="workspace" value=(id.to_string()) aria-current=(active.then_some("true")) class=(button::nav(active, false))>
+                                            icon(data: icons::BUILDING, attrs: attributes! { aria-hidden="true" class=(if active { "text-icon size-3.5 shrink-0" } else { "text-subtle group-hover:text-icon size-3.5 shrink-0 transition-colors duration-150 ease-power3-out" }) })
+                                            <span class="min-w-0 flex-1 truncate text-left">(name)</span>
+                                        </button>
+                                    </li>
+                                }
+                            </ul>
+                        </form>
+                    </div>
+                }
             </nav>
 
             <div class="border-sidebar-border flex shrink-0 flex-col gap-1 border-t border-b p-3">
