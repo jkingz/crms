@@ -1,0 +1,98 @@
+<svg viewBox="0 0 1280 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="ai-title ai-desc">
+  <title id="ai-title">M28 AI call intake</title>
+  <desc id="ai-desc">A voice agent sends each Call to a signed webhook; the intake saves it raw, an LLM turns it into a Call Activity and a Contact in CRMS, and a processed Call posts to Slack or Discord. Failed Calls retry and can be replayed, an alert fires when none are processed for 2 hours, and Claude Desktop reads and logs Activities over /mcp.</desc>
+  <defs>
+    <style>
+      text { font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #16181d; }
+      .t { font-size: 17px; font-weight: 600; }
+      .s { font-size: 13px; fill: #66666d; }
+      .l { font-size: 12px; fill: #52525b; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+      .eyebrow { font-size: 12px; letter-spacing: 0.18em; fill: #66666d; font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+      .box { fill: #ffffff; stroke: #16181d; stroke-width: 1.5; }
+      .hub { fill: #ffffff; stroke: #4124fb; stroke-width: 2.5; }
+      .edge { fill: none; stroke: #16181d; stroke-width: 1.5; stroke-dasharray: 7 5; animation: flow 0.9s linear infinite; }
+      .side { fill: none; stroke: #66666d; stroke-width: 1.5; stroke-dasharray: 3 5; animation: flow 1.6s linear infinite; }
+      .packet { fill: #4124fb; }
+      .glow { animation: glow 5s ease-in-out infinite; }
+      @keyframes flow { to { stroke-dashoffset: -24; } }
+      @keyframes glow { 0%, 62%, 100% { stroke-width: 2.5; } 70% { stroke-width: 6; } }
+      @media (prefers-reduced-motion: reduce) {
+        .edge, .side, .glow { animation: none; }
+        .packet { display: none; }
+      }
+    </style>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#16181d"/>
+    </marker>
+    <marker id="ahm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#66666d"/>
+    </marker>
+  </defs>
+
+  <rect width="1280" height="500" fill="#ffffff"/>
+  <circle class="packet" r="6">
+    <animateMotion dur="5s" repeatCount="indefinite" path="M130,155 H1190" keyTimes="0;1" calcMode="linear"/>
+    <animate attributeName="opacity" dur="5s" repeatCount="indefinite" values="0;1;1;0" keyTimes="0;0.05;0.95;1"/>
+  </circle>
+  <circle class="packet" r="5">
+    <animateMotion dur="2.5s" repeatCount="indefinite" path="M1200,335 H1040 V160"/>
+  </circle>
+  <text x="40" y="52" class="eyebrow">M28 · AI CALL INTAKE · PLANNED</text>
+
+  <!-- main path: a Call becomes an Activity -->
+  <rect class="box" x="40" y="110" width="180" height="90" rx="10"/>
+  <text x="130" y="150" class="t" text-anchor="middle">Voice agent</text>
+  <text x="130" y="174" class="s" text-anchor="middle">answers the phone</text>
+
+  <rect class="box" x="300" y="110" width="220" height="90" rx="10"/>
+  <text x="410" y="150" class="t" text-anchor="middle">Intake</text>
+  <text x="410" y="174" class="s" text-anchor="middle">signed webhook, saved raw</text>
+
+  <rect class="box" x="600" y="110" width="200" height="90" rx="10"/>
+  <text x="700" y="150" class="t" text-anchor="middle">LLM</text>
+  <text x="700" y="174" class="s" text-anchor="middle">Gemini, OpenAI-compatible</text>
+
+  <rect class="hub glow" x="880" y="110" width="200" height="90" rx="10"/>
+  <text x="980" y="150" class="t" text-anchor="middle">CRMS</text>
+  <text x="980" y="174" class="s" text-anchor="middle">Call Activity + Contact</text>
+
+  <rect class="box" x="1120" y="110" width="140" height="90" rx="10"/>
+  <text x="1190" y="150" class="t" text-anchor="middle">Slack / Discord</text>
+  <text x="1190" y="174" class="s" text-anchor="middle">posts the Call</text>
+
+  <path class="edge" d="M220,155 H296" marker-end="url(#ah)"/>
+  <text x="258" y="142" class="l" text-anchor="middle">Call</text>
+  <path class="edge" d="M520,155 H596" marker-end="url(#ah)"/>
+  <text x="558" y="142" class="l" text-anchor="middle">transcript</text>
+  <path class="edge" d="M800,155 H876" marker-end="url(#ah)"/>
+  <text x="838" y="142" class="l" text-anchor="middle">JSON</text>
+  <path class="edge" d="M1080,155 H1116" marker-end="url(#ah)"/>
+
+
+  <!-- recovery and monitoring -->
+  <rect class="box" x="300" y="290" width="220" height="90" rx="10"/>
+  <text x="410" y="330" class="t" text-anchor="middle">Retry + Replay</text>
+  <text x="410" y="354" class="s" text-anchor="middle">failed Calls, on a schedule</text>
+  <path class="side" d="M410,200 V286" marker-end="url(#ahm)"/>
+  <path class="side" d="M520,335 H700 V204" marker-end="url(#ahm)"/>
+  <text x="610" y="324" class="l" text-anchor="middle">again</text>
+
+  <rect class="box" x="600" y="400" width="200" height="80" rx="10"/>
+  <text x="700" y="436" class="t" text-anchor="middle">Alert</text>
+  <text x="700" y="458" class="s" text-anchor="middle">none processed in 2 h</text>
+  <path class="side" d="M800,440 H940 V204" marker-end="url(#ahm)"/>
+  <text x="870" y="430" class="l" text-anchor="middle">watches</text>
+
+  <!-- assistants over MCP -->
+  <rect class="box" x="1000" y="290" width="120" height="90" rx="10"/>
+  <text x="1060" y="330" class="t" text-anchor="middle">/mcp</text>
+  <text x="1060" y="354" class="s" text-anchor="middle">bearer token</text>
+  <path class="edge" d="M1040,286 V204" marker-end="url(#ah)"/>
+
+  <rect class="box" x="1140" y="290" width="120" height="90" rx="10"/>
+  <text x="1200" y="330" class="t" text-anchor="middle">Claude</text>
+  <text x="1200" y="354" class="s" text-anchor="middle">Desktop</text>
+  <path class="edge" d="M1140,335 H1124" marker-end="url(#ah)"/>
+  <text x="1060" y="404" class="l" text-anchor="middle">search · get · list · log</text>
+
+</svg>
