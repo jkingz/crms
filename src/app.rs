@@ -1702,6 +1702,32 @@ mod tests {
         let (status, html) = page(app.handle(with(request("GET", "/intake"), &ana)).await).await;
         assert_eq!(status, StatusCode::OK);
         assert!(html.contains("+63 917 555 0100") && html.contains("Received"));
+
+        // The LLM reads it: a Call Activity on Acme shows at /activities, the summary at /intake.
+        sqlx::query(
+            "insert into companies (workspace_id, id, name, owner, win_probability,
+                 interaction_date, interaction_type, tags)
+             values ($1, 'acme', 'Acme Rockets', 'Ana', 50, '2026-01-01', 'Call', '{Enterprise}')",
+        )
+        .bind(workspace.0)
+        .execute(crate::features::db::pool())
+        .await
+        .unwrap();
+        crate::features::llm::REPLIES.lock().unwrap().push(Ok(
+            r#"{"company":"acme","topic":"Discovery","contact":{"name":"Mia"},"summary":"Mia wants a demo.","next_step":""}"#.to_owned(),
+        ));
+        let id: i64 = sqlx::query_scalar("select id from inbound_calls")
+            .fetch_one(crate::features::db::pool())
+            .await
+            .unwrap();
+        crate::features::intake::process(id).await.unwrap();
+        let (_, feed) = page(app.handle(with(request("GET", "/activities"), &ana)).await).await;
+        assert!(
+            feed.contains("Acme Rockets") && feed.contains("Discovery"),
+            "{feed}"
+        );
+        let (_, html) = page(app.handle(with(request("GET", "/intake"), &ana)).await).await;
+        assert!(html.contains("Processed") && html.contains("Mia wants a demo."));
         let (_, home) = page(app.handle(with(request("GET", "/"), &ana)).await).await;
         assert!(home.contains(r#"href="/intake""#));
         // Ben isn't: no link, and the page isn't there.
