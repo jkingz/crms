@@ -80,6 +80,40 @@ M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice ag
 4. **Notify.** With `CHAT_WEBHOOK_URL` set to a Slack or Discord incoming webhook, each processed Call posts one line there: the Company, the Contact, the next step and a link to the Company. A failed post is logged and not sent again; the Call stays `processed` (#156).
 5. **MCP.** Claude Desktop and other assistants use `/mcp` with an API bearer token to search Companies, get a Company, list Activities and log an Activity (#157, which also adds an ADR deferring ADR 0007's OAuth).
 
+### Demo the AI call intake
+
+`scripts/demo-intake.sh` runs the whole thing on your machine, with its own `crms_demo` database and made-up callers.
+
+**Set up once**
+
+1. Install what [Quick start](#quick-start) requires: Rust, Node, Postgres and `cargo install topcoat-cli`. The script creates its own database, so skip `createdb`.
+2. Get an LLM API key. The default is Gemini, which has a free tier: create a key in [Google AI Studio](https://aistudio.google.com/apikey). For another provider, also set `LLM_BASE_URL` and `LLM_MODEL` ([Configuration](#configuration)).
+3. Optional: create a Slack or Discord incoming webhook, so each processed Call posts to that channel.
+
+**Before each demo**
+
+```sh
+brew services start postgresql@17            # or start your Postgres another way
+export LLM_API_KEY=<your key>                # or put it in .env, which git ignores
+export CHAT_WEBHOOK_URL=<your webhook URL>   # optional
+scripts/demo-intake.sh start                 # builds, runs on port 3000, prints the sign-in details
+```
+
+Port 3000 must be free. Run through the steps once before a client sees them: the LLM words each summary differently.
+
+**Show it**
+
+| Step | Run | Show |
+| --- | --- | --- |
+| Before the client joins | `scripts/demo-intake.sh start` | Sign in with the email and password it prints |
+| 1. It works | `scripts/demo-intake.sh call 1` | `/intake`: the Call is Processed with a summary. Open Acme Rockets for the new Activity and Contact |
+| 2. It breaks | `scripts/demo-intake.sh break`, then `call 2` | `/intake`: the Call is saved but Failed, with the reason. Nothing is lost |
+| 3. It tells you | `scripts/demo-intake.sh alert` | Reload: the bell has the alert. This moves the Calls 3 hours back instead of waiting |
+| 4. It recovers | `scripts/demo-intake.sh fix`, then click **Replay** on `/intake` | The Call is Processed, its Activity is on Harbor Logistics, and the alert is gone |
+| Afterwards | `scripts/demo-intake.sh reset` | Deletes the demo database (`stop` keeps it) |
+
+`call 3` is a caller from no known Company: it fails with that reason instead of being logged on the wrong one. To send a sample Call to a deployed CRMS, run `INTAKE_SECRET=... scripts/demo-intake.sh call 1 https://your-crms`; its intake Workspace needs the Company the caller names.
+
 ## Architecture
 
 <picture>
@@ -184,7 +218,7 @@ Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` 
 | `src/erd.rs` | Test that draws `docs/media/erd*.svg` from the migrated schema |
 | `src/architecture.rs` | Test that draws `docs/media/architecture*.svg`, its outside services from `.env.example` |
 | `styles.css` | Tailwind input and design tokens (see docs/design.md) |
-| `scripts/` | CI checks for `.env.example` and README |
+| `scripts/` | CI checks for `.env.example` and README, and the AI call intake demo |
 | `docs/` | Implementation plan, design, ADRs, issue-tracker conventions; `docs/media/` holds this README's images |
 | `GLOSSARY.md` | The domain vocabulary |
 
