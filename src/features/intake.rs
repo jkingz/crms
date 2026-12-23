@@ -5,10 +5,11 @@ use ring::hmac;
 
 use crate::features::{
     activities::{ActivityInput, log_activity},
-    companies::{INTERACTION_TYPES, iso_date, today},
+    chat,
+    companies::{Filters, INTERACTION_TYPES, iso_date, today},
     contacts::{ContactInput, save_contact},
     db::{WorkspaceId, in_workspace, pool},
-    llm,
+    llm, public_url,
 };
 
 /// The shared secret and the Workspace Calls go into, from `INTAKE_SECRET` and
@@ -113,7 +114,16 @@ pub async fn process(id: i64) -> sqlx::Result<()> {
     };
     let workspace = WorkspaceId(workspace);
     let outcome = match read(workspace, &transcript).await? {
-        Ok(reading) => write(workspace, id, &caller, reading).await?,
+        Ok((reading, company)) => {
+            let line = chat_line(&company, &caller, &reading);
+            let written = write(workspace, id, &caller, reading).await?;
+            if written.is_ok()
+                && let Err(e) = chat::post(line).await
+            {
+                println!("Inbound Call {id} processed but not posted: {e}");
+            }
+            written
+        }
         Err(reason) => Err(reason),
     };
     if let Err(reason) = outcome {
@@ -128,8 +138,31 @@ pub async fn process(id: i64) -> sqlx::Result<()> {
     Ok(())
 }
 
-/// Asks the LLM about `transcript` and checks its answer; `Err` is the reason the Call fails.
-async fn read(workspace: WorkspaceId, transcript: &str) -> sqlx::Result<Result<Reading, String>> {
+/// What a processed Call posts to chat: the Company, who called, the next step and a link.
+fn chat_line(company: &str, caller: &str, reading: &Reading) -> String {
+    // One line, and well inside Discord's 2,000 characters whatever the LLM wrote.
+    let short = |s: &str| -> String {
+        let line = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        line.chars().take(300).collect()
+    };
+    let contact = reading.contact.as_ref().map_or(caller, |c| &c.name);
+    let mut line = format!("Inbound Call from {}", short(company));
+    for (label, value) in [("Contact", contact), ("Next step", &reading.next_step)] {
+        let value = short(value);
+        if !value.is_empty() {
+            line += &format!(" · {label}: {value}");
+        }
+    }
+    let path = Filters::default().href_with_company(reading.company.as_deref().unwrap_or_default());
+    format!("{line} · {}{path}", public_url().trim_end_matches('/'))
+}
+
+/// Asks the LLM about `transcript` and checks its answer; the answer and its Company's name.
+/// `Err` is the reason the Call fails.
+async fn read(
+    workspace: WorkspaceId,
+    transcript: &str,
+) -> sqlx::Result<Result<(Reading, String), String>> {
     if transcript.trim().is_empty() {
         return Ok(Err("The Call has no transcript.".to_owned()));
     }
@@ -167,19 +200,27 @@ async fn read(workspace: WorkspaceId, transcript: &str) -> sqlx::Result<Result<R
             )));
         }
     };
-    let known = |id: &str| companies.iter().any(|(c, _)| c == id);
-    Ok(match &reading.company {
-        None => Err("The Call names none of this Workspace's Companies.".to_owned()),
-        Some(c) if !known(c) => Err(format!(
-            "The LLM named a Company this Workspace doesn't have: {c}."
-        )),
-        _ if !INTERACTION_TYPES.contains(&reading.topic.as_str()) => Err(format!(
+    let Some(id) = &reading.company else {
+        return Ok(Err(
+            "The Call names none of this Workspace's Companies.".to_owned()
+        ));
+    };
+    let Some((_, name)) = companies.iter().find(|(c, _)| c == id) else {
+        return Ok(Err(format!(
+            "The LLM named a Company this Workspace doesn't have: {id}."
+        )));
+    };
+    if !INTERACTION_TYPES.contains(&reading.topic.as_str()) {
+        return Ok(Err(format!(
             "The LLM chose an unknown topic: {}.",
             reading.topic
-        )),
-        _ if reading.summary.trim().is_empty() => Err("The LLM gave no summary.".to_owned()),
-        _ => Ok(reading),
-    })
+        )));
+    }
+    if reading.summary.trim().is_empty() {
+        return Ok(Err("The LLM gave no summary.".to_owned()));
+    }
+    let name = name.clone();
+    Ok(Ok((reading, name)))
 }
 
 /// Logs the Call Activity, adds the Contact when the Company has no one by that name, and marks
@@ -435,6 +476,58 @@ mod tests {
             Some("The Call has no transcript.")
         );
         assert!(llm::REPLIES.lock().unwrap().is_empty());
+    }
+
+    /// Points `CHAT_WEBHOOK_URL` at `url`.
+    fn chat_to(url: &str) {
+        // SAFETY: nextest runs each test in its own process, and nothing else reads the
+        // environment while this is set.
+        unsafe {
+            std::env::set_var("CHAT_WEBHOOK_URL", url);
+            std::env::set_var("PUBLIC_URL", "https://crms.test/");
+        }
+    }
+
+    #[sqlx::test]
+    async fn a_processed_call_posts_once_to_chat_and_a_failed_post_leaves_it_processed(
+        db: sqlx::PgPool,
+    ) {
+        crate::features::db::init(db).await.unwrap();
+        let (url, seen) = chat::local_webhook("200 OK");
+        chat_to(&url);
+        // A failed Call posts nothing: the one post the server takes is the next Call's.
+        let (_, failed) = a_call("Hi.").await;
+        process(failed).await.unwrap();
+        let (_, id) = a_call("Hi, it's Mia from Acme Rockets.").await;
+        reply(GOOD);
+        process(id).await.unwrap();
+        assert_eq!(
+            seen.join().unwrap(),
+            serde_json::json!({ "text": "Inbound Call from Acme Rockets · Contact: Mia Santos · \
+                Next step: Send a quote by Friday · https://crms.test/?company=acme" })
+        );
+        let (url, seen) = chat::local_webhook("404 Not Found");
+        chat_to(&url);
+        let (_, id) = a_call("Mia again.").await;
+        reply(GOOD);
+        process(id).await.unwrap();
+        seen.join().unwrap();
+        assert_eq!(outcome(id).await.0, "processed");
+        chat_to("");
+        assert_eq!(chat::post("unset".to_owned()).await, Ok(()));
+    }
+
+    #[test]
+    fn a_chat_line_is_one_line_without_empty_parts() {
+        let mut reading: Reading = serde_json::from_str(GOOD).unwrap();
+        reading.contact = None;
+        reading.next_step = "Call\nback".to_owned();
+        assert!(
+            chat_line("Acme", "+63 917", &reading)
+                .starts_with("Inbound Call from Acme · Contact: +63 917 · Next step: Call back · ")
+        );
+        reading.next_step = String::new();
+        assert!(chat_line("Acme", "", &reading).starts_with("Inbound Call from Acme · http"));
     }
 
     #[test]

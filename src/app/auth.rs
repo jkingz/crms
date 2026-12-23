@@ -10,8 +10,8 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, gate, public_url, theme::theme_toggle},
-    features::{companies::encode, users},
+    app::{button, gate, theme::theme_toggle},
+    features::{companies::encode, public_url, users},
     icons,
 };
 

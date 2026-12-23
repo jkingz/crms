@@ -43,6 +43,14 @@ const SERVICES: &[Service] = &[
         vars: &["LLM_API_KEY", "LLM_BASE_URL", "LLM_MODEL"],
     },
     Service {
+        name: "Slack or Discord",
+        tag: "CHAT",
+        lines: ["a line for each", "processed Call"],
+        via: "HTTPS",
+        inbound: false,
+        vars: &["CHAT_WEBHOOK_URL"],
+    },
+    Service {
         name: "Voice agent",
         tag: "INTAKE",
         lines: ["posts Inbound Calls", "HMAC-signed"],
