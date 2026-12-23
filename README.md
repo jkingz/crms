@@ -67,7 +67,7 @@ Nobody edits the roadmap. `src/roadmap.rs` draws it from the plan's `### M<n> â€
 
 ## AI workflows
 
-M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS. Steps 1 and 2 and the retries of step 3 are built; the rest is planned.
+M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS. Steps 1, 2 and 4 and the retries of step 3 are built; the rest is planned.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/ai-call-intake-dark.svg">
@@ -77,14 +77,14 @@ M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice ag
 1. **Intake.** The voice agent posts each Inbound Call to `POST /api/v1/intake/calls`, signed with `INTAKE_SECRET` (see [JSON API](#json-api)). It is saved raw as `received` before anything else runs, so a Call is never lost, and Members of the Workspace named by `INTAKE_WORKSPACE_ID` see it at `/intake` (#152).
 2. **LLM.** Right after a Call is saved, an LLM (Gemini by default, through its OpenAI-compatible endpoint; `LLM_BASE_URL` and `LLM_MODEL` switch to Groq, OpenAI or Claude) reads the transcript and answers with the Company, the topic, the caller, a summary and the next step. CRMS checks the answer, then logs a Call Activity on that Company and adds the caller as a Contact if new, in one transaction, and marks the Call `processed`. A non-JSON or incomplete answer, an unknown Company, a timeout (30 s) or a missing key marks it `failed`, with the reason on `/intake`, and writes nothing (#153). The Workspace's Company names and ids and the transcript are sent to the LLM provider.
 3. **Recovery.** A failed Call is due again 15 minutes after its first attempt, then 1, 4 and 16 hours after each next one; after 5 attempts it stays `failed`. `GET /api/v1/intake/retry` retries the ones that are due. Vercel cron calls it once a day (`vercel.json`), the most the Hobby plan allows: a more frequent schedule there fails the deploy, so on Hobby retries run daily whatever the backoff. `/intake` shows each Call's attempts and last error, and **Replay** runs a failed one again now, past the limit too. A Call is never logged twice (#154). Planned: an alert when Calls arrive but none are processed for 2 hours (#155).
-4. **Notify.** Each processed Call posts to Slack or Discord (#156).
+4. **Notify.** With `CHAT_WEBHOOK_URL` set to a Slack or Discord incoming webhook, each processed Call posts one line there: the Company, the Contact, the next step and a link to the Company. A failed post is logged and not sent again; the Call stays `processed` (#156).
 5. **MCP.** Claude Desktop and other assistants use `/mcp` with an API bearer token to search Companies, get a Company, list Activities and log an Activity (#157, which also adds an ADR deferring ADR 0007's OAuth).
 
 ## Architecture
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/architecture-dark.svg">
-  <img src="docs/media/architecture.svg" alt="Architecture: the browser, UptimeRobot and the voice agent reach src/app in the crms binary on Vercel; src/app calls src/features, which talks to Neon Postgres through sqlx and sends email through Resend and asks Gemini to read Inbound Calls; Vercel deploys every merge to main after GitHub Actions checks" width="900">
+  <img src="docs/media/architecture.svg" alt="Architecture: the browser, UptimeRobot and the voice agent reach src/app in the crms binary on Vercel; src/app calls src/features, which talks to Neon Postgres through sqlx, sends email through Resend, asks Gemini to read Inbound Calls and posts each processed one to Slack or Discord; Vercel deploys every merge to main after GitHub Actions checks" width="900">
 </picture>
 
 A test draws it (`src/architecture.rs`), and its outside services come from `.env.example`: a variable for a new service fails CI until the diagram knows it and is rebuilt with `UPDATE_DIAGRAMS=1 cargo nextest run architecture`. The SaaS plan (M19â€“M27) is in [docs/implementation-plan.md](docs/implementation-plan.md).
@@ -149,6 +149,7 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | OpenAI-compatible endpoint the LLM is called at (`/chat/completions` is added) |
 | `LLM_MODEL` | `gemini-3.5-flash-lite` | Model name sent to that endpoint |
 | `CRON_SECRET` | unset | Secret a scheduler sends to retry failed Inbound Calls; Vercel cron sends it by itself. Unset, `/api/v1/intake/retry` answers 404 and nothing retries |
+| `CHAT_WEBHOOK_URL` | unset | Slack or Discord incoming webhook URL (secret) each processed Inbound Call posts a line to. Unset, nothing is posted |
 | `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` and `docs/media/architecture*.svg` instead of failing when they're stale |
 
 ## Development
@@ -225,7 +226,7 @@ docker build -t crms .
 docker run --rm -p 3000:10000 -e DATABASE_URL=postgres://host.docker.internal/crms crms   # http://127.0.0.1:3000
 ```
 
-The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. Production is the `crms` project on Vercel (Container preset, so Vercel builds the `Dockerfile`; region `iad1`), live at https://crms-swart.vercel.app and deployed on every merge to `main`. Its variables are set in the Vercel project, not in git: `DATABASE_URL` (Neon, ADR 0002), `PORT`, `CLIENT_IP_HEADER`, `PUBLIC_URL`, for email `RESEND_API_KEY` and `EMAIL_FROM`, and for the AI call intake `INTAKE_SECRET`, `INTAKE_WORKSPACE_ID`, `LLM_API_KEY` and `CRON_SECRET`. An UptimeRobot monitor watches `/healthz`.
+The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. Production is the `crms` project on Vercel (Container preset, so Vercel builds the `Dockerfile`; region `iad1`), live at https://crms-swart.vercel.app and deployed on every merge to `main`. Its variables are set in the Vercel project, not in git: `DATABASE_URL` (Neon, ADR 0002), `PORT`, `CLIENT_IP_HEADER`, `PUBLIC_URL`, for email `RESEND_API_KEY` and `EMAIL_FROM`, and for the AI call intake `INTAKE_SECRET`, `INTAKE_WORKSPACE_ID`, `LLM_API_KEY`, `CRON_SECRET` and `CHAT_WEBHOOK_URL`. An UptimeRobot monitor watches `/healthz`.
 
 ## Contributing
 

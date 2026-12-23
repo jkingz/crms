@@ -93,21 +93,16 @@ fn routes(assets: AssetConfig) -> Router {
     module_router!()
         .discover()
         .assets(assets)
-        .with(BaseUrl::new(public_url()).expect("PUBLIC_URL is an absolute http(s) URL"))
+        .with(
+            BaseUrl::new(crate::features::public_url())
+                .expect("PUBLIC_URL is an absolute http(s) URL"),
+        )
         .trusted_proxies(trusted_proxies())
         .layer(security_headers::layer())
         .layer(CookieLayer::new())
         // Lets the browser runtime rerun pages; register it after other layers.
         .layer(RuntimeLayer::new())
         .build()
-}
-
-/// Where the app is publicly reachable, for absolute URLs in link previews: `PUBLIC_URL`, else
-/// the URL Render gives the service (unset on Vercel), else the local server.
-fn public_url() -> String {
-    std::env::var("PUBLIC_URL")
-        .or_else(|_| std::env::var("RENDER_EXTERNAL_URL"))
-        .unwrap_or_else(|_| "http://localhost:3000".to_owned())
 }
 
 /// Where the client's IP address comes from, for rate limits. Locally it is the connection;

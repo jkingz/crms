@@ -5,10 +5,11 @@ use ring::hmac;
 
 use crate::features::{
     activities::{ActivityInput, log_activity},
-    companies::{INTERACTION_TYPES, iso_date, today},
+    chat,
+    companies::{Filters, INTERACTION_TYPES, iso_date, today},
     contacts::{ContactInput, save_contact},
     db::{WorkspaceId, in_workspace, pool},
-    llm,
+    llm, public_url,
 };
 
 /// The shared secret and the Workspace Calls go into, from `INTAKE_SECRET` and
@@ -123,7 +124,16 @@ pub async fn process(id: i64) -> sqlx::Result<()> {
     };
     let workspace = WorkspaceId(workspace);
     let outcome = match read(workspace, &transcript).await? {
-        Ok(reading) => write(workspace, id, &caller, reading).await?,
+        Ok((reading, company)) => {
+            let line = chat_line(&company, &caller, &reading);
+            let written = write(workspace, id, &caller, reading).await?;
+            if written == Ok(true)
+                && let Err(e) = chat::post(line).await
+            {
+                println!("Inbound Call {id} processed but not posted: {e}");
+            }
+            written.map(drop)
+        }
         Err(reason) => Err(reason),
     };
     if let Err(reason) = outcome {
@@ -184,8 +194,31 @@ pub fn bearer_is(secret: &str, authorization: &str) -> bool {
     .is_ok()
 }
 
-/// Asks the LLM about `transcript` and checks its answer; `Err` is the reason the Call fails.
-async fn read(workspace: WorkspaceId, transcript: &str) -> sqlx::Result<Result<Reading, String>> {
+/// What a processed Call posts to chat: the Company, who called, the next step and a link.
+fn chat_line(company: &str, caller: &str, reading: &Reading) -> String {
+    // One line, and well inside Discord's 2,000 characters whatever the LLM wrote.
+    let short = |s: &str| -> String {
+        let line = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        line.chars().take(300).collect()
+    };
+    let contact = reading.contact.as_ref().map_or(caller, |c| &c.name);
+    let mut line = format!("Inbound Call from {}", short(company));
+    for (label, value) in [("Contact", contact), ("Next step", &reading.next_step)] {
+        let value = short(value);
+        if !value.is_empty() {
+            line += &format!(" · {label}: {value}");
+        }
+    }
+    let path = Filters::default().href_with_company(reading.company.as_deref().unwrap_or_default());
+    format!("{line} · {}{path}", public_url().trim_end_matches('/'))
+}
+
+/// Asks the LLM about `transcript` and checks its answer; the answer and its Company's name.
+/// `Err` is the reason the Call fails.
+async fn read(
+    workspace: WorkspaceId,
+    transcript: &str,
+) -> sqlx::Result<Result<(Reading, String), String>> {
     if transcript.trim().is_empty() {
         return Ok(Err("The Call has no transcript.".to_owned()));
     }
@@ -223,29 +256,38 @@ async fn read(workspace: WorkspaceId, transcript: &str) -> sqlx::Result<Result<R
             )));
         }
     };
-    let known = |id: &str| companies.iter().any(|(c, _)| c == id);
-    Ok(match &reading.company {
-        None => Err("The Call names none of this Workspace's Companies.".to_owned()),
-        Some(c) if !known(c) => Err(format!(
-            "The LLM named a Company this Workspace doesn't have: {c}."
-        )),
-        _ if !INTERACTION_TYPES.contains(&reading.topic.as_str()) => Err(format!(
+    let Some(id) = &reading.company else {
+        return Ok(Err(
+            "The Call names none of this Workspace's Companies.".to_owned()
+        ));
+    };
+    let Some((_, name)) = companies.iter().find(|(c, _)| c == id) else {
+        return Ok(Err(format!(
+            "The LLM named a Company this Workspace doesn't have: {id}."
+        )));
+    };
+    if !INTERACTION_TYPES.contains(&reading.topic.as_str()) {
+        return Ok(Err(format!(
             "The LLM chose an unknown topic: {}.",
             reading.topic
-        )),
-        _ if reading.summary.trim().is_empty() => Err("The LLM gave no summary.".to_owned()),
-        _ => Ok(reading),
-    })
+        )));
+    }
+    if reading.summary.trim().is_empty() {
+        return Ok(Err("The LLM gave no summary.".to_owned()));
+    }
+    let name = name.clone();
+    Ok(Ok((reading, name)))
 }
 
 /// Logs the Call Activity, adds the Contact when the Company has no one by that name, and marks
-/// the Call `processed`, all in one transaction; `Err` writes nothing, not even the Activity.
+/// the Call `processed`, all in one transaction; `Err` writes nothing, not even the Activity. False when another attempt
+/// had already processed the Call.
 async fn write(
     workspace: WorkspaceId,
     id: i64,
     caller: &str,
     reading: Reading,
-) -> sqlx::Result<Result<(), String>> {
+) -> sqlx::Result<Result<bool, String>> {
     let company = reading.company.unwrap_or_default();
     let mut tx = pool().begin().await?;
     // The row lock makes a Replay and a scheduled retry of one Call take turns: the second finds
@@ -256,7 +298,7 @@ async fn write(
             .fetch_one(&mut *tx)
             .await?;
     if status == "processed" {
-        return Ok(Ok(()));
+        return Ok(Ok(false));
     }
     let input = ActivityInput {
         company: company.clone(),
@@ -316,7 +358,7 @@ async fn write(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Ok(()))
+    Ok(Ok(true))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
@@ -508,6 +550,58 @@ mod tests {
         assert!(llm::REPLIES.lock().unwrap().is_empty());
     }
 
+    /// Points `CHAT_WEBHOOK_URL` at `url`.
+    fn chat_to(url: &str) {
+        // SAFETY: nextest runs each test in its own process, and nothing else reads the
+        // environment while this is set.
+        unsafe {
+            std::env::set_var("CHAT_WEBHOOK_URL", url);
+            std::env::set_var("PUBLIC_URL", "https://crms.test/");
+        }
+    }
+
+    #[sqlx::test]
+    async fn a_processed_call_posts_once_to_chat_and_a_failed_post_leaves_it_processed(
+        db: sqlx::PgPool,
+    ) {
+        crate::features::db::init(db).await.unwrap();
+        let (url, seen) = chat::local_webhook("200 OK");
+        chat_to(&url);
+        // A failed Call posts nothing: the one post the server takes is the next Call's.
+        let (_, failed) = a_call("Hi.").await;
+        process(failed).await.unwrap();
+        let (_, id) = a_call("Hi, it's Mia from Acme Rockets.").await;
+        reply(GOOD);
+        process(id).await.unwrap();
+        assert_eq!(
+            seen.join().unwrap(),
+            serde_json::json!({ "text": "Inbound Call from Acme Rockets · Contact: Mia Santos · \
+                Next step: Send a quote by Friday · https://crms.test/?company=acme" })
+        );
+        let (url, seen) = chat::local_webhook("404 Not Found");
+        chat_to(&url);
+        let (_, id) = a_call("Mia again.").await;
+        reply(GOOD);
+        process(id).await.unwrap();
+        seen.join().unwrap();
+        assert_eq!(outcome(id).await.0, "processed");
+        chat_to("");
+        assert_eq!(chat::post("unset".to_owned()).await, Ok(()));
+    }
+
+    #[test]
+    fn a_chat_line_is_one_line_without_empty_parts() {
+        let mut reading: Reading = serde_json::from_str(GOOD).unwrap();
+        reading.contact = None;
+        reading.next_step = "Call\nback".to_owned();
+        assert!(
+            chat_line("Acme", "+63 917", &reading)
+                .starts_with("Inbound Call from Acme · Contact: +63 917 · Next step: Call back · ")
+        );
+        reading.next_step = String::new();
+        assert!(chat_line("Acme", "", &reading).starts_with("Inbound Call from Acme · http"));
+    }
+
     /// (attempts, minutes until the next retry) of the Call.
     async fn schedule(id: i64) -> (i32, Option<i32>) {
         sqlx::query_as(
@@ -579,7 +673,10 @@ mod tests {
             write(workspace, id, "", reading()),
             write(workspace, id, "", reading()),
         );
-        assert_eq!((a.unwrap(), b.unwrap()), (Ok(()), Ok(())));
+        // Only one of them wrote, so only one posts to chat.
+        let mut wrote = [a.unwrap().unwrap(), b.unwrap().unwrap()];
+        wrote.sort_unstable();
+        assert_eq!(wrote, [false, true]);
         assert_eq!(written().await, (1, 1));
         // Replaying a processed Call does nothing, and another Workspace can't replay it.
         assert!(replay(workspace, id).await.unwrap());
