@@ -98,15 +98,15 @@
 <text x="500" y="161" fill="#66666d" font-size="10" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">M20</text>
 <text x="540" y="161" fill="#16181d" font-size="12" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Email, roles and invites</text>
 <rect x="764" y="155" width="80" height="4" rx="2" fill="rgba(22,24,29,0.1)"/>
-<rect class="fill" style="animation-delay: 450ms" x="764" y="155" width="53" height="4" rx="2" fill="#4124fb"/>
+<rect class="fill" style="animation-delay: 450ms" x="764" y="155" width="67" height="4" rx="2" fill="#4124fb"/>
 <circle cx="752" cy="157" r="3" fill="#4124fb" opacity="0.35"/>
 <circle class="next" cx="752" cy="157" r="3" fill="#4124fb"/>
-<text x="920" y="161" fill="#4124fb" font-size="10" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">4 of 6</text>
+<text x="920" y="161" fill="#4124fb" font-size="10" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">5 of 6</text>
 <text x="500" y="187" fill="#66666d" font-size="10" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">M28</text>
 <text x="540" y="187" fill="#16181d" font-size="12" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">AI call intake</text>
 <rect x="764" y="181" width="80" height="4" rx="2" fill="rgba(22,24,29,0.1)"/>
-<rect class="fill" style="animation-delay: 480ms" x="764" y="181" width="10" height="4" rx="2" fill="#4124fb"/>
-<text x="920" y="187" fill="#4124fb" font-size="10" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">1 of 8</text>
+<rect class="fill" style="animation-delay: 480ms" x="764" y="181" width="50" height="4" rx="2" fill="#4124fb"/>
+<text x="920" y="187" fill="#4124fb" font-size="10" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="end">5 of 8</text>
 <text x="500" y="213" fill="#66666d" font-size="10" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace">M21</text>
 <text x="540" y="213" fill="#16181d" font-size="12" font-family="'Geist', ui-sans-serif, system-ui, sans-serif">Compliance</text>
 <rect x="764" y="207" width="80" height="4" rx="2" fill="rgba(22,24,29,0.1)"/>
