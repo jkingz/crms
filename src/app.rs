@@ -1720,7 +1720,39 @@ mod tests {
             .fetch_one(crate::features::db::pool())
             .await
             .unwrap();
+        // The first attempt fails with that reply taken; Ana replays the Call from the page.
+        let good = crate::features::llm::REPLIES.lock().unwrap().remove(0);
         crate::features::intake::process(id).await.unwrap();
+        let (_, html) = page(app.handle(with(request("GET", "/intake"), &ana)).await).await;
+        let replay = format!("/intake/{id}/replay");
+        assert!(html.contains("Failed, will retry") && html.contains("no reply queued"));
+        assert!(html.contains(&replay));
+        crate::features::llm::REPLIES.lock().unwrap().push(good);
+        let status = |who: &str, path: &str| {
+            let req = with(form(path, ""), who);
+            async { app.handle(req).await.status() }
+        };
+        assert_eq!(status(&ben, &replay).await, StatusCode::NOT_FOUND);
+        assert_eq!(
+            status(&ana, "/intake/999999/replay").await,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(status(&ana, &replay).await, StatusCode::SEE_OTHER);
+
+        // The scheduled route: off without a secret, then only with it.
+        let cron = |token: &str| {
+            let mut req = request("GET", "/api/v1/intake/retry");
+            req.headers_mut().insert(
+                header::AUTHORIZATION,
+                format!("Bearer {token}").parse().unwrap(),
+            );
+            async { app.handle(req).await.status() }
+        };
+        assert_eq!(cron("cr0n").await, StatusCode::NOT_FOUND);
+        // SAFETY: as above.
+        unsafe { std::env::set_var("CRON_SECRET", "cr0n") };
+        assert_eq!(cron("wrong").await, StatusCode::UNAUTHORIZED);
+        assert_eq!(cron("cr0n").await, StatusCode::NO_CONTENT);
         let (_, feed) = page(app.handle(with(request("GET", "/activities"), &ana)).await).await;
         assert!(
             feed.contains("Acme Rockets") && feed.contains("Discovery"),
