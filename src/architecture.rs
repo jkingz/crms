@@ -59,6 +59,7 @@ const NOT_SERVICES: &[&str] = &[
     "CLIENT_IP_HEADER",
     "PUBLIC_URL",
     "RENDER_EXTERNAL_URL",
+    "CRON_SECRET",
     "UPDATE_DIAGRAMS",
 ];
 
