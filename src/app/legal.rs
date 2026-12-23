@@ -37,18 +37,27 @@ async fn privacy(cx: &Cx) -> Result<impl View> {
                     <li>"Your sessions: a cookie holding a random token, and on our side only a hash of it. A session ends " (session_days) " days after sign-in at the latest, or sooner when you sign out or stop using it."</li>
                     <li>"Your theme: a " <code>"theme"</code> " cookie saying light or dark, kept for a year once you pick one."</li>
                     <li>"Your sidebar: a " <code>"nav"</code> " cookie saying you hid it, kept for a year until you show it again."</li>
-                    <li>"What you add: Companies, their uploaded logos, and which Notifications you have read."</li>
-                    <li>"Attempt limits: your IP address, and the email you sign in with, are counted in memory to limit repeated sign-in, sign-up, password reset and demo attempts. They are not written to the database and are gone within an hour."</li>
+                    <li>"What you add: Companies and their logos, Deals, Contacts (names, job titles, emails and phone numbers) and Activities. Also which Workspaces you belong to and which Notifications you have read."</li>
+                    <li>"Phone calls, only in a Workspace with call intake connected: the caller's number, the transcript, and the summary and next step made from it."</li>
+                    <li>"Attempt limits: your IP address, and the email you sign in with, are counted in memory to limit repeated sign-in, sign-up, password reset and demo attempts. They are not written to the database, and are cleared when the app restarts."</li>
                 </ul>
             )
             section(heading: "Where it is kept",
-                <p>"The app runs on Vercel (Virginia), and everything above is stored in a Neon Postgres database (Oregon), both in the United States. Your email address also goes to Resend, which delivers the links that verify it and reset your password. Nothing is sent anywhere else: CRMS loads no analytics, advertising or third-party scripts, and sets no cookies but the three above."</p>
+                <p>"The app runs on Vercel (Virginia), and everything above is stored in a Neon Postgres database (Oregon), both in the United States. CRMS loads no analytics, advertising or third-party scripts, and sets no cookies but the three above."</p>
+            )
+            section(heading: "Who else it is sent to",
+                <ul class="flex list-disc flex-col gap-2 pl-5">
+                    <li>"Resend delivers our emails: the links that verify your address, reset your password or invite someone. It gets the address each one goes to, and an invite names the Admin who sent it and their email."</li>
+                    <li>"Google's Gemini reads the transcript of each phone call, along with the names of the Workspace's Companies. CRMS uses its free tier, where Google may use what it is sent to improve its products and people at Google may read it. Without call intake, nothing goes to Google."</li>
+                    <li>"Slack or Discord, if a channel is connected to call intake, gets one line per call: the Company, the caller's name or number, and the next step."</li>
+                </ul>
             )
             section(heading: "Who can see it",
-                <p>"Every signed-in User sees and can edit every Company, including what you add, and anyone can sign up. Don't add real customer data until sign-up is limited."</p>
+                <p>"Only the Members of your Workspace see and can edit what is in it. Signing up creates a Workspace of your own, and an Admin can invite others into it. " (OPERATOR) " can also reach the database, to run CRMS and fix it. Don't add real customer data while CRMS is in preview."</p>
             )
             section(heading: "Deleting your data",
-                <p>"Email " <a href=(CONTACT_HREF) class="text-foreground underline underline-offset-2">(CONTACT_EMAIL)</a> " from the address you signed up with, and your account, sessions and anything you added will be deleted. Until then it is kept."</p>
+                <p>"Email " <a href=(CONTACT_HREF) class="text-foreground underline underline-offset-2">(CONTACT_EMAIL)</a> " from the address you signed up with, and your account and sessions will be deleted. If you are the only Member of a Workspace, it is deleted too, with everything in it. What you added to a Workspace you share stays with that team. Until you ask, your data is kept."</p>
+                <p>"If a team using CRMS has your details, as a Contact or a caller, write to the same address to have them deleted."</p>
             )
         )
     })
@@ -62,7 +71,7 @@ async fn terms(cx: &Cx) -> Result<impl View> {
                 <p>"CRMS is run by " (OPERATOR) " and is free while it is in preview. It may change, lose data or stop at any time, and is provided as is, without warranties."</p>
             )
             section(heading: "Your account",
-                <p>"Keep your password to yourself. Every signed-in User can see and edit every Company, so add only data you are allowed to share with them. Don't add real customer data while CRMS is in preview."</p>
+                <p>"Keep your password to yourself. The Members of your Workspace can see and edit everything in it, so invite only people you trust with it, and add only data you are allowed to share with them. Don't add real customer data while CRMS is in preview."</p>
             )
             section(heading: "Fair use",
                 <p>"Don't try to break, overload or get around the limits of the service, or to reach data you weren't given. Accounts that do may be removed."</p>

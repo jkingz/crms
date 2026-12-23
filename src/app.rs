@@ -492,6 +492,14 @@ mod tests {
             let html = body(res).await;
             assert!(html.contains(&format!("<title>{title}</title>")), "{path}");
             assert!(html.contains(super::legal::CONTACT_EMAIL), "{path}");
+            // Workspaces keep each team's data apart (ADR 0005).
+            assert!(html.contains("Members of your Workspace"), "{path}");
+            assert!(!html.contains("Every signed-in User"), "{path}");
+        }
+        // Every service that handles what people add is named.
+        let privacy = body(app.handle(request("GET", "/privacy")).await).await;
+        for service in ["Vercel", "Neon", "Resend", "Gemini", "Slack or Discord"] {
+            assert!(privacy.contains(service), "{service}");
         }
         for path in ["/welcome", "/sign-up"] {
             let html = body(app.handle(request("GET", path)).await).await;
