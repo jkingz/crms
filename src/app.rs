@@ -14,6 +14,7 @@ mod header;
 mod healthz;
 mod intake;
 mod legal;
+mod mcp;
 mod members;
 mod new_company;
 mod notifications;
@@ -1614,6 +1615,164 @@ mod tests {
                 .iter()
                 .all(|n| n["unread"] == false)
         );
+    }
+
+    #[sqlx::test]
+    async fn mcp_tools_need_a_token_and_stay_in_its_workspace(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let app = routes(assets());
+        let send = |message: serde_json::Value| {
+            let mut req = json_post("/mcp", "");
+            req.headers_mut().insert(
+                header::ACCEPT,
+                "application/json, text/event-stream".parse().unwrap(),
+            );
+            // A public host, as in production.
+            req.headers_mut()
+                .insert(header::HOST, "crms.example.com".parse().unwrap());
+            *req.body_mut() = Body::from(message.to_string());
+            req
+        };
+        let list = || send(serde_json::json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}));
+
+        // No token, a bad one, and a browser session are refused.
+        let browser = cookie(
+            &app.handle(form(
+                "/sign-up",
+                "name=Ben&email=ben%40example.com&password=battery+staple",
+            ))
+            .await,
+        );
+        for req in [
+            list(),
+            bearer(list(), "not-a-token"),
+            with(list(), &browser),
+        ] {
+            assert_eq!(app.handle(req).await.status(), StatusCode::UNAUTHORIZED);
+        }
+        // There is no event stream to open; clients expect a 405.
+        assert_eq!(
+            app.handle(request("GET", "/mcp")).await.status(),
+            StatusCode::METHOD_NOT_ALLOWED
+        );
+
+        let ana = api_token(&app).await;
+        let res = app
+            .handle(json_post(
+                "/api/v1/auth",
+                r#"{"email":"ben@example.com","password":"battery staple"}"#,
+            ))
+            .await;
+        let ben = json(res).await["token"].as_str().unwrap().to_owned();
+        let tools = json(app.handle(bearer(list(), &ana)).await).await;
+        let mut names: Vec<_> = tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["name"].as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                "get_company",
+                "list_activities",
+                "log_activity",
+                "search_companies"
+            ]
+        );
+
+        // Calls a tool: whether it failed, and its text.
+        let call = async |token: &str, name: &str, arguments: serde_json::Value| {
+            let message = serde_json::json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": name, "arguments": arguments},
+            });
+            let res = app.handle(bearer(send(message), token)).await;
+            assert_eq!(res.status(), StatusCode::OK, "{name}");
+            let result = json(res).await["result"].take();
+            (
+                result["isError"] == true,
+                result["content"][0]["text"].as_str().unwrap().to_owned(),
+            )
+        };
+        let id = crate::features::companies::add_company(
+            workspace_of("ana@example.com").await,
+            crate::features::companies::NewCompany {
+                name: "Acme Rockets".into(),
+                segment: "Enterprise".into(),
+                stage: "Pilot".into(),
+                owner: "Ana".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap()
+        .id;
+
+        let search = serde_json::json!({"name": "acme"});
+        let (_, found) = call(&ana, "search_companies", search.clone()).await;
+        assert!(found.contains(&id) && found.contains("Acme Rockets"));
+        let (_, none) = call(&ana, "search_companies", serde_json::json!({"name": "zz"})).await;
+        assert_eq!(none, "[]");
+        let one = serde_json::json!({"id": id});
+        let (failed, detail) = call(&ana, "get_company", one.clone()).await;
+        assert!(!failed && detail.contains("pipeline_health"));
+
+        // Without a date it is logged on the app's today; a later one is refused, saying why.
+        let log = serde_json::json!({"company": id, "type": "Call", "about": "Pricing"});
+        let mut late = log.clone();
+        late["date"] = "2999-01-01".into();
+        let (failed, why) = call(&ana, "log_activity", late).await;
+        assert!(failed && why.contains(crate::features::companies::TODAY));
+        let (failed, _) = call(&ana, "log_activity", log.clone()).await;
+        assert!(!failed);
+        let of = serde_json::json!({"company": id});
+        let (_, listed) = call(&ana, "list_activities", of.clone()).await;
+        let listed: serde_json::Value = serde_json::from_str(&listed).unwrap();
+        assert_eq!(listed.as_array().unwrap().len(), 1);
+        assert_eq!(listed[0]["about"], "Pricing");
+        assert_eq!(listed[0]["date"], crate::features::companies::TODAY);
+
+        // Ben's token reaches none of it, and logs nothing there.
+        assert_eq!(call(&ben, "search_companies", search).await.1, "[]");
+        for (tool, arguments) in [
+            ("get_company", one),
+            ("list_activities", of),
+            ("log_activity", log),
+        ] {
+            let (failed, text) = call(&ben, tool, arguments).await;
+            assert!(failed && !text.contains("Acme"), "{tool}: {text}");
+        }
+        assert_eq!(
+            call(&ben, "list_activities", serde_json::json!({})).await.1,
+            "[]"
+        );
+        let stored: i64 =
+            sqlx::query_scalar("select count(*) from activities where company_id = $1")
+                .bind(&id)
+                .fetch_one(crate::features::db::pool())
+                .await
+                .unwrap();
+        assert_eq!(stored, 1);
+
+        // The Demo User reads but can't write.
+        let demo = topcoat::session::Token::random();
+        crate::features::users::start_session(
+            crate::features::users::demo_user().await.unwrap(),
+            &demo.hash()[..],
+            std::time::SystemTime::now() + std::time::Duration::from_secs(60),
+        )
+        .await
+        .unwrap();
+        let (failed, _) = call(
+            &demo.encode(),
+            "log_activity",
+            serde_json::json!({"company": "apple", "type": "Call", "about": "Pricing"}),
+        )
+        .await;
+        assert!(failed);
     }
 
     /// Signs in Ana through `/api/v1/auth`, signing her up first if needed, and returns the token.

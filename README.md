@@ -67,7 +67,7 @@ Nobody edits the roadmap. `src/roadmap.rs` draws it from the plan's `### M<n> �
 
 ## AI workflows
 
-M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS. Steps 1 to 4 are built; step 5 is planned.
+M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS. All five steps are built.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/ai-call-intake-dark.svg">
@@ -78,7 +78,7 @@ M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice ag
 2. **LLM.** Right after a Call is saved, an LLM (Gemini by default, through its OpenAI-compatible endpoint; `LLM_BASE_URL` and `LLM_MODEL` switch to Groq, OpenAI or Claude) reads the transcript and answers with the Company, the topic, the caller, a summary and the next step. CRMS checks the answer, then logs a Call Activity on that Company and adds the caller as a Contact if new, in one transaction, and marks the Call `processed`. A non-JSON or incomplete answer, an unknown Company, a timeout (30 s) or a missing key marks it `failed`, with the reason on `/intake`, and writes nothing (#153). The Workspace's Company names and ids and the transcript are sent to the LLM provider.
 3. **Recovery.** A failed Call is due again 15 minutes after its first attempt, then 1, 4 and 16 hours after each next one; after 5 attempts it stays `failed`. `GET /api/v1/intake/retry` retries the ones that are due. Vercel cron calls it once a day (`vercel.json`), the most the Hobby plan allows: a more frequent schedule there fails the deploy, so on Hobby retries run daily whatever the backoff. `/intake` shows each Call's attempts and last error, and **Replay** runs a failed one again now, past the limit too. A Call is never logged twice (#154). The same route then checks for a stall: when a Call has waited 2 hours and none has been processed since it arrived, the Workspace's Members get one Notification linking to `/intake`, removed as soon as a Call is processed (#155). On Hobby that check is daily too; for an alert within the hour, have another scheduler call the route hourly.
 4. **Notify.** With `CHAT_WEBHOOK_URL` set to a Slack or Discord incoming webhook, each processed Call posts one line there: the Company, the Contact, the next step and a link to the Company. A failed post is logged and not sent again; the Call stays `processed` (#156).
-5. **MCP.** Claude Desktop and other assistants use `/mcp` with an API bearer token to search Companies, get a Company, list Activities and log an Activity (#157, which also adds an ADR deferring ADR 0007's OAuth).
+5. **MCP.** Claude Desktop and other assistants use `/mcp` with an API bearer token to search Companies, get a Company, list Activities and log an Activity (#157, see [Connect an AI assistant](#connect-an-ai-assistant)).
 
 ### Demo the AI call intake
 
@@ -210,7 +210,7 @@ Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` 
 
 | Path | Contents |
 | --- | --- |
-| `src/app.rs`, `src/app/` | Routes: the router, layouts, pages, `/api/v1`, sign-in, rate limits, security headers |
+| `src/app.rs`, `src/app/` | Routes: the router, layouts, pages, `/api/v1`, `/mcp`, sign-in, rate limits, security headers |
 | `src/features.rs`, `src/features/` | Each feature's data and rules: companies, deals, contacts, activities, notifications, users, db |
 | `src/icons.rs` | Hand-written SVG icons as `IconData` |
 | `assets/*.ts` | Browser scripts, TypeScript only. `build.rs` writes the git-ignored `.js` beside each |
@@ -238,7 +238,36 @@ Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` 
 | `POST` | `/api/v1/intake/calls` | Saves the JSON body as an Inbound Call and answers 202. No bearer token: send `X-Signature-256: sha256=<hex HMAC-SHA256 of the body keyed by INTAKE_SECRET>`; a bad or missing signature gets 401 and stores nothing, a body that isn't JSON gets 400 |
 | `GET` | `/api/v1/intake/retry` | Retries the failed Inbound Calls that are due, raises a Notification if none has been processed for 2 hours, and answers 204. For a scheduler: send `Authorization: Bearer <CRON_SECRET>`, else 401 |
 
-A remote MCP endpoint at `/mcp`, with CRMS as its own OAuth server, is planned for M23 ([ADR 0007](docs/adr/0007-crms-is-its-own-oauth-server-for-mcp.md)).
+### Connect an AI assistant
+
+`POST /mcp` is a streamable HTTP [MCP](https://modelcontextprotocol.io) endpoint. It takes the same bearer token, and its tools reach only that User's Workspace:
+
+| Tool | Does |
+| --- | --- |
+| `search_companies` | Finds Companies by name, or lists them all |
+| `get_company` | One Company with its detail |
+| `list_activities` | The 50 newest Activities, for one Company or all |
+| `log_activity` | Logs a Call, Email, Meeting or Note; refused for the Demo User |
+
+Get a token with `POST /api/v1/auth`. It can read and write as you, so keep it as secret as your password; resetting your password ends it.
+
+**Claude Desktop** connects through the [`mcp-remote`](https://github.com/geelen/mcp-remote) bridge (needs Node). In `claude_desktop_config.json` (Settings → Developer → Edit Config), then restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "crms": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://<your CRMS>/mcp", "--header", "Authorization:${CRMS_AUTH}"],
+      "env": { "CRMS_AUTH": "Bearer <token>" }
+    }
+  }
+}
+```
+
+**Claude Code:** `claude mcp add --transport http crms https://<your CRMS>/mcp --header "Authorization: Bearer <token>"`
+
+Signing in from the assistant instead of pasting a token (OAuth) is planned for M23 ([ADR 0008](docs/adr/0008-mcp-uses-api-tokens-until-oauth.md), [ADR 0007](docs/adr/0007-crms-is-its-own-oauth-server-for-mcp.md)).
 
 ## Security and privacy
 

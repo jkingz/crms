@@ -388,7 +388,10 @@ fn svg(services: &[&Service], th: &Theme) -> String {
         336,
         "APP",
         "src/app",
-        ["pages + routes · /healthz", "/api/v1 JSON · bearer tokens"],
+        [
+            "pages + routes · /healthz",
+            "/api/v1 JSON, /mcp · bearer tokens",
+        ],
     );
     node(
         &mut s,

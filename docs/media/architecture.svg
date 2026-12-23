@@ -91,7 +91,7 @@
 <text x="318" y="251" fill="#66666d" font-size="7" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
 <text x="464" y="274" fill="#16181d" font-size="12" font-weight="600" font-family="'Geist', ui-sans-serif, system-ui, sans-serif" text-anchor="middle">src/app</text>
 <text x="464" y="290" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">pages + routes · /healthz</text>
-<text x="464" y="304" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">/api/v1 JSON · bearer tokens</text>
+<text x="464" y="304" fill="#66666d" font-size="9" font-family="'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace" text-anchor="middle">/api/v1 JSON, /mcp · bearer tokens</text>
 <rect x="296" y="380" width="336" height="80" rx="6" fill="#ffffff"/>
 <rect x="296" y="380" width="336" height="80" rx="6" fill="rgba(65,36,251,0.1)" stroke="#4124fb"/>
 <rect x="304" y="386" width="34" height="12" rx="2" fill="none" stroke="rgba(22,24,29,0.25)" stroke-width="0.8"/>
