@@ -59,7 +59,7 @@ async fn add_activity(cx: &Cx, Form(input): Form<ActivityInput>) -> Result<SeeOt
     if user.is_demo() {
         return Err(forbidden().into());
     }
-    if !log_activity(user.workspace, input)
+    if !log_activity(crate::features::db::pool(), user.workspace, input)
         .await?
         .map_err(bad_request)?
     {

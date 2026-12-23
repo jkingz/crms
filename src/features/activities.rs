@@ -120,9 +120,10 @@ pub struct ActivityInput {
     pub date: String,
 }
 
-/// Logs an Activity with a Company of the Workspace. `false` means the Workspace has no such
-/// Company.
-pub async fn log_activity(
+/// Logs an Activity with a Company of the Workspace, through `db` (the pool, or a transaction).
+/// `false` means the Workspace has no such Company.
+pub async fn log_activity<'c>(
+    db: impl sqlx::PgExecutor<'c>,
     workspace: WorkspaceId,
     input: ActivityInput,
 ) -> sqlx::Result<Result<bool, &'static str>> {
@@ -149,7 +150,7 @@ pub async fn log_activity(
     .bind(kind.label())
     .bind(input.label)
     .bind(input.date)
-    .fetch_optional(pool())
+    .fetch_optional(db)
     .await?;
     Ok(Ok(logged.is_some()))
 }
