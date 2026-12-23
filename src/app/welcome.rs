@@ -25,11 +25,11 @@ use crate::{
     },
     features::{
         companies::{
-            Company, Filters, Owner, companies, encode, filter_companies, format_money,
-            owner_details, owner_of, owners, profile_accounts, profile_totals,
+            Company, Filters, Owner, OwnerDetails, companies, encode, filter_companies,
+            format_money, owner_details, owner_of, owners, profile_accounts, profile_totals,
         },
-        db::{WorkspaceId, demo_workspace},
-        deals::{Deal, Phase, Quarter, deals, forecast},
+        db::demo_workspace,
+        deals::{Deal, Phase, Quarter, deals_with, forecast_of},
     },
     icons,
 };
@@ -180,10 +180,18 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
         Some(next) => format!("/sign-in?next={}", encode(next)),
         None => "/sign-in".to_owned(),
     };
-    // Everything pictured is the Demo Workspace.
+    // Everything pictured is the Demo Workspace, read once here and shared by the sections: nothing
+    // shows until the last query answers, and in production each is a network round trip.
     let demo = demo_workspace().await?;
-    let owners = owners(demo).await?;
-    let all = filter_companies(companies(demo).await?, &Filters::default(), &owners);
+    let (owners, all) = tokio::try_join!(owners(demo), companies(demo))?;
+    let all = filter_companies(all, &Filters::default(), &owners);
+    let company = all.iter().find(|c| c.id == "lvmh").or(all.first()).cloned();
+    let (deals, details) = tokio::try_join!(deals_with(demo, &all), async {
+        match &company {
+            Some(c) => owner_details(demo, &c.owner).await,
+            None => Ok(None),
+        }
+    })?;
     let (open_deals, pipeline, _) = profile_totals(&all);
     let ledger = format!(
         "{} Companies · ${} across {open_deals} open Deals",
@@ -213,7 +221,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
 
             <main class="flex-1 overflow-x-clip">
                 <section data-hero="" class="relative isolate flex flex-col gap-10 pt-44 lg:gap-12 lg:pt-16">
-                    hero_wall(workspace: demo, owners: &owners)
+                    hero_wall(deals: &deals, owners: &owners)
                     <div class=(format!("{WRAP} flex flex-col gap-8 lg:gap-10"))>
                         <h1 data-hero-title="" class="font-display text-[clamp(2.75rem,8.6vw,7.25rem)] leading-[0.95] tracking-[-0.045em]">
                             "The whole pipeline " <br class="max-sm:hidden"> "in one quiet table"
@@ -257,8 +265,8 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                 </section>
 
                 call_scene()
-                board(workspace: demo, owners: &owners)
-                account(workspace: demo, company: all.iter().find(|c| c.id == "lvmh").or(all.first()).cloned(), owners: &owners)
+                board(all: &deals, owners: &owners)
+                account(company: company, details: details, owners: &owners)
                 team(companies: &all, owners: &owners)
 
                 <section aria-labelledby="facts" class="border-border border-t">
@@ -406,9 +414,8 @@ async fn call_scene(cx: &Cx) -> Result<impl View> {
 /// Behind the headline: the demo's open Deals, one per Company, drifting past in columns. Each
 /// column holds its cards twice, so `.drift` (styles.css) loops without a seam.
 #[component]
-async fn hero_wall(cx: &Cx, workspace: WorkspaceId, owners: &[Owner]) -> Result<impl View> {
-    let mut open = deals(workspace).await?;
-    open.retain(|d| d.phase.is_open());
+async fn hero_wall(cx: &Cx, deals: &[Deal], owners: &[Owner]) -> Result<impl View> {
+    let open: Vec<&Deal> = deals.iter().filter(|d| d.phase.is_open()).collect();
     // Each Company's first Deal has the same name, so every next Company shows a later one.
     let mut shown: Vec<&Deal> = Vec::new();
     for d in &open {
@@ -441,13 +448,12 @@ async fn hero_wall(cx: &Cx, workspace: WorkspaceId, owners: &[Owner]) -> Result<
 }
 
 /// The Deals Board over the quarter's Forecast. `assets/landing.ts` moves the marked Deals to Won
-/// and the figures follow, by the app's own sums (`features::deals::forecast`).
+/// and the figures follow, by the app's own sums (`features::deals::forecast_of`).
 #[component]
-async fn board(cx: &Cx, workspace: WorkspaceId, owners: &[Owner]) -> Result<impl View> {
-    let all = deals(workspace).await?;
+async fn board(cx: &Cx, all: &[Deal], owners: &[Owner]) -> Result<impl View> {
     // Next quarter: most of the demo's Procurement Deals close then, and none is Won yet.
     let quarter = Quarter::current().offset(1);
-    let (_, total) = forecast(workspace, owners, quarter).await?;
+    let (_, total) = forecast_of(all, owners, quarter);
     // Deals that will move: open, closing this quarter, one per Company.
     let mut movers: Vec<&Deal> = Vec::new();
     for d in all
@@ -536,14 +542,10 @@ async fn board(cx: &Cx, workspace: WorkspaceId, owners: &[Owner]) -> Result<impl
 #[component]
 async fn account(
     cx: &Cx,
-    workspace: WorkspaceId,
     company: Option<Company>,
+    details: Option<OwnerDetails>,
     owners: &[Owner],
 ) -> Result<impl View> {
-    let details = match &company {
-        Some(c) => owner_details(workspace, &c.owner).await?,
-        None => None,
-    };
     Ok(view! {
         <section aria-labelledby="account" class="border-border border-t">
             <div class=(format!("{WRAP} grid gap-12 py-20 sm:py-32 lg:grid-cols-2 lg:gap-20"))>

@@ -280,7 +280,11 @@ pub async fn move_deal(workspace: WorkspaceId, id: i64, phase: &str) -> sqlx::Re
 
 /// A Workspace's Deals, newest first; the seeded ones in built order.
 pub async fn deals(workspace: WorkspaceId) -> sqlx::Result<Vec<Deal>> {
-    let companies = companies(workspace).await?;
+    deals_with(workspace, &companies(workspace).await?).await
+}
+
+/// [`deals`] for a caller that already holds the Workspace's Companies.
+pub async fn deals_with(workspace: WorkspaceId, companies: &[Company]) -> sqlx::Result<Vec<Deal>> {
     #[expect(clippy::type_complexity, reason = "one row, read once, right here")]
     let rows: Vec<(
         i64,
@@ -505,7 +509,8 @@ pub async fn forecast(
     Ok(forecast_of(&deals(workspace).await?, owners, quarter))
 }
 
-fn forecast_of(
+/// [`forecast`] over Deals the caller already holds.
+pub fn forecast_of(
     deals: &[Deal],
     owners: &[Owner],
     quarter: Quarter,
