@@ -276,7 +276,8 @@ struct NotificationJson {
     id: i64,
     /// An Owner name; alerts have none.
     actor: Option<String>,
-    company: String,
+    /// None for the alert that Inbound Calls stopped being processed.
+    company: Option<String>,
     company_name: Option<String>,
     message: String,
     quote: Option<String>,
@@ -298,7 +299,7 @@ async fn notifications(cx: &Cx) -> Result<Json<Vec<NotificationJson>>> {
                 actor: n.actor,
                 company_name: rows
                     .iter()
-                    .find(|c| c.id == n.company_id)
+                    .find(|c| Some(&c.id) == n.company_id.as_ref())
                     .map(|c| c.name.clone()),
                 company: n.company_id,
                 message: n.message,

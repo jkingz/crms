@@ -162,5 +162,5 @@ _Avoid_: Call (that is a kind of Activity), webhook, event
 ### Inbox
 
 **Notification**:
-A message about a Company to its Workspace: a mention, Stage change, alert, update or invite. Each User reads it for themselves.
+A message to a Workspace about one of its Companies: a mention, Stage change, alert, update or invite. One alert is about no Company: Inbound Calls arrive but none has been processed for 2 hours. Each User reads it for themselves.
 _Avoid_: Alert (alert is one kind of Notification)

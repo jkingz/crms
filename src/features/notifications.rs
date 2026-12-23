@@ -1,5 +1,5 @@
-//! Notifications about a Workspace's Companies, read per User. They are read from Postgres on
-//! every request (ADR 0005); the Demo Workspace's are the built-in ones. The messages cover the
+//! Notifications about a Workspace's Companies, or its stalled intake, read per User. They are
+//! read from Postgres on every request (ADR 0005); the Demo Workspace's are the built-in ones. The messages cover the
 //! five kinds (mention, Stage change, alert, update, invite); nothing renders by kind, so the
 //! kind isn't stored.
 
@@ -16,7 +16,8 @@ pub struct Notification {
     pub id: i64,
     /// An Owner name; alerts have none.
     pub actor: Option<String>,
-    pub company_id: String,
+    /// None for the alert that Inbound Calls stopped being processed, which is about no Company.
+    pub company_id: Option<String>,
     pub message: String,
     pub quote: Option<String>,
     pub time: String,
@@ -132,7 +133,7 @@ pub async fn notifications(workspace: WorkspaceId, user: i64) -> sqlx::Result<Ve
     type Row = (
         i64,
         Option<String>,
-        String,
+        Option<String>,
         String,
         Option<String>,
         String,
@@ -228,8 +229,8 @@ mod tests {
         let seeded = [true, true, true, false, false, false, false];
         assert_eq!(unread(demo, demo_user).await, seeded);
         let list = notifications(demo, demo_user).await.unwrap();
-        let companies: Vec<_> = list.iter().map(|n| n.company_id.as_str()).collect();
-        assert_eq!(companies, BUILT_IN.map(|b| b.company));
+        let companies: Vec<_> = list.iter().map(|n| n.company_id.as_deref()).collect();
+        assert_eq!(companies, BUILT_IN.map(|b| Some(b.company)));
 
         // Two more Users of the Demo Workspace, each with their own read state.
         let mut ids = Vec::new();

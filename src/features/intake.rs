@@ -164,6 +164,27 @@ pub async fn retry_due() -> sqlx::Result<()> {
     Ok(())
 }
 
+/// Raises one Notification in each Workspace where a Call has waited 2 hours and none has been
+/// processed since it arrived. [`write`] deletes it when a Call is processed again.
+pub async fn alert_if_stalled() -> sqlx::Result<()> {
+    sqlx::query(
+        "insert into notifications (workspace_id, intake_stalled, message, time)
+         select distinct c.workspace_id, true,
+             'Inbound Calls are arriving, but none has been processed for 2 hours',
+             to_char(now() at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC'
+         from inbound_calls c
+         where c.status <> 'processed' and c.received_at <= now() - interval '2 hours'
+             and not exists (
+                 select from inbound_calls p
+                 where p.workspace_id = c.workspace_id and p.processed_at >= c.received_at
+             )
+         on conflict do nothing",
+    )
+    .execute(pool())
+    .await?;
+    Ok(())
+}
+
 /// Processes one of the Workspace's Inbound Calls again now, whatever its attempts; false when the
 /// Workspace has no such Call.
 pub async fn replay(workspace: WorkspaceId, id: i64) -> sqlx::Result<bool> {
@@ -280,8 +301,8 @@ async fn read(
 }
 
 /// Logs the Call Activity, adds the Contact when the Company has no one by that name, and marks
-/// the Call `processed`, all in one transaction; `Err` writes nothing, not even the Activity. False when another attempt
-/// had already processed the Call.
+/// the Call `processed` (which clears the stalled alert), all in one transaction; `Err` writes
+/// nothing, not even the Activity. False when another attempt had already processed the Call.
 async fn write(
     workspace: WorkspaceId,
     id: i64,
@@ -349,7 +370,7 @@ async fn write(
     }
     sqlx::query(
         "update inbound_calls set status = 'processed', summary = $2, next_step = $3, error = null,
-             retry_at = null
+             retry_at = null, processed_at = now()
          where id = $1",
     )
     .bind(id)
@@ -357,6 +378,10 @@ async fn write(
     .bind(reading.next_step.trim())
     .execute(&mut *tx)
     .await?;
+    sqlx::query("delete from notifications where workspace_id = $1 and intake_stalled")
+        .bind(workspace.0)
+        .execute(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(Ok(true))
 }
@@ -683,6 +708,71 @@ mod tests {
         assert_eq!(schedule(id).await, (1, None));
         assert_eq!(written().await, (1, 1));
         assert!(!replay(WorkspaceId(workspace.0 + 1000), id).await.unwrap());
+    }
+
+    /// The Workspace's Notifications, after the scheduled check runs.
+    async fn alerts(workspace: WorkspaceId) -> Vec<String> {
+        alert_if_stalled().await.unwrap();
+        sqlx::query_scalar("select message from notifications where workspace_id = $1")
+            .bind(workspace.0)
+            .fetch_all(pool())
+            .await
+            .unwrap()
+    }
+
+    /// Moves every Call, and when it was processed, `hours` into the past.
+    async fn hours_pass(hours: i32) {
+        sqlx::query(
+            "update inbound_calls set received_at = received_at - make_interval(hours => $1),
+                 processed_at = processed_at - make_interval(hours => $1)",
+        )
+        .bind(hours)
+        .execute(pool())
+        .await
+        .unwrap();
+    }
+
+    #[sqlx::test]
+    async fn calls_in_and_none_processed_for_2_hours_raise_one_alert_until_one_is(
+        db: sqlx::PgPool,
+    ) {
+        crate::features::db::init(db).await.unwrap();
+        let (workspace, id) = a_call("Hi, it's Mia from Acme Rockets.").await;
+        process(id).await.unwrap();
+        hours_pass(1).await;
+        assert!(alerts(workspace).await.is_empty(), "only 1 hour so far");
+        hours_pass(1).await;
+        let one = ["Inbound Calls are arriving, but none has been processed for 2 hours"];
+        assert_eq!(alerts(workspace).await, one);
+        // More Calls and more runs are the same incident.
+        a_call("Hello?").await;
+        hours_pass(3).await;
+        assert_eq!(alerts(workspace).await, one);
+
+        // A processed Call clears it, though the other Call is still waiting.
+        reply(GOOD);
+        assert!(replay(workspace, id).await.unwrap());
+        assert!(alerts(workspace).await.is_empty());
+
+        // Calls that stop being processed again are a new incident.
+        a_call("Anyone there?").await;
+        hours_pass(2).await;
+        assert_eq!(alerts(workspace).await, one);
+    }
+
+    #[sqlx::test]
+    async fn no_calls_since_the_last_processed_one_raise_no_alert(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let (workspace, id) = a_call("Hi, it's Mia from Acme Rockets.").await;
+        reply(GOOD);
+        process(id).await.unwrap();
+        hours_pass(48).await;
+        assert!(alerts(workspace).await.is_empty());
+        sqlx::query("delete from inbound_calls")
+            .execute(pool())
+            .await
+            .unwrap();
+        assert!(alerts(workspace).await.is_empty(), "no Calls at all");
     }
 
     #[test]

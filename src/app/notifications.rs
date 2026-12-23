@@ -137,12 +137,12 @@ pub async fn notifications(cx: &Cx, user: &User, filters: Filters) -> Result<imp
                             index: i,
                             id: n.id,
                             notification: n,
-                            company: companies.iter().find(|c| c.id == n.company_id),
+                            company: companies.iter().find(|c| Some(&c.id) == n.company_id.as_ref()),
                             actor: n.actor.as_deref().map(|name| owner_of(&members, name)),
                             unread: &unread,
                             count: &count,
                             only_unread: &only_unread,
-                            href: filters.href_with_company(&n.company_id),
+                            href: n.company_id.as_deref().map_or_else(|| "/intake".to_owned(), |c| filters.href_with_company(c)),
                         )
                     }
                 </ul>
@@ -174,7 +174,7 @@ async fn notification_item(
     let bit = 1u64 << index;
     Ok(view! {
         <li :hidden=$(if only_unread.get() { unread.get() / bit % 2u64 == 0u64 } else { false }) class="relative">
-            // Marks it read, closes the popover, then opens the Company.
+            // Marks it read, closes the popover, then opens the Company (or Intake, for its alert).
             <a
                 (link_attrs(cx, href, prefetch_mode(cx)))
                 :data-unread=$(unread.get() / bit % 2u64 == 1u64)
@@ -203,6 +203,10 @@ async fn notification_item(
                     } else if let Some(company) = company {
                         <span class="bg-muted flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-lg shadow-[0px_0px_0px_1px_var(--border)]">
                             company_logo(company: company, alt: String::new(), class: "size-[60%]")
+                        </span>
+                    } else {
+                        <span class="bg-muted text-soft flex size-8 shrink-0 items-center justify-center rounded-lg shadow-[0px_0px_0px_1px_var(--border)]">
+                            icon(data: icons::PHONE_CALL, attrs: attributes! { aria-hidden="true" class="size-4" })
                         </span>
                     }
                 </span>

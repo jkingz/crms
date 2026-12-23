@@ -1757,6 +1757,22 @@ mod tests {
         assert!(html.contains("Processed") && html.contains("Mia wants a demo."));
         let (_, home) = page(app.handle(with(request("GET", "/"), &ana)).await).await;
         assert!(home.contains(r#"href="/intake""#));
+        // A later Call left waiting: the scheduled route alerts, and the alert links to Intake.
+        const ALERT: &str = "none has been processed for 2 hours";
+        assert!(!home.contains(ALERT));
+        sqlx::raw_sql(
+            "update inbound_calls set received_at = received_at - interval '4 hours',
+                 processed_at = processed_at - interval '4 hours';
+             insert into inbound_calls (workspace_id, payload, received_at)
+                 select workspace_id, '{}', now() - interval '3 hours' from inbound_calls;",
+        )
+        .execute(crate::features::db::pool())
+        .await
+        .unwrap();
+        assert_eq!(cron("cr0n").await, StatusCode::NO_CONTENT);
+        let (_, home) = page(app.handle(with(request("GET", "/contacts"), &ana)).await).await;
+        let item = home.split("<li").find(|li| li.contains(ALERT)).unwrap();
+        assert!(item.contains(r#"href="/intake""#), "{item}");
         // Ben isn't: no link, and the page isn't there.
         let (status, html) = page(app.handle(with(request("GET", "/intake"), &ben)).await).await;
         assert_eq!(status, StatusCode::NOT_FOUND);
