@@ -98,15 +98,25 @@ the topics given; \"contact\": {\"name\", \"title\", \"email\", \"phone\"} for t
 \"\" for anything not said, or null if they gave no name; \"summary\": one or two sentences; \
 \"next_step\": the agreed next step, or \"\"}. Never invent a Company, email or phone number.";
 
-/// Processes a `received` Inbound Call: the LLM reads its transcript, and a Call Activity (and
-/// the caller as a Contact, when new) is logged on the Company it names. The Call becomes
-/// `processed`, or `failed` with a reason and nothing written. Any other Call is left alone.
+/// Scheduled attempts stop here; the Call then stays `failed` until a Member replays it.
+const MAX_ATTEMPTS: i32 = 5;
+
+/// Processes an Inbound Call: the LLM reads its transcript, and a Call Activity (and the caller
+/// as a Contact, when new) is logged on the Company it names. The Call becomes `processed`, or
+/// `failed` with a reason and nothing written. A `processed` Call is left alone.
 pub async fn process(id: i64) -> sqlx::Result<()> {
+    // Counted, and the next retry set (15 minutes, then 1, 4 and 16 hours), before the attempt
+    // runs, so one that is cut off is retried too.
     let call: Option<(i64, String, String)> = sqlx::query_as(
-        "select workspace_id, coalesce(payload->>'transcript', ''), coalesce(payload->>'caller', '')
-         from inbound_calls where id = $1 and status = 'received'",
+        "update inbound_calls set attempts = attempts + 1,
+             retry_at = case when attempts + 1 < $2
+                 then now() + interval '15 minutes' * power(4, attempts) end
+         where id = $1 and status <> 'processed'
+         returning workspace_id, coalesce(payload->>'transcript', ''),
+             coalesce(payload->>'caller', '')",
     )
     .bind(id)
+    .bind(MAX_ATTEMPTS)
     .fetch_optional(pool())
     .await?;
     let Some((workspace, transcript, caller)) = call else {
@@ -117,18 +127,19 @@ pub async fn process(id: i64) -> sqlx::Result<()> {
         Ok((reading, company)) => {
             let line = chat_line(&company, &caller, &reading);
             let written = write(workspace, id, &caller, reading).await?;
-            if written.is_ok()
+            if written == Ok(true)
                 && let Err(e) = chat::post(line).await
             {
                 println!("Inbound Call {id} processed but not posted: {e}");
             }
-            written
+            written.map(drop)
         }
         Err(reason) => Err(reason),
     };
     if let Err(reason) = outcome {
         sqlx::query(
-            "update inbound_calls set status = 'failed', error = $2 where id = $1 and status = 'received'",
+            "update inbound_calls set status = 'failed', error = $2
+             where id = $1 and status <> 'processed'",
         )
         .bind(id)
         .bind(reason)
@@ -136,6 +147,51 @@ pub async fn process(id: i64) -> sqlx::Result<()> {
         .await?;
     }
     Ok(())
+}
+
+/// Processes the Inbound Calls whose retry is due, longest overdue first.
+// shortcut: at most 20 a run, one after another; the rest stay due for the next run. Raise it when
+// more than 20 Calls fail between runs.
+pub async fn retry_due() -> sqlx::Result<()> {
+    let due: Vec<i64> = sqlx::query_scalar(
+        "select id from inbound_calls where retry_at <= now() order by retry_at limit 20",
+    )
+    .fetch_all(pool())
+    .await?;
+    for id in due {
+        process(id).await?;
+    }
+    Ok(())
+}
+
+/// Processes one of the Workspace's Inbound Calls again now, whatever its attempts; false when the
+/// Workspace has no such Call.
+pub async fn replay(workspace: WorkspaceId, id: i64) -> sqlx::Result<bool> {
+    let call: Option<(i64,)> = in_workspace(
+        "select id from inbound_calls where workspace_id = $1 and id = $2",
+        workspace,
+    )
+    .bind(id)
+    .fetch_optional(pool())
+    .await?;
+    if call.is_some() {
+        process(id).await?;
+    }
+    Ok(call.is_some())
+}
+
+/// Whether `authorization` is `Bearer <secret>`, compared in constant time.
+pub fn bearer_is(secret: &str, authorization: &str) -> bool {
+    let Some(token) = authorization.strip_prefix("Bearer ") else {
+        return false;
+    };
+    let key = hmac::Key::new(hmac::HMAC_SHA256, secret.as_bytes());
+    hmac::verify(
+        &key,
+        token.as_bytes(),
+        hmac::sign(&key, secret.as_bytes()).as_ref(),
+    )
+    .is_ok()
 }
 
 /// What a processed Call posts to chat: the Company, who called, the next step and a link.
@@ -224,15 +280,26 @@ async fn read(
 }
 
 /// Logs the Call Activity, adds the Contact when the Company has no one by that name, and marks
-/// the Call `processed`, all in one transaction; `Err` writes nothing, not even the Activity.
+/// the Call `processed`, all in one transaction; `Err` writes nothing, not even the Activity. False when another attempt
+/// had already processed the Call.
 async fn write(
     workspace: WorkspaceId,
     id: i64,
     caller: &str,
     reading: Reading,
-) -> sqlx::Result<Result<(), String>> {
+) -> sqlx::Result<Result<bool, String>> {
     let company = reading.company.unwrap_or_default();
     let mut tx = pool().begin().await?;
+    // The row lock makes a Replay and a scheduled retry of one Call take turns: the second finds
+    // it `processed` and logs nothing.
+    let status: String =
+        sqlx::query_scalar("select status from inbound_calls where id = $1 for update")
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+    if status == "processed" {
+        return Ok(Ok(false));
+    }
     let input = ActivityInput {
         company: company.clone(),
         kind: "Call".to_owned(),
@@ -281,7 +348,8 @@ async fn write(
         }
     }
     sqlx::query(
-        "update inbound_calls set status = 'processed', summary = $2, next_step = $3, error = null
+        "update inbound_calls set status = 'processed', summary = $2, next_step = $3, error = null,
+             retry_at = null
          where id = $1",
     )
     .bind(id)
@@ -290,11 +358,12 @@ async fn write(
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
-    Ok(Ok(()))
+    Ok(Ok(true))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
 pub struct InboundCall {
+    pub id: i64,
     /// `YYYY-MM-DD HH:MM UTC`.
     pub received: String,
     /// The payload's `caller`, or empty without one.
@@ -302,15 +371,18 @@ pub struct InboundCall {
     pub status: String,
     /// The summary of a `processed` Call, or why it `failed`.
     pub detail: String,
+    pub attempts: i32,
+    /// A scheduled retry is still to come.
+    pub retrying: bool,
 }
 
 /// A Workspace's Inbound Calls, newest first.
 // shortcut: every Call on one page; paginate when a Workspace has hundreds.
 pub async fn inbound_calls(workspace: WorkspaceId) -> sqlx::Result<Vec<InboundCall>> {
     in_workspace(
-        "select to_char(received_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC' as received,
+        "select id, to_char(received_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI') || ' UTC' as received,
             coalesce(payload->>'caller', '') as caller, status,
-            coalesce(error, summary, '') as detail
+            coalesce(error, summary, '') as detail, attempts, retry_at is not null as retrying
          from inbound_calls where workspace_id = $1 order by received_at desc, id desc",
         workspace,
     )
@@ -528,6 +600,97 @@ mod tests {
         );
         reading.next_step = String::new();
         assert!(chat_line("Acme", "", &reading).starts_with("Inbound Call from Acme · http"));
+    }
+
+    /// (attempts, minutes until the next retry) of the Call.
+    async fn schedule(id: i64) -> (i32, Option<i32>) {
+        sqlx::query_as(
+            "select attempts, round(extract(epoch from retry_at - now()) / 60)::int
+             from inbound_calls where id = $1",
+        )
+        .bind(id)
+        .fetch_one(pool())
+        .await
+        .unwrap()
+    }
+
+    async fn make_due(id: i64) {
+        sqlx::query("update inbound_calls set retry_at = now() where id = $1")
+            .bind(id)
+            .execute(pool())
+            .await
+            .unwrap();
+    }
+
+    #[sqlx::test]
+    async fn retries_back_off_and_stop_at_the_limit(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let (workspace, id) = a_call("Hi, it's Mia from Acme Rockets.").await;
+        // No reply is queued, so every attempt fails.
+        process(id).await.unwrap();
+        assert_eq!(schedule(id).await, (1, Some(15)));
+        // Not due yet: left alone.
+        retry_due().await.unwrap();
+        assert_eq!(schedule(id).await, (1, Some(15)));
+        for expected in [(2, Some(60)), (3, Some(240)), (4, Some(960)), (5, None)] {
+            make_due(id).await;
+            retry_due().await.unwrap();
+            assert_eq!(schedule(id).await, expected);
+        }
+        retry_due().await.unwrap();
+        assert_eq!(schedule(id).await, (5, None));
+        assert_eq!(outcome(id).await.0, "failed");
+
+        // Past the limit, a Replay still runs it.
+        reply(GOOD);
+        assert!(replay(workspace, id).await.unwrap());
+        assert_eq!(schedule(id).await, (6, None));
+        let (status, _, _, error) = outcome(id).await;
+        assert_eq!((status.as_str(), error), ("processed", None));
+        assert_eq!(written().await, (1, 1));
+    }
+
+    #[sqlx::test]
+    async fn a_call_whose_first_attempt_never_ran_is_retried(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let (_, id) = a_call("Hi, it's Mia from Acme Rockets.").await;
+        assert_eq!(schedule(id).await, (0, Some(15)));
+        make_due(id).await;
+        reply(GOOD);
+        retry_due().await.unwrap();
+        assert_eq!(outcome(id).await.0, "processed");
+        assert_eq!(schedule(id).await, (1, None));
+    }
+
+    #[sqlx::test]
+    async fn a_replay_never_logs_a_second_activity(db: sqlx::PgPool) {
+        crate::features::db::init(db).await.unwrap();
+        let (workspace, id) = a_call("Hi, it's Mia from Acme Rockets.").await;
+        process(id).await.unwrap();
+        // Two attempts that both got an answer before either wrote.
+        let reading = || serde_json::from_str::<Reading>(GOOD).unwrap();
+        let (a, b) = tokio::join!(
+            write(workspace, id, "", reading()),
+            write(workspace, id, "", reading()),
+        );
+        // Only one of them wrote, so only one posts to chat.
+        let mut wrote = [a.unwrap().unwrap(), b.unwrap().unwrap()];
+        wrote.sort_unstable();
+        assert_eq!(wrote, [false, true]);
+        assert_eq!(written().await, (1, 1));
+        // Replaying a processed Call does nothing, and another Workspace can't replay it.
+        assert!(replay(workspace, id).await.unwrap());
+        assert_eq!(schedule(id).await, (1, None));
+        assert_eq!(written().await, (1, 1));
+        assert!(!replay(WorkspaceId(workspace.0 + 1000), id).await.unwrap());
+    }
+
+    #[test]
+    fn only_the_cron_secret_is_let_in() {
+        assert!(bearer_is("s3cret", "Bearer s3cret"));
+        for wrong in ["", "s3cret", "Bearer ", "Bearer s3cre", "Bearer other"] {
+            assert!(!bearer_is("s3cret", wrong), "{wrong}");
+        }
     }
 
     #[test]
