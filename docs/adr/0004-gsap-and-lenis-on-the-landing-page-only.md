@@ -4,7 +4,7 @@ status: accepted
 
 # GSAP and Lenis on the landing page only
 
-The app animates with CSS alone (docs/design.md Motion). The landing page, `/welcome`, has a different job: it sells CRMS to someone who hasn't signed up, and scroll-driven motion (a headline split into words, sections that reveal as they arrive, a Deal travelling its Phases) is beyond what CSS does well. So `/welcome` loads GSAP 3.15 (with ScrollTrigger, SplitText and MotionPathPlugin) and Lenis 1.3, vendored into `assets/vendor/` and served with `asset!`. No other page loads them; the app stays CSS-only.
+The app animates with CSS alone (docs/design.md Motion). The landing page, `/welcome`, has a different job: it sells CRMS to someone who hasn't signed up, and scroll-driven motion (a headline split into words, a phone call whose phrases travel into the CRM as the page scrolls, Deals moving to Won) is beyond what CSS does well. So `/welcome` loads GSAP 3.15 (with ScrollTrigger and SplitText) and Lenis 1.3, vendored into `assets/vendor/` and served with `asset!`. No other page loads them; the app stays CSS-only.
 
 ## Consequences
 

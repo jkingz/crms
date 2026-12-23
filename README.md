@@ -46,7 +46,7 @@ Also: Contacts and Activities pages, Notifications with unread counts, New Compa
 <details>
 <summary>Landing page</summary>
 
-<img src="docs/media/landing.png" alt="CRMS landing page with a live preview of the companies table" width="900">
+<img src="docs/media/landing.png" alt="CRMS landing page: the headline &quot;The whole pipeline in one quiet table&quot; over a live preview of the Companies table" width="900">
 
 </details>
 

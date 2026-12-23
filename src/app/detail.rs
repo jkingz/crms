@@ -125,7 +125,7 @@ async fn delete_dialog(cx: &Cx, company: Company, next: String) -> Result<impl V
 }
 
 #[component]
-async fn detail_body(
+pub(super) async fn detail_body(
     cx: &Cx,
     company: &Company,
     owner: Owner,

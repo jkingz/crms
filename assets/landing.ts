@@ -3,9 +3,9 @@
 // hidden. The page's links are plain <a> and forms, so leaving it is a full page load, which ends
 // Lenis and every ScrollTrigger with it.
 // shortcut: the vendored libraries are typed `any`; add their .d.ts if this file grows past one page.
-declare const gsap: any, ScrollTrigger: any, SplitText: any, MotionPathPlugin: any, Lenis: any;
+declare const gsap: any, ScrollTrigger: any, SplitText: any, Lenis: any;
 
-gsap.registerPlugin(ScrollTrigger, SplitText, MotionPathPlugin);
+gsap.registerPlugin(ScrollTrigger, SplitText);
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sept", "Oct", "Nov", "Dec"];
 // Win Probability bar cells and their classes, as segment_bar in src/app/companies.rs renders them.
@@ -130,7 +130,137 @@ function crmsLiveTable(preview: HTMLElement): void {
   gsap.delayedCall(1.5, step);
 }
 
-gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+// The visit as a Deal: the header's meter climbs with the scroll, through the Phases to Won.
+function crmsVisit(): () => void {
+  const visit = document.querySelector<HTMLElement>("[data-visit]");
+  const meter = visit?.querySelector("[role=meter]");
+  const phase = visit?.querySelector("[data-visit-phase]");
+  const percent = visit?.querySelector("[data-visit-percent]");
+  if (!visit || !meter || !phase || !percent) return () => {};
+  visit.hidden = false;
+  ScrollTrigger.create({
+    start: 0,
+    end: "max",
+    onUpdate: (self: { progress: number }) => {
+      const p = Math.round(self.progress * 100);
+      percent.textContent = `${p}%`;
+      phase.textContent = p >= 99 ? "Won" : p >= 66 ? "Procurement" : p >= 33 ? "Evaluation" : "Discovery";
+      crmsWinBar(meter, p);
+    },
+  });
+  return () => (visit.hidden = true);
+}
+
+// The sample Call, held still while it scrolls: the transcript lights up word by word, and each
+// phrase CRMS keeps travels to its field. Undoing it leaves the finished record.
+function crmsCall(scene: HTMLElement): () => void {
+  const lines = SplitText.create(scene.querySelectorAll("[data-line]"), { type: "words" });
+  const status = scene.querySelector<HTMLElement>("[data-status]");
+  const done = status?.textContent ?? "";
+  const clones: HTMLElement[] = [];
+  const tl = gsap.timeline({
+    defaults: { ease: "none" },
+    scrollTrigger: {
+      trigger: scene,
+      start: () => `top ${document.querySelector("[data-header]")?.clientHeight ?? 0}`,
+      end: "+=220%",
+      pin: true,
+      scrub: 0.6,
+      invalidateOnRefresh: true,
+      onUpdate: (self: { progress: number }) => {
+        if (status) status.textContent = self.progress > 0.92 ? done : "Received";
+      },
+    },
+  });
+  if (status) status.textContent = "Received";
+  // Where `el` sits inside the scene, whatever the scroll.
+  const at = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    const from = scene.getBoundingClientRect();
+    return { x: box.left - from.left, y: box.top - from.top, h: box.height };
+  };
+  for (const line of scene.querySelectorAll("[data-line]")) {
+    tl.from(line.querySelectorAll("div, span:not(:has(*))"), { opacity: 0.3, duration: 0.3, stagger: 0.12 }, ">-0.1");
+    for (const mark of line.querySelectorAll<HTMLElement>("[data-take]")) {
+      const field = scene.querySelector<HTMLElement>(`[data-field="${mark.dataset.take}"]`);
+      if (!field) continue;
+      const clone = document.createElement("span");
+      clone.textContent = field.textContent;
+      clone.setAttribute("aria-hidden", "true");
+      clone.className = "bg-background text-foreground shadow-overlay pointer-events-none absolute top-0 left-0 z-10 origin-top-left rounded-md px-1.5 py-1 leading-none whitespace-nowrap opacity-0";
+      scene.append(clone);
+      clones.push(clone);
+      const big = parseFloat(getComputedStyle(mark).fontSize) / parseFloat(getComputedStyle(clone).fontSize);
+      tl.from(mark, { backgroundColor: "transparent", duration: 0.3 }, ">-0.1")
+        .set(clone, { x: () => at(mark).x, y: () => at(mark).y, scale: big })
+        .to(clone, { opacity: 1, duration: 0.1 })
+        // Sideways and down on different curves, so it swings into place.
+        .to(clone, { x: () => at(field).x - 6, scale: 1, duration: 1, ease: "power2.inOut" })
+        .to(clone, { y: () => at(field).y - 4, duration: 1, ease: "power3.in" }, "<")
+        .from(field, { opacity: 0, duration: 0.1 })
+        .to(clone, { opacity: 0, duration: 0.15 }, "<");
+    }
+  }
+  tl.to({}, { duration: 1 });
+  return () => {
+    for (const clone of clones) clone.remove();
+    if (status) status.textContent = done;
+    lines.revert();
+  };
+}
+
+// Once the board is reached, the marked Deals go to Won one after another. Each leaves the open
+// and weighted Forecast and joins Won, at its full value.
+function crmsBoard(board: HTMLElement): void {
+  const column = (name: string) => board.querySelector<HTMLElement>(`[data-column="${name}"]`);
+  const from = column("Procurement");
+  const won = column("Won");
+  const list = won?.querySelector("ul");
+  if (!from || !won || !list) return;
+  const roll = (el: Element | null, by: number, prefix = "") => {
+    if (!el) return;
+    const n = { v: parseMoney(el.textContent) };
+    gsap.to(n, { v: n.v + by, duration: 0.9, ease: "power2.out", onUpdate: () => (el.textContent = prefix + money(n.v)) });
+  };
+  const figure = (key: string) => board.querySelector(`[data-forecast="${key}"]`);
+  const move = (card: HTMLElement) => {
+    const value = Number(card.dataset.value);
+    const moved = [...from.querySelectorAll<HTMLElement>("li"), ...list.querySelectorAll<HTMLElement>("li")];
+    const before = new Map(moved.map((el) => [el, el.getBoundingClientRect()]));
+    list.prepend(card);
+    for (const el of moved) {
+      const was = before.get(el);
+      const now = el.getBoundingClientRect();
+      if (!was) continue;
+      const mine = el === card;
+      gsap.from(el, {
+        x: was.left - now.left,
+        y: was.top - now.top,
+        duration: mine ? 0.9 : 0.6,
+        ease: "power3.inOut",
+        clearProps: "transform,zIndex",
+        ...(mine ? { zIndex: 10, position: "relative" } : {}),
+      });
+    }
+    roll(from.querySelector("[data-count]"), -1);
+    roll(won.querySelector("[data-count]"), 1);
+    roll(from.querySelector("[data-sum]"), -value, "$");
+    roll(won.querySelector("[data-sum]"), value, "$");
+    roll(figure("open"), -value, "$");
+    roll(figure("weighted"), (-value * Number(card.dataset.win)) / 100, "$");
+    roll(figure("won"), value, "$");
+  };
+  const cards = [...from.querySelectorAll<HTMLElement>('[data-mover="1"]')];
+  ScrollTrigger.create({
+    trigger: board,
+    start: "top 55%",
+    once: true,
+    onEnter: () => cards.forEach((card, i) => gsap.delayedCall(0.5 + i * 1.5, () => move(card))),
+  });
+}
+
+const media = gsap.matchMedia();
+media.add("(prefers-reduced-motion: no-preference)", () => {
   // Smooth scrolling, driven by GSAP's ticker so ScrollTrigger reads the same scroll position.
   const lenis = new Lenis({ autoRaf: false });
   lenis.on("scroll", ScrollTrigger.update);
@@ -138,54 +268,54 @@ gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
   gsap.ticker.add(tick);
   gsap.ticker.lagSmoothing(0);
 
-  // The headline rises in word by word, then the lead, actions and demo note.
+  // The headline rises in word by word, then the lead and actions, then the table under them.
   const title = SplitText.create("[data-hero-title]", { type: "words", mask: "words" });
   gsap
-    .timeline({ defaults: { ease: "power3.out" } })
-    .from(title.words, { yPercent: 100, duration: 0.8, stagger: 0.05 })
-    .from("[data-hero-rest] > *", { y: 12, autoAlpha: 0, duration: 0.5, stagger: 0.08 }, "-=0.5");
+    .timeline({ defaults: { ease: "power4.out" } })
+    .from(title.words, { yPercent: 110, duration: 1.1, stagger: 0.07 })
+    .from("[data-hero-rest] > *", { y: 16, autoAlpha: 0, duration: 0.7, stagger: 0.08 }, "-=0.8")
+    .from("[data-preview]", { y: 160, autoAlpha: 0, duration: 1.2 }, "<");
 
-  // The product preview settles into place as it scrolls up.
-  gsap.from("[data-preview]", {
-    y: 48,
-    scale: 0.97,
-    autoAlpha: 0,
-    ease: "none",
-    scrollTrigger: { trigger: "[data-preview]", start: "top bottom", end: "top 65%", scrub: true },
-  });
-
-  // Each group of cards, facts or questions comes in once, the first time it is reached.
-  for (const group of gsap.utils.toArray("[data-reveal]")) {
-    gsap.from(group.children, {
-      y: 24,
-      autoAlpha: 0,
-      duration: 0.6,
-      stagger: 0.08,
-      ease: "power3.out",
-      scrollTrigger: { trigger: group, start: "top 85%", once: true },
-    });
-  }
-
-  // A Deal travels its Phases to Won, only while the card is on screen.
-  gsap.to("[data-deal-dot]", {
-    motionPath: { path: "[data-deal-path]", align: "[data-deal-path]", alignOrigin: [0.5, 0.5] },
-    duration: 3,
-    ease: "power1.inOut",
-    repeat: -1,
-    repeatDelay: 1.2,
-    scrollTrigger: { trigger: "[data-deal-path]", toggleActions: "play pause resume pause" },
-  });
-
+  const preview = document.querySelector<HTMLElement>("[data-preview]");
   // The preview acts like a teammate is working in it: every few seconds one Company gets a new
   // Activity, its Pipeline Value or Win Probability rises, and a row that passes the one above
   // slides up (the table is sorted by Pipeline Value). Browser-only: nothing is saved.
-  const preview = document.querySelector<HTMLElement>("[data-preview]");
   if (preview) crmsLiveTable(preview);
 
-  // Undone when reduced motion is switched on; matchMedia reverts the tweens and ScrollTriggers.
+  const board = document.querySelector<HTMLElement>("[data-board]");
+  if (board) crmsBoard(board);
+
+  // Each Owner's bar grows to the Pipeline Value they carry.
+  gsap.from("[data-bar]", {
+    scaleX: 0,
+    duration: 1.1,
+    stagger: 0.07,
+    ease: "power4.out",
+    scrollTrigger: { trigger: "[data-book]", start: "top 75%", once: true },
+  });
+
   return () => {
     gsap.ticker.remove(tick);
     lenis.destroy();
     title.revert();
   };
+});
+
+// Pinned, so only where the transcript and the record sit side by side. Added before the triggers
+// below it, which then count the scroll it adds.
+media.add("(prefers-reduced-motion: no-preference) and (min-width: 1024px) and (min-height: 700px)", () => {
+  const scene = document.querySelector<HTMLElement>("[data-call]");
+  return scene ? crmsCall(scene) : undefined;
+});
+
+media.add("(prefers-reduced-motion: no-preference)", () => {
+  // The closing meter fills as the page ends, in step with the one in the header.
+  gsap.from("[data-meter] > *", {
+    scaleY: 0.06,
+    opacity: 0.25,
+    stagger: 0.05,
+    ease: "none",
+    scrollTrigger: { trigger: "[data-close]", start: "top 60%", end: "max", scrub: 0.4 },
+  });
+  return crmsVisit();
 });
