@@ -226,7 +226,7 @@ docker build -t crms .
 docker run --rm -p 3000:10000 -e DATABASE_URL=postgres://host.docker.internal/crms crms   # http://127.0.0.1:3000
 ```
 
-The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. Production is the `crms` project on Vercel (Container preset, so Vercel builds the `Dockerfile`; region `iad1`), live at https://crms-swart.vercel.app and deployed on every merge to `main`. Its variables are set in the Vercel project, not in git: `DATABASE_URL` (Neon, ADR 0002), `PORT`, `CLIENT_IP_HEADER`, `PUBLIC_URL`, for email `RESEND_API_KEY` and `EMAIL_FROM`, and for the AI call intake `INTAKE_SECRET`, `INTAKE_WORKSPACE_ID`, `LLM_API_KEY`, `CRON_SECRET` and `CHAT_WEBHOOK_URL`. An UptimeRobot monitor watches `/healthz`.
+The image builds the release binary, runs `topcoat asset bundle --release`, and serves from a slim Debian base. Production is the `crms` project on Vercel (Container preset, so Vercel builds the `Dockerfile`; region `iad1`), live at https://crms-swart.vercel.app and deployed on every merge to `main`. Other branches get no preview deploy (`vercel.json`): previews have no `DATABASE_URL`, and the Hobby plan builds one deploy at a time. Its variables are set in the Vercel project, not in git: `DATABASE_URL` (Neon, ADR 0002), `PORT`, `CLIENT_IP_HEADER`, `PUBLIC_URL`, for email `RESEND_API_KEY` and `EMAIL_FROM`, and for the AI call intake `INTAKE_SECRET`, `INTAKE_WORKSPACE_ID`, `LLM_API_KEY`, `CRON_SECRET` and `CHAT_WEBHOOK_URL`. An UptimeRobot monitor watches `/healthz`.
 
 ## Contributing
 
