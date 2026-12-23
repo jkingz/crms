@@ -147,7 +147,7 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 | `INTAKE_WORKSPACE_ID` | unset | Id of the Workspace Inbound Calls go into (`select id, name from workspaces`); its Members see `/intake` |
 | `LLM_API_KEY` | unset | API key (secret) for the LLM that reads Inbound Calls. Unset, Calls are saved but marked `failed` |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | OpenAI-compatible endpoint the LLM is called at (`/chat/completions` is added) |
-| `LLM_MODEL` | `gemini-2.5-flash` | Model name sent to that endpoint |
+| `LLM_MODEL` | `gemini-3.5-flash-lite` | Model name sent to that endpoint |
 | `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` and `docs/media/architecture*.svg` instead of failing when they're stale |
 
 ## Development

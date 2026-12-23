@@ -5,7 +5,7 @@
 #[cfg(not(test))]
 const DEFAULT_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
 #[cfg(not(test))]
-const DEFAULT_MODEL: &str = "gemini-2.5-flash";
+const DEFAULT_MODEL: &str = "gemini-3.5-flash-lite";
 #[cfg(not(test))]
 const TIMEOUT_SECS: u64 = 30;
 
