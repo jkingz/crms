@@ -23,7 +23,10 @@ use crate::{
     },
     features::{
         companies::Filters,
-        intake::{bearer_is, config, inbound_calls, process, receive, replay, retry_due, verify},
+        intake::{
+            alert_if_stalled, bearer_is, config, inbound_calls, process, receive, replay,
+            retry_due, verify,
+        },
     },
 };
 
@@ -56,8 +59,9 @@ async fn receive_call(cx: &Cx, body: Bytes) -> Result<StatusCode> {
     Ok(StatusCode::ACCEPTED)
 }
 
-/// Retries the failed Inbound Calls that are due. Vercel cron calls it (`vercel.json`) with
-/// `Authorization: Bearer <CRON_SECRET>`; anything else is 401, and with no secret set, 404.
+/// Retries the failed Inbound Calls that are due, then raises the alert if none get processed.
+/// Vercel cron calls it (`vercel.json`) with `Authorization: Bearer <CRON_SECRET>`; anything else
+/// is 401, and with no secret set, 404.
 #[route(GET "/api/v1/intake/retry")]
 async fn retry(cx: &Cx) -> Result<StatusCode> {
     let Some(secret) = std::env::var("CRON_SECRET").ok().filter(|s| !s.is_empty()) else {
@@ -71,6 +75,7 @@ async fn retry(cx: &Cx) -> Result<StatusCode> {
         return Err(unauthorized().into());
     }
     retry_due().await?;
+    alert_if_stalled().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

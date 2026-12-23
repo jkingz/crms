@@ -67,7 +67,7 @@ Nobody edits the roadmap. `src/roadmap.rs` draws it from the plan's `### M<n> â€
 
 ## AI workflows
 
-M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS. Steps 1, 2 and 4 and the retries of step 3 are built; the rest is planned.
+M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice agent's phone Calls become Activities in CRMS. Steps 1 to 4 are built; step 5 is planned.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/ai-call-intake-dark.svg">
@@ -76,7 +76,7 @@ M28 ([in the plan](docs/implementation-plan.md#m28--ai-call-intake)): a voice ag
 
 1. **Intake.** The voice agent posts each Inbound Call to `POST /api/v1/intake/calls`, signed with `INTAKE_SECRET` (see [JSON API](#json-api)). It is saved raw as `received` before anything else runs, so a Call is never lost, and Members of the Workspace named by `INTAKE_WORKSPACE_ID` see it at `/intake` (#152).
 2. **LLM.** Right after a Call is saved, an LLM (Gemini by default, through its OpenAI-compatible endpoint; `LLM_BASE_URL` and `LLM_MODEL` switch to Groq, OpenAI or Claude) reads the transcript and answers with the Company, the topic, the caller, a summary and the next step. CRMS checks the answer, then logs a Call Activity on that Company and adds the caller as a Contact if new, in one transaction, and marks the Call `processed`. A non-JSON or incomplete answer, an unknown Company, a timeout (30 s) or a missing key marks it `failed`, with the reason on `/intake`, and writes nothing (#153). The Workspace's Company names and ids and the transcript are sent to the LLM provider.
-3. **Recovery.** A failed Call is due again 15 minutes after its first attempt, then 1, 4 and 16 hours after each next one; after 5 attempts it stays `failed`. `GET /api/v1/intake/retry` retries the ones that are due. Vercel cron calls it once a day (`vercel.json`), the most the Hobby plan allows: a more frequent schedule there fails the deploy, so on Hobby retries run daily whatever the backoff. `/intake` shows each Call's attempts and last error, and **Replay** runs a failed one again now, past the limit too. A Call is never logged twice (#154). Planned: an alert when Calls arrive but none are processed for 2 hours (#155).
+3. **Recovery.** A failed Call is due again 15 minutes after its first attempt, then 1, 4 and 16 hours after each next one; after 5 attempts it stays `failed`. `GET /api/v1/intake/retry` retries the ones that are due. Vercel cron calls it once a day (`vercel.json`), the most the Hobby plan allows: a more frequent schedule there fails the deploy, so on Hobby retries run daily whatever the backoff. `/intake` shows each Call's attempts and last error, and **Replay** runs a failed one again now, past the limit too. A Call is never logged twice (#154). The same route then checks for a stall: when a Call has waited 2 hours and none has been processed since it arrived, the Workspace's Members get one Notification linking to `/intake`, removed as soon as a Call is processed (#155). On Hobby that check is daily too; for an alert within the hour, have another scheduler call the route hourly.
 4. **Notify.** With `CHAT_WEBHOOK_URL` set to a Slack or Discord incoming webhook, each processed Call posts one line there: the Company, the Contact, the next step and a link to the Company. A failed post is logged and not sent again; the Call stays `processed` (#156).
 5. **MCP.** Claude Desktop and other assistants use `/mcp` with an API bearer token to search Companies, get a Company, list Activities and log an Activity (#157, which also adds an ADR deferring ADR 0007's OAuth).
 
@@ -99,7 +99,7 @@ The database schema, drawn by a test from the migrated database (`src/erd.rs`):
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/erd-dark.svg">
-  <img src="docs/media/erd.svg" alt="Entity-relationship diagram of the Postgres tables: users and workspaces joined by memberships; sessions reference a user and the workspace they look at; companies reference their workspace; deals, contacts, activities and notifications belong to a company; read_notifications records which each user has read" width="900">
+  <img src="docs/media/erd.svg" alt="Entity-relationship diagram of the Postgres tables: users and workspaces joined by memberships; sessions reference a user and the workspace they look at; companies reference their workspace; deals, contacts, activities and notifications belong to a company (a notification about stalled intake has none); read_notifications records which each user has read" width="900">
 </picture>
 
 | Concern | Choice |
@@ -148,7 +148,7 @@ Every variable the code reads is listed in [`.env.example`](.env.example); CI fa
 | `LLM_API_KEY` | unset | API key (secret) for the LLM that reads Inbound Calls. Unset, Calls are saved but marked `failed` |
 | `LLM_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai` | OpenAI-compatible endpoint the LLM is called at (`/chat/completions` is added) |
 | `LLM_MODEL` | `gemini-3.5-flash-lite` | Model name sent to that endpoint |
-| `CRON_SECRET` | unset | Secret a scheduler sends to retry failed Inbound Calls; Vercel cron sends it by itself. Unset, `/api/v1/intake/retry` answers 404 and nothing retries |
+| `CRON_SECRET` | unset | Secret a scheduler sends to retry failed Inbound Calls and check for a stall; Vercel cron sends it by itself. Unset, `/api/v1/intake/retry` answers 404, nothing retries and no alert is raised |
 | `CHAT_WEBHOOK_URL` | unset | Slack or Discord incoming webhook URL (secret) each processed Inbound Call posts a line to. Unset, nothing is posted |
 | `UPDATE_DIAGRAMS` | unset | Tests only: `1` rewrites `docs/media/erd*.svg` and `docs/media/architecture*.svg` instead of failing when they're stale |
 
@@ -202,7 +202,7 @@ Clippy rules live in `[lints.clippy]` in `Cargo.toml`: no `unwrap()`/`expect()` 
 | `POST` | `/api/v1/notifications/{id}/read` | Marks one read |
 | `POST` | `/api/v1/notifications/read` | Marks all read |
 | `POST` | `/api/v1/intake/calls` | Saves the JSON body as an Inbound Call and answers 202. No bearer token: send `X-Signature-256: sha256=<hex HMAC-SHA256 of the body keyed by INTAKE_SECRET>`; a bad or missing signature gets 401 and stores nothing, a body that isn't JSON gets 400 |
-| `GET` | `/api/v1/intake/retry` | Retries the failed Inbound Calls that are due and answers 204. For a scheduler: send `Authorization: Bearer <CRON_SECRET>`, else 401 |
+| `GET` | `/api/v1/intake/retry` | Retries the failed Inbound Calls that are due, raises a Notification if none has been processed for 2 hours, and answers 204. For a scheduler: send `Authorization: Bearer <CRON_SECRET>`, else 401 |
 
 A remote MCP endpoint at `/mcp`, with CRMS as its own OAuth server, is planned for M23 ([ADR 0007](docs/adr/0007-crms-is-its-own-oauth-server-for-mcp.md)).
 
