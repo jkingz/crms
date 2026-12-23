@@ -259,7 +259,7 @@ async fn column(
 }
 
 #[component]
-async fn deal_card(
+pub(super) async fn deal_card(
     cx: &Cx,
     deal: Deal,
     owner: Owner,

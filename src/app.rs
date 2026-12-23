@@ -438,6 +438,14 @@ mod tests {
         assert!(landing.contains(r#"<meta property="og:image:width" content="1200""#));
         assert!(landing.contains(r#"<meta name="twitter:card" content="summary_large_image""#));
         assert!(!landing.contains("noindex"));
+        // The pictured board has Deals to move, and every phrase of the Call has its field.
+        assert_eq!(landing.matches(r#"data-mover="1""#).count(), 3);
+        for field in ["company", "contact", "email", "about", "next"] {
+            for part in ["take", "field"] {
+                let part = format!(r#"data-{part}="{field}""#);
+                assert_eq!(landing.matches(&part).count(), 1, "{part}");
+            }
+        }
         // GSAP and Lenis load on the landing page and nowhere else (ADR 0004).
         assert!(landing.contains("gsap") && landing.contains("lenis"));
 

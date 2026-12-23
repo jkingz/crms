@@ -1,6 +1,8 @@
 //! The public landing page: what CRMS does today, with the read-only demo as the main action.
-//! Signed-out visitors are sent here (#41). The preview is the real Companies table on the demo
-//! data. Motion comes from `assets/landing.ts` (ADR 0004); without it every section still reads.
+//! Signed-out visitors are sent here (#41). Everything it pictures is the real app on the demo
+//! data. The visit plays out as a Deal: a meter in the header climbs from Discovery to Won as the
+//! page scrolls. Motion comes from `assets/landing.ts` (ADR 0004); without it every section still
+//! reads, and nothing is hidden.
 
 use topcoat::{
     Result,
@@ -13,79 +15,137 @@ use topcoat::{
 };
 
 use crate::{
-    app::{button, companies::companies_table, legal, theme::theme_toggle},
+    app::{
+        button,
+        companies::{companies_table, owner_avatar, segment_bar},
+        deals::deal_card,
+        detail::detail_body,
+        legal,
+        theme::theme_toggle,
+    },
     features::{
         companies::{
-            Filters, companies, encode, filter_companies, format_money, owners, profile_totals,
+            Company, Filters, Owner, companies, encode, filter_companies, format_money,
+            owner_details, owner_of, owners, profile_accounts, profile_totals,
         },
         db::{WorkspaceId, demo_workspace},
-        deals::{Phase, deals},
+        deals::{Deal, Phase, Quarter, deals, forecast},
     },
     icons,
 };
 
-/// One entry per page of the app, in sidebar order, after the Deals Board card. Every claim here
-/// must match the app today.
-const FEATURES: [(IconData, &str, &str); 5] = [
+/// Section headings, and the wrap every section shares.
+const H2: &str = "font-display font-medium text-[36px] leading-[1.02] tracking-[-0.03em] text-balance sm:text-[56px] lg:text-[72px]";
+const WRAP: &str = "mx-auto w-full max-w-(--max-width-global) px-(--padding-global)";
+const LEAD: &str = "text-soft max-w-[46ch] text-[16px] leading-[1.5] text-pretty sm:text-[18px]";
+
+/// What surrounds the Company sheet. Every claim here must match the app today.
+const AROUND: [(IconData, &str, &str); 4] = [
     (
         icons::BUILDING,
         "Companies",
-        "One row per Company with Pipeline Value, Win Probability, Last Interaction and Trend. Sort, filter by Owner, Stage and Activity Window, and share the view as a link.",
-    ),
-    (
-        icons::BAR_CHART,
-        "Forecast",
-        "Pick a quarter and see, per Owner, the Deals closing in it: Open, Weighted by Win Probability, and Won.",
-    ),
-    (
-        icons::LIST,
-        "Activities",
-        "Every Call, Email, Meeting and Note, newest first, filtered by Owner, kind and date. A Company's newest Activity is its Last Interaction.",
+        "Sort and filter by Owner, Team, Segment, Stage or last Activity, then share the view as a link.",
     ),
     (
         icons::BOOK_CLOSED,
         "Contacts",
-        "The people at your Companies, with job title, email and phone, filtered by the Company's Owner and Segment.",
+        "The people at each Company, with job title, email and phone.",
+    ),
+    (
+        icons::LIST,
+        "Activities",
+        "Calls, Emails, Meetings and Notes in one feed. The newest sets a Company's Last Interaction.",
     ),
     (
         icons::SEARCH,
-        "Command palette and Notifications",
-        "Press Cmd or Ctrl and K to find a Company by name, Owner, Segment or Stage. The bell collects mentions, Stage changes and invites.",
+        "Command palette",
+        "Cmd or Ctrl and K finds any Company by name, Owner, Segment or Stage.",
     ),
+];
+
+/// The sample Call: who speaks, then the words, with the phrase CRMS keeps and its field.
+type Line = (
+    &'static str,
+    &'static [(&'static str, Option<&'static str>)],
+);
+const CALL: [Line; 4] = [
+    (
+        "Voice agent",
+        &[("Thanks for calling. Who am I speaking with?", None)],
+    ),
+    (
+        "Caller",
+        &[
+            ("This is ", None),
+            ("Mia Santos", Some("contact")),
+            (" at ", None),
+            ("Acme Rockets", Some("company")),
+            (". We need ", None),
+            ("pricing", Some("about")),
+            (" for 40 seats.", None),
+        ],
+    ),
+    ("Voice agent", &[("Where should we send it?", None)]),
+    (
+        "Caller",
+        &[
+            ("mia@acme.example", Some("email")),
+            (". Can you get us ", None),
+            ("a quote by Friday", Some("next")),
+            ("?", None),
+        ],
+    ),
+];
+
+/// What the sample Call becomes: (field, label, value).
+const RECORD: [(&str, &str, &str); 5] = [
+    ("company", "Company", "Acme Rockets"),
+    ("contact", "Contact", "Mia Santos"),
+    ("email", "Email", "mia@acme.example"),
+    ("about", "Call about", "Pricing"),
+    ("next", "Next step", "A quote by Friday"),
 ];
 
 /// True of the app today, each with the figure that proves it: (figure, term, detail).
 const FACTS: [(&str, &str, &str); 4] = [
     (
-        "30 days",
-        "Argon2id passwords",
-        "Passwords are stored only as Argon2id hashes, and sessions end 30 days after sign-in.",
+        "Argon2id",
+        "Password hashing",
+        "Passwords are stored only as hashes, and a session ends 30 days after sign-in.",
     ),
     (
-        "/companies.csv",
-        "CSV export",
-        "Export the Companies table as CSV, filtered the way you see it or just the rows you select.",
+        "10 / 15 min",
+        "Sign-in limit",
+        "After too many attempts from one address, or on one email, sign-in is refused for a while.",
+    ),
+    (
+        "CSV",
+        "Export",
+        "Take the Companies table with you, filtered the way you see it or just the rows you tick.",
     ),
     (
         "/api/v1",
         "JSON API",
-        "Trade your email and password for a token, then read Companies, Owners and Notifications as JSON.",
-    ),
-    (
-        "10 per 15 min",
-        "Limited sign-in attempts",
-        "Too many sign-in, sign-up or demo attempts from one address, or sign-ins to one email, are refused for a while.",
+        "Trade your email and password for a token, then read Companies and Owners as JSON.",
     ),
 ];
 
-const FAQ: [(&str, &str); 4] = [
+const FAQ: [(&str, &str); 6] = [
     (
         "Who can see my data?",
-        "Every signed-in User sees and can edit every Company, and anyone can sign up. CRMS is built for one team working one pipeline, so there are no per-User permissions yet. Don't add real customer data until sign-up is limited.",
+        "Only the Members of your Workspace. Signing up creates one of your own, and its Companies, Deals, Contacts and Activities never show in another. While CRMS is in preview, don't add real customer data yet.",
+    ),
+    (
+        "What does it cost?",
+        "Nothing while it is in preview. There is no card to enter.",
     ),
     (
         "What is the demo?",
-        "One click signs you in to the built-in sample Companies, Deals and Contacts as a read-only Demo User. Look around as much as you like; nothing you do there is saved.",
+        "One click signs you in to sample Companies, Deals and Contacts as a read-only Demo User. Look around as much as you like; nothing you do there is saved.",
+    ),
+    (
+        "How does the phone call part work?",
+        "Your voice agent sends each finished call to CRMS, which saves it before anything else happens. An LLM then reads the transcript. A call it can't place on one of your Companies is kept with the reason, and you can replay it. It is in early access, set up one Workspace at a time.",
     ),
     (
         "Can I get my data out?",
@@ -93,7 +153,7 @@ const FAQ: [(&str, &str); 4] = [
     ),
     (
         "Where does it run?",
-        "The app runs on Vercel, and what Users add (accounts, Companies, logos) is stored in Neon Postgres.",
+        "The app runs on Vercel, and what you add is stored in Neon Postgres, both in the United States.",
     ),
 ];
 
@@ -120,7 +180,7 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
         Some(next) => format!("/sign-in?next={}", encode(next)),
         None => "/sign-in".to_owned(),
     };
-    // The preview shows the Demo Workspace.
+    // Everything pictured is the Demo Workspace.
     let demo = demo_workspace().await?;
     let owners = owners(demo).await?;
     let all = filter_companies(companies(demo).await?, &Filters::default(), &owners);
@@ -130,14 +190,20 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
         all.len(),
         format_money(pipeline)
     );
-    let rows: Vec<_> = all.into_iter().take(8).collect();
+    let rows: Vec<_> = all.iter().take(8).cloned().collect();
     Ok(view! {
         <div class="flex min-h-dvh flex-col">
-            <header class="border-border flex shrink-0 items-center justify-between gap-2 border-b px-4 py-4 sm:px-6">
+            <header data-header="" class="bg-background border-border sticky top-0 z-40 flex h-16 shrink-0 items-center justify-between gap-2 border-b px-4 sm:px-6">
                 <a href="/welcome" class="flex items-center gap-2 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     icon(data: icons::LOGO, attrs: attributes! { aria-hidden="true" class="size-8 shrink-0 overflow-visible" })
                     <span class="lead-style font-medium">"CRMS"</span>
                 </a>
+                // The visit as a Deal; shown by assets/landing.ts, which moves it.
+                <div data-visit="" hidden=(true) aria-hidden="true" class="caption-style text-soft absolute left-1/2 hidden -translate-x-1/2 items-center gap-3 md:[&:not([hidden])]:flex">
+                    <span data-visit-phase="" class="w-20 text-right">"Discovery"</span>
+                    segment_bar(percent: 0, width: "w-40")
+                    <span data-visit-percent="" class="text-foreground w-20 tabular-nums">"0%"</span>
+                </div>
                 <nav aria-label="Account" class="flex items-center gap-1">
                     theme_toggle()
                     <a href=(sign_in.as_str()) class=(button::ghost_sm())>"Sign in"</a>
@@ -145,107 +211,107 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                 </nav>
             </header>
 
-            <main class="flex-1">
-                <section class="mx-auto flex max-w-(--max-width-global) flex-col gap-6 px-(--padding-global) pt-16 pb-10 sm:pt-20">
-                    <p class="text-subtle text-[14px] leading-none">"Sales CRM for small B2B teams"</p>
-                    <div class="grid gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-end lg:gap-16">
-                        <h1 data-hero-title="" class="font-display max-w-[16ch] text-[40px] leading-[1.04] tracking-[-0.03em] text-balance sm:text-[64px]">
-                            "Every Company you sell to, in one quiet table"
+            <main class="flex-1 overflow-x-clip">
+                <section class="flex flex-col gap-10 pt-12 sm:pt-16 lg:gap-12">
+                    <div class=(format!("{WRAP} flex flex-col gap-8 lg:gap-10"))>
+                        <h1 data-hero-title="" class="font-display text-[clamp(2.75rem,8.6vw,7.25rem)] leading-[0.95] tracking-[-0.045em]">
+                            "The whole pipeline " <br class="max-sm:hidden"> "in one quiet table"
                         </h1>
-                        <div data-hero-rest="" class="flex flex-col items-start gap-6">
-                            <p class="text-soft max-w-[44ch] text-[16px] leading-[1.5] text-pretty">
-                                "Track Pipeline Value, Win Probability and the last time you talked, for every account you own. Move Deals through their Phases, see the quarter's Forecast and open any Company in one click."
+                        <div data-hero-rest="" class="flex flex-col items-start gap-6 lg:flex-row lg:items-center lg:justify-between lg:gap-16">
+                            <p class=(LEAD)>
+                                "CRMS is a sales CRM for small B2B teams. See what each account is worth, how likely it is to close and when you last talked."
                             </p>
-                            <div class="flex flex-wrap items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-3">
                                 // A POST, so link prefetchers and crawlers don't open demo sessions.
-                                <form method="post" action="/demo">
-                                    <button type="submit" data-busy="true" class=(button::primary_lg())>"Try the demo"</button>
-                                </form>
+                                demo_button()
                                 <a href="/sign-up" class=(button::secondary_lg())>"Create your account"</a>
                             </div>
                         </div>
                     </div>
-                </section>
-
-                <section aria-label="Product preview" class="mx-auto flex max-w-(--max-width-global) flex-col gap-3 px-(--padding-global)">
-                    // The ledger line: the demo's real totals, and what the demo is.
-                    <div class="caption-style text-subtle flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                        <span class="text-foreground tabular-nums">(ledger)</span>
-                        <span>"Sample data, read-only: nothing you do in the demo is saved"</span>
-                    </div>
-                    // The live table on the demo data; a picture of the product, so not interactive.
-                    // The Action column is dropped (nothing to act on), and below sm only Company,
-                    // Open Deals and Pipeline Value stay, so nothing is squeezed or clipped.
-                    <div
-                        data-preview=""
-                        inert=(true)
-                        aria-hidden="true"
-                        class="border-line-strong bg-background shadow-overlay flex h-[360px] flex-col overflow-hidden rounded-xl border select-none sm:h-auto [&_[role=table]]:grid-cols-[repeat(8,max-content)] [&_[role=row]>*:nth-child(9)]:hidden max-sm:[&_[role=table]]:grid-cols-[repeat(3,max-content)] max-sm:[&_[role=row]>*:nth-child(2)]:hidden max-sm:[&_[role=row]>*:nth-child(3)]:hidden max-sm:[&_[role=row]>*:nth-child(n+6)]:hidden"
-                    >
-                        companies_table(rows: rows, filters: Filters::default(), open: None, owners: owners, first: false)
-                    </div>
-                </section>
-
-                <section aria-labelledby="features" class="mx-auto grid max-w-(--max-width-global) gap-10 px-(--padding-global) py-16 sm:py-24 lg:grid-cols-2 lg:gap-16">
-                    // Held in view beside the list it introduces, so the column never ends in white space.
-                    <div class="flex flex-col gap-10 lg:sticky lg:top-24 lg:self-start">
-                        <h2 id="features" class="font-display max-w-[16ch] text-[28px] leading-[1.1] tracking-[-0.02em] text-balance sm:text-[40px]">
-                            "The whole pipeline, one page each"
-                        </h2>
-                        <div data-reveal="">
-                            deals_board_card(workspace: demo)
+                    <div role="group" aria-label="Product preview" class=(format!("{WRAP} flex flex-col gap-3"))>
+                        // The ledger line: the demo's real totals, and what the demo is.
+                        <div class="caption-style text-subtle flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                            <span class="text-foreground tabular-nums">(ledger)</span>
+                            <span>"Sample data, read-only"</span>
+                        </div>
+                        // The live table on the demo data; a picture of the product, so not interactive.
+                        // The Action column is dropped (nothing to act on), and below sm only Company,
+                        // Open Deals and Pipeline Value stay, so nothing is squeezed or clipped.
+                        <div
+                            data-preview=""
+                            inert=(true)
+                            aria-hidden="true"
+                            class="border-line-strong bg-background shadow-overlay flex h-[360px] origin-top flex-col overflow-hidden rounded-xl border select-none sm:h-auto [&_[role=table]]:grid-cols-[repeat(8,max-content)] [&_[role=row]>*:nth-child(9)]:hidden sm:max-lg:[&_[role=table]]:grid-cols-[repeat(6,max-content)] sm:max-lg:[&_[role=row]>*:nth-child(n+7)]:hidden max-sm:[&_[role=table]]:grid-cols-[repeat(3,max-content)] max-sm:[&_[role=row]>*:nth-child(2)]:hidden max-sm:[&_[role=row]>*:nth-child(3)]:hidden max-sm:[&_[role=row]>*:nth-child(n+6)]:hidden"
+                        >
+                            companies_table(rows: rows, filters: Filters::default(), open: None, owners: owners.clone(), first: false)
                         </div>
                     </div>
-                    <ul data-reveal="" class="flex flex-col">
-                        for (glyph, title, body) in FEATURES {
-                            feature(glyph: glyph, title: title, body: body)
-                        }
-                    </ul>
                 </section>
 
-                <section aria-labelledby="facts" class="border-border border-y">
-                    <div class="mx-auto flex max-w-(--max-width-global) flex-col gap-10 px-(--padding-global) py-16 sm:py-24">
-                        <h2 id="facts" class="font-display text-[28px] leading-[1.1] tracking-[-0.02em] sm:text-[40px]">"Small, and honest about it"</h2>
-                        <dl data-reveal="" class="grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+                call_scene()
+                board(workspace: demo, owners: &owners)
+                account(workspace: demo, company: all.iter().find(|c| c.id == "lvmh").or(all.first()).cloned(), owners: &owners)
+                team(companies: &all, owners: &owners)
+
+                <section aria-labelledby="facts" class="border-border border-t">
+                    <div class=(format!("{WRAP} flex flex-col gap-12 py-20 sm:py-32 lg:gap-20"))>
+                        <h2 id="facts" class=(format!("{H2} max-w-[16ch]"))>"Answers for whoever signs it off"</h2>
+                        <dl class="grid gap-x-8 gap-y-10 sm:grid-cols-2">
                             for (figure, term, detail) in FACTS {
-                                <div class="border-border flex flex-col gap-3 border-t pt-4">
-                                    <dt class="flex flex-col gap-3">
-                                        <span class="font-display text-[24px] leading-none tracking-[-0.02em] tabular-nums">(figure)</span>
+                                <div class="border-line-strong flex flex-col gap-4 border-t pt-5">
+                                    <dt class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-3">
+                                        <span class="font-display text-[36px] leading-none tracking-[-0.03em] tabular-nums sm:text-[56px]">(figure)</span>
                                         <span class="h2-style">(term)</span>
                                     </dt>
-                                    <dd class="text-soft leading-[1.5]">(detail)</dd>
+                                    <dd class="text-soft max-w-[44ch] text-[16px] leading-[1.5] text-pretty">(detail)</dd>
                                 </div>
                             }
                         </dl>
                     </div>
                 </section>
 
-                <section aria-labelledby="faq" class="mx-auto flex max-w-(--max-width-global) flex-col gap-10 px-(--padding-global) py-16 sm:py-24">
-                    <h2 id="faq" class="font-display text-[28px] leading-[1.1] tracking-[-0.02em] sm:text-[40px]">"Questions"</h2>
-                    <div data-reveal="" class="border-border flex max-w-[72ch] flex-col border-t">
-                        for (question, answer) in FAQ {
-                            <details class="group border-border border-b">
-                                <summary class="hover:text-foreground flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
-                                    <span class="h2-style">(question)</span>
-                                    icon(data: icons::CHEVRON_DOWN, attrs: attributes! { aria-hidden="true" class="text-icon size-3.5 shrink-0 transition-transform duration-150 ease-power3-out group-open:rotate-180" })
-                                </summary>
-                                <p class="text-soft max-w-[64ch] pb-4 leading-[1.5] text-pretty">(answer)</p>
-                            </details>
-                        }
+                <section aria-labelledby="faq" class="border-border border-t">
+                    <div class=(format!("{WRAP} grid gap-10 py-20 sm:py-32 lg:grid-cols-[5fr_7fr] lg:gap-16"))>
+                        <h2 id="faq" class=(H2)>"Questions"</h2>
+                        <div class="border-line-strong flex flex-col border-t">
+                            for (question, answer) in FAQ {
+                                <details class="group border-line-strong border-b">
+                                    <summary class="flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg py-5 outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+                                        <span class="text-[18px] leading-tight font-medium">(question)</span>
+                                        icon(data: icons::CHEVRON_DOWN, attrs: attributes! { aria-hidden="true" class="text-icon size-4 shrink-0 transition-transform duration-150 ease-power3-out group-open:rotate-180" })
+                                    </summary>
+                                    <p class="text-soft max-w-[60ch] pb-6 text-[16px] leading-[1.5] text-pretty">(answer)</p>
+                                </details>
+                            }
+                        </div>
                     </div>
                 </section>
 
-                <section class="mx-auto flex max-w-(--max-width-global) flex-col items-start gap-6 px-(--padding-global) pb-16 sm:pb-24">
-                    <h2 class="font-display max-w-[20ch] text-[28px] leading-[1.1] tracking-[-0.02em] text-balance sm:text-[40px]">"See it with sample data first"</h2>
-                    <form method="post" action="/demo">
-                        <button type="submit" data-busy="true" class=(button::primary_lg())>"Try the demo"</button>
-                    </form>
+                // The Deal closes: the header's meter, as wide as the page.
+                <section data-close="" aria-labelledby="close" class="border-border flex min-h-[calc(100svh-4rem)] flex-col justify-between gap-10 border-t pt-20 sm:pt-32">
+                    <div class=(format!("{WRAP} flex flex-col items-start gap-8 lg:flex-row lg:items-end lg:justify-between"))>
+                        <h2 id="close" class="font-display font-medium text-[clamp(2.75rem,8.6vw,7.25rem)] leading-[0.95] tracking-[-0.045em]">"Call this " <br> "one Won"</h2>
+                        <div class="flex flex-wrap items-center gap-3">
+                            <a href="/sign-up" class=(button::primary_lg())>"Create your account"</a>
+                            <form method="post" action="/demo">
+                                <button type="submit" data-busy="true" class=(button::secondary_lg())>"Try the demo"</button>
+                            </form>
+                        </div>
+                    </div>
+                    <div data-meter="" aria-hidden="true" class="flex h-[42svh] items-end gap-1 px-1 sm:gap-1.5 sm:px-1.5">
+                        for i in 0..36_u32 {
+                            <span
+                                class=(format!("flex-1 origin-bottom rounded-[2px] {} {}", if i < 12 { "bg-danger" } else if i < 24 { "bg-warning" } else { "bg-success" }, if i % 2 == 0 { "max-sm:hidden" } else { "" }))
+                                style=(format!("height:{}%", 10 + 90 * i * i / (35 * 35)))
+                            ></span>
+                        }
+                    </div>
                 </section>
             </main>
 
             <footer class="border-border caption-style text-subtle flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-4 sm:px-6">
                 <span>"CRMS"</span>
-                <nav aria-label="Footer" class="flex flex-wrap items-center gap-4">
+                <nav aria-label="Footer" class="flex flex-wrap items-center gap-x-4 [&_a]:py-2">
                     <a href="/privacy" class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Privacy"</a>
                     <a href="/terms" class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Terms"</a>
                     <a href=(legal::CONTACT_HREF) class="hover:text-foreground transition-colors duration-150 ease-power3-out">"Contact"</a>
@@ -258,63 +324,243 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
         <script src=(asset!("../../assets/vendor/gsap.min.js"))></script>
         <script src=(asset!("../../assets/vendor/ScrollTrigger.min.js"))></script>
         <script src=(asset!("../../assets/vendor/SplitText.min.js"))></script>
-        <script src=(asset!("../../assets/vendor/MotionPathPlugin.min.js"))></script>
         <script src=(asset!("../../assets/vendor/lenis.min.js"))></script>
         <script src=(asset!("../../assets/landing.js"))></script>
     })
 }
 
 #[component]
-async fn feature(
-    cx: &Cx,
-    glyph: IconData,
-    title: &'static str,
-    body: &'static str,
-) -> Result<impl View> {
+async fn demo_button(cx: &Cx) -> Result<impl View> {
     Ok(view! {
-        <li class="border-border flex flex-col gap-3 border-t py-6 first:pt-4 last:pb-0">
-            <h3 class="h2-style flex items-center gap-2.5">
-                icon(data: glyph, attrs: attributes! { aria-hidden="true" class="text-subtle size-4 shrink-0" })
-                (title)
-            </h3>
-            <p class="text-soft max-w-[56ch] leading-[1.5] text-pretty">(body)</p>
-        </li>
+        <form method="post" action="/demo">
+            <button type="submit" data-busy="true" class=(button::primary_lg())>"Try the demo"</button>
+        </form>
     })
 }
 
-/// The Deals Board card: a Deal travelling its Phases to Won (`assets/landing.ts`), over the
-/// demo's Deal count in each of those Phases.
+/// A sample phone call and the record it becomes. From `lg` up, `assets/landing.ts` holds the
+/// section still while each kept phrase travels from the transcript into its field.
 #[component]
-async fn deals_board_card(cx: &Cx, workspace: WorkspaceId) -> Result<impl View> {
+async fn call_scene(cx: &Cx) -> Result<impl View> {
+    Ok(view! {
+        <section data-call="" aria-labelledby="calls" class="bg-primary text-primary-foreground relative mt-20 flex flex-col justify-center overflow-hidden sm:mt-32 lg:min-h-[calc(100svh-4rem)]">
+            <div class=(format!("{WRAP} grid gap-12 py-20 lg:grid-cols-[7fr_5fr] lg:items-center lg:gap-16 lg:py-12"))>
+                <div class="flex flex-col gap-10 lg:gap-12">
+                    <h2 id="calls" class=(H2)>"A phone call files itself"</h2>
+                    <div class="flex flex-col gap-5">
+                        for (speaker, words) in CALL {
+                            <div class="grid gap-2 sm:grid-cols-[6.5rem_1fr] sm:items-baseline">
+                                <span class="caption-style text-primary-foreground/80">(speaker)</span>
+                                <p data-line="" class="text-[20px] leading-[1.4] sm:text-[26px]">
+                                    for (text, field) in words {
+                                        if let Some(field) = field {
+                                            <span data-take=(*field) class="bg-primary-foreground/20 rounded-md px-1 py-0.5 whitespace-nowrap">(*text)</span>
+                                        } else {
+                                            (*text)
+                                        }
+                                    }
+                                </p>
+                            </div>
+                        }
+                    </div>
+                </div>
+                <div class="flex flex-col gap-6">
+                    <div class="bg-background text-foreground shadow-overlay flex flex-col rounded-xl">
+                        <div class="border-border flex items-center justify-between gap-3 border-b px-5 py-4">
+                            <span class="flex items-center gap-2.5 font-medium">
+                                icon(data: icons::PHONE_CALL, attrs: attributes! { aria-hidden="true" class="text-subtle size-4 shrink-0" })
+                                "Inbound Call"
+                            </span>
+                            <span data-status="" class="caption-style inline-flex h-[22px] items-center rounded-full border border-(--tag-green-border) bg-(--tag-green-bg) px-2 text-(--tag-green-text)">"Processed"</span>
+                        </div>
+                        <dl class="flex flex-col px-5">
+                            for (field, label, value) in RECORD {
+                                <div class="border-border grid grid-cols-[6.5rem_1fr] items-center border-b py-4 last:border-b-0">
+                                    <dt class="caption-style text-subtle">(label)</dt>
+                                    <dd class="leading-none"><span data-field=(field)>(value)</span></dd>
+                                </div>
+                            }
+                        </dl>
+                    </div>
+                    <p class="text-[16px] leading-[1.5] text-pretty">
+                        "An LLM reads the transcript, logs the Call on the right Company and adds the caller as a Contact. Your Slack or Discord gets the next step."
+                    </p>
+                    <p class="text-primary-foreground/80 leading-[1.5]">
+                        "In early access, with your own voice agent. "
+                        <a href=(legal::CONTACT_HREF) class="text-primary-foreground rounded-sm underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-primary-foreground">"Ask for access"</a>
+                    </p>
+                </div>
+            </div>
+        </section>
+    })
+}
+
+/// The Deals Board over the quarter's Forecast. `assets/landing.ts` moves the marked Deals to Won
+/// and the figures follow, by the app's own sums (`features::deals::forecast`).
+#[component]
+async fn board(cx: &Cx, workspace: WorkspaceId, owners: &[Owner]) -> Result<impl View> {
     let all = deals(workspace).await?;
-    let phases: Vec<_> = Phase::ALL
+    // Next quarter: most of the demo's Procurement Deals close then, and none is Won yet.
+    let quarter = Quarter::current().offset(1);
+    let (_, total) = forecast(workspace, owners, quarter).await?;
+    // Deals that will move: open, closing this quarter, one per Company.
+    let mut movers: Vec<&Deal> = Vec::new();
+    for d in all
+        .iter()
+        .filter(|d| d.phase == Phase::Procurement && quarter.contains(d.close_day))
+    {
+        if movers.len() < 3 && movers.iter().all(|m| m.company.id != d.company.id) {
+            movers.push(d);
+        }
+    }
+    let columns: Vec<_> = Phase::ALL
         .into_iter()
         .filter(|p| *p != Phase::Lost)
-        .map(|p| (p.label(), all.iter().filter(|d| d.phase == p).count()))
+        .map(|phase| {
+            let items: Vec<&Deal> = all.iter().filter(|d| d.phase == phase).collect();
+            let sum: u64 = items.iter().map(|d| d.value).sum();
+            let mut shown = if phase == Phase::Procurement {
+                movers.clone()
+            } else {
+                Vec::new()
+            };
+            // Won starts with one card, so the three that move fill it.
+            let room = if phase == Phase::Won { 1 } else { 4 };
+            for d in &items {
+                if shown.len() < room && shown.iter().all(|s| s.company.id != d.company.id) {
+                    shown.push(d);
+                }
+            }
+            let cards: Vec<(Deal, bool)> = shown
+                .into_iter()
+                .map(|d| (d.clone(), movers.iter().any(|m| m.id == d.id)))
+                .collect();
+            (phase, items.len(), sum, cards)
+        })
         .collect();
+    let figures = [
+        ("open", "Open", total.open),
+        ("weighted", "Weighted by Win Probability", total.weighted),
+        ("won", "Won", total.won),
+    ];
     Ok(view! {
-        <div class="bg-card border-border flex flex-col gap-6 rounded-xl border p-6">
-            <div class="flex flex-col gap-3">
-                <h3 class="h2-style flex items-center gap-2.5">
-                    icon(data: icons::CLIPBOARD, attrs: attributes! { aria-hidden="true" class="text-subtle size-4 shrink-0" })
-                    "Deals Board"
-                </h3>
-                <p class="text-soft max-w-[48ch] leading-[1.5] text-pretty">"One column per Phase, from Discovery to Won and Lost, with a card for each Deal and its value."</p>
+        <section aria-labelledby="deals" class=(format!("{WRAP} flex flex-col gap-10 py-20 sm:py-32 lg:gap-14"))>
+            <div class="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between lg:gap-16">
+                <h2 id="deals" class=(format!("{H2} max-w-[17ch] lg:shrink-0"))>"Win a Deal and the Forecast knows"</h2>
+                <p class=(LEAD)>"The Deals Board has a column per Phase. The Forecast adds up the same Deals by quarter and Owner, so there is no second spreadsheet to update."</p>
             </div>
-            <div aria-hidden="true" class="flex flex-col gap-3">
-                <svg viewBox="0 0 300 40" class="h-12 w-full overflow-visible">
-                    <path data-deal-path="" d="M10 20 C 60 4, 90 36, 150 20 S 240 4, 290 20" fill="none" class="stroke-line-strong" stroke-width="2" stroke-linecap="round"></path>
-                    <circle data-deal-dot="" cx="10" cy="20" r="6" class="fill-primary"></circle>
-                </svg>
-                <div class="border-border grid grid-cols-4 border-t pt-3">
-                    for (label, count) in phases {
-                        <div class="flex flex-col gap-2 [&:nth-child(2)]:items-center [&:nth-child(3)]:items-center [&:last-child]:items-end">
-                            <span class="font-display text-[24px] leading-none tracking-[-0.02em] tabular-nums">(count)</span>
-                            <span class="caption-style text-subtle">(label)</span>
+            <div data-board="" inert=(true) aria-hidden="true" class="flex flex-col gap-8 select-none">
+                <div class="grid gap-x-3 gap-y-6 sm:grid-cols-3">
+                    for (key, label, value) in figures {
+                        <div class="border-line-strong flex flex-col gap-3 border-t pt-4">
+                            <span class="caption-style text-soft">(label) ", " (quarter.label())</span>
+                            <span data-forecast=(key) class="font-display text-[36px] leading-none tracking-[-0.03em] tabular-nums lg:text-[48px]">"$" (format_money(value))</span>
+                        </div>
+                    }
+                </div>
+                <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    for (phase, count, sum, cards) in columns {
+                        <div
+                            data-column=(phase.label())
+                            class=(format!("bg-sidebar border-border h-[496px] flex-col rounded-lg border {}", if matches!(phase, Phase::Procurement | Phase::Won) { "flex" } else { "hidden lg:flex" }))
+                        >
+                            <div class="caption-style flex items-center justify-between gap-2 px-3 py-3">
+                                <span class="text-foreground font-medium">(phase.label()) " " <span data-count="" class="text-subtle tabular-nums">(count)</span></span>
+                                <span data-sum="" class="text-subtle tabular-nums max-sm:hidden">"$" (format_money(sum))</span>
+                            </div>
+                            <ul class="flex flex-col gap-2 px-2 pb-2">
+                                for (deal, moves) in cards {
+                                    <li
+                                        data-mover=(if moves { "1" } else { "0" })
+                                        data-value=(deal.value)
+                                        data-win=(deal.win_probability())
+                                    >
+                                        deal_card(owner: owner_of(owners, &deal.owner), href: "/welcome".to_owned(), deal: deal, movable: false)
+                                    </li>
+                                }
+                            </ul>
                         </div>
                     }
                 </div>
             </div>
-        </div>
+        </section>
+    })
+}
+
+/// The real Company Detail beside what surrounds it.
+#[component]
+async fn account(
+    cx: &Cx,
+    workspace: WorkspaceId,
+    company: Option<Company>,
+    owners: &[Owner],
+) -> Result<impl View> {
+    let details = match &company {
+        Some(c) => owner_details(workspace, &c.owner).await?,
+        None => None,
+    };
+    Ok(view! {
+        <section aria-labelledby="account" class="border-border border-t">
+            <div class=(format!("{WRAP} grid gap-12 py-20 sm:py-32 lg:grid-cols-2 lg:gap-20"))>
+                <div class="flex flex-col justify-between gap-12">
+                    <h2 id="account" class=(format!("{H2} max-w-[12ch]"))>"Open a Company, see the account"</h2>
+                    <ul class="flex flex-col">
+                        for (glyph, title, body) in AROUND {
+                            <li class="border-border grid gap-3 border-t py-5 last:pb-0 sm:grid-cols-[11rem_1fr] sm:items-start">
+                                <h3 class="h2-style flex items-center gap-2.5">
+                                    icon(data: glyph, attrs: attributes! { aria-hidden="true" class="text-subtle size-4 shrink-0" })
+                                    (title)
+                                </h3>
+                                <p class="text-soft -mt-[3px] leading-[1.5] text-pretty">(body)</p>
+                            </li>
+                        }
+                    </ul>
+                </div>
+                if let Some(company) = &company {
+                    <div inert=(true) aria-hidden="true" class="border-line-strong bg-background shadow-overlay h-[560px] overflow-hidden rounded-xl border select-none lg:h-[720px]">
+                        detail_body(company: company, owner: owner_of(owners, &company.owner), details: details, profile: "/welcome".to_owned())
+                    </div>
+                }
+            </div>
+        </section>
+    })
+}
+
+/// One Workspace per team, shown as its Owners by the Pipeline Value each carries.
+#[component]
+async fn team(cx: &Cx, companies: &[Company], owners: &[Owner]) -> Result<impl View> {
+    let mut book: Vec<(Owner, u64)> = owners
+        .iter()
+        .map(|o| {
+            let mine = profile_accounts(companies.to_vec(), Some(&o.name));
+            (o.clone(), profile_totals(&mine).1)
+        })
+        .collect();
+    book.sort_by_key(|(_, value)| std::cmp::Reverse(*value));
+    book.truncate(7);
+    let most = book.first().map_or(1, |b| b.1.max(1));
+    Ok(view! {
+        <section aria-labelledby="team" class="bg-card border-border border-t">
+            <div class=(format!("{WRAP} grid gap-12 py-20 sm:py-32 lg:grid-cols-[7fr_5fr] lg:gap-20"))>
+                <div data-book="" aria-hidden="true" class="flex flex-col justify-between gap-5 max-lg:order-2">
+                    for (owner, value) in book {
+                        <div class="flex flex-col gap-3">
+                            <div class="flex items-center justify-between gap-4 leading-none">
+                                <span class="flex items-center gap-2.5">owner_avatar(owner: &owner) (owner.name.as_str())</span>
+                                <span class="text-soft tabular-nums">"$" (format_money(value))</span>
+                            </div>
+                            <span class="bg-ink/8 block h-3 overflow-hidden rounded-[2px]">
+                                <span data-bar="" class="bg-trend block h-full origin-left rounded-[2px]" style=(format!("width:{}%", value * 100 / most))></span>
+                            </span>
+                        </div>
+                    }
+                </div>
+                <div class="flex flex-col gap-8">
+                    <h2 id="team" class=(H2)>"Each team gets its own Workspace"</h2>
+                    <p class=(LEAD)>"Sign up and you are its Admin. Invite teammates by email, and see who carries which accounts. When someone leaves, their Companies and Deals pass to you."</p>
+                    <p class=(LEAD)>"Work with two teams? Switch between them from the sidebar."</p>
+                </div>
+            </div>
+        </section>
     })
 }
