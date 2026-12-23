@@ -212,7 +212,8 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
             </header>
 
             <main class="flex-1 overflow-x-clip">
-                <section class="flex flex-col gap-10 pt-12 sm:pt-16 lg:gap-12">
+                <section data-hero="" class="relative isolate flex flex-col gap-10 pt-44 lg:gap-12 lg:pt-16">
+                    hero_wall(workspace: demo, owners: &owners)
                     <div class=(format!("{WRAP} flex flex-col gap-8 lg:gap-10"))>
                         <h1 data-hero-title="" class="font-display text-[clamp(2.75rem,8.6vw,7.25rem)] leading-[0.95] tracking-[-0.045em]">
                             "The whole pipeline " <br class="max-sm:hidden"> "in one quiet table"
@@ -232,7 +233,14 @@ async fn welcome(cx: &Cx) -> Result<impl View> {
                         // The ledger line: the demo's real totals, and what the demo is.
                         <div class="caption-style text-subtle flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                             <span class="text-foreground tabular-nums">(ledger)</span>
-                            <span>"Sample data, read-only"</span>
+                            <span class="flex items-center gap-4">
+                                "Sample data, read-only"
+                                // Motion that never ends needs a way to stop it (WCAG 2.2.2).
+                                <label class="flex cursor-pointer items-center gap-1.5 motion-reduce:hidden pointer-coarse:min-h-11">
+                                    <input type="checkbox" data-pause="" autocomplete="off" class="accent-primary size-3.5 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                                    "Pause background"
+                                </label>
+                            </span>
                         </div>
                         // The live table on the demo data; a picture of the product, so not interactive.
                         // The Action column is dropped (nothing to act on), and below sm only Company,
@@ -392,6 +400,43 @@ async fn call_scene(cx: &Cx) -> Result<impl View> {
                 </div>
             </div>
         </section>
+    })
+}
+
+/// Behind the headline: the demo's open Deals, one per Company, drifting past in columns. Each
+/// column holds its cards twice, so `.drift` (styles.css) loops without a seam.
+#[component]
+async fn hero_wall(cx: &Cx, workspace: WorkspaceId, owners: &[Owner]) -> Result<impl View> {
+    let mut open = deals(workspace).await?;
+    open.retain(|d| d.phase.is_open());
+    // Each Company's first Deal has the same name, so every next Company shows a later one.
+    let mut shown: Vec<&Deal> = Vec::new();
+    for d in &open {
+        if shown.iter().all(|s| s.company.id != d.company.id) {
+            let mut own = open.iter().filter(|o| o.company.id == d.company.id);
+            shown.push(own.nth(shown.len() % 4).unwrap_or(d));
+        }
+    }
+    let columns: Vec<Vec<Deal>> = (0..3)
+        .map(|n| {
+            let column = shown.iter().skip(n).step_by(3);
+            column.clone().chain(column).copied().cloned().collect()
+        })
+        .collect();
+    Ok(view! {
+        <div data-wall="" inert=(true) aria-hidden="true" class="hero-wall absolute inset-x-0 top-0 -z-10 flex h-44 justify-end overflow-hidden select-none lg:h-[440px]">
+            <div class="flex origin-top-right rotate-6 gap-4">
+                for column in columns {
+                    <div class="drift w-[220px] shrink-0 lg:w-[250px]">
+                        for deal in column {
+                            <div class="pb-4">
+                                deal_card(owner: owner_of(owners, &deal.owner), href: "/welcome".to_owned(), deal: deal, movable: false)
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
     })
 }
 

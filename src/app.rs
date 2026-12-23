@@ -438,6 +438,9 @@ mod tests {
         assert!(landing.contains(r#"<meta property="og:image:width" content="1200""#));
         assert!(landing.contains(r#"<meta name="twitter:card" content="summary_large_image""#));
         assert!(!landing.contains("noindex"));
+        // The Deals drifting behind the headline are hidden from assistive tech and can be paused.
+        assert!(landing.contains(r#"data-wall="" inert="" aria-hidden="true""#));
+        assert!(landing.contains("data-pause"));
         // The pictured board has Deals to move, and every phrase of the Call has its field.
         assert_eq!(landing.matches(r#"data-mover="1""#).count(), 3);
         for field in ["company", "contact", "email", "about", "next"] {
