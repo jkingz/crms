@@ -49,7 +49,7 @@ One Member a Workspace pays for each month: US$2.99, €2.99 or ₱169, at least
 _Avoid_: License, user (a User may hold Seats in several Workspaces)
 
 **Connected App**:
-An AI assistant or other MCP client a Member has allowed into one Workspace through `/mcp`, with read or write access. Admins can revoke it (ADR 0007).
+An AI assistant or other MCP client a Member has allowed into one Workspace through `/mcp`, with read or write access. Admins can revoke it (ADR 0007). Until M23 an assistant connects with a Member's own API token instead, which always has write access and isn't listed (ADR 0008).
 _Avoid_: Integration, connector, token
 
 ### Automation

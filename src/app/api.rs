@@ -58,7 +58,7 @@ async fn auth(cx: &Cx, Json(input): Json<Credentials>) -> Result<Json<Issued>> {
 /// The User whose bearer token the request carries; anyone else gets 401. Each use pushes the
 /// token a full lifetime ahead, so it ends when idle or 30 days after it was issued, as with
 /// browser sessions.
-async fn bearer_user(cx: &Cx) -> Result<User> {
+pub(super) async fn bearer_user(cx: &Cx) -> Result<User> {
     let token = request::headers(cx)
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -81,7 +81,7 @@ fn expires_at() -> SystemTime {
 /// One row of the Companies table.
 // shortcut: no logo URL; add one when the app's list shows logos.
 #[derive(Serialize)]
-struct CompanyRow {
+pub(super) struct CompanyRow {
     id: String,
     name: String,
     /// Tag labels in display order; one is the Segment.
@@ -181,7 +181,7 @@ struct ScoreCardJson {
 
 /// What the Company Detail sheet shows.
 #[derive(Serialize)]
-struct CompanyDetail {
+pub(super) struct CompanyDetail {
     #[serde(flatten)]
     company: CompanyRow,
     owner: Contact,
@@ -197,9 +197,13 @@ async fn company(cx: &Cx) -> Result<Json<CompanyDetail>> {
     let Some(c) = company_by_id(workspace, id(cx)).await? else {
         return Err(not_found().into());
     };
+    Ok(Json(company_detail(workspace, c).await?))
+}
+
+pub(super) async fn company_detail(workspace: WorkspaceId, c: Company) -> Result<CompanyDetail> {
     let [discovery, evaluation, procurement] = pipeline_health(&c);
     let a = company_activity(&c);
-    Ok(Json(CompanyDetail {
+    Ok(CompanyDetail {
         owner: contact(workspace, &c.owner).await?,
         company: c.into(),
         pipeline_health: PipelineHealth {
@@ -225,7 +229,7 @@ async fn company(cx: &Cx) -> Result<Json<CompanyDetail>> {
                 stars: s.stars,
             })
             .collect(),
-    }))
+    })
 }
 
 #[derive(Serialize)]

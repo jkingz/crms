@@ -181,7 +181,7 @@ Pulled ahead of M21 (decided 2026-12-18): a client-facing demo of an AI phone ag
 
 ### M23 — MCP read tools
 
-- `/mcp` streamable HTTP endpoint; CRMS as OAuth 2.1 server with PKCE and dynamic client registration (ADR 0007).
+- `/mcp` moves from API bearer tokens (ADR 0008) to CRMS as OAuth 2.1 server with PKCE and dynamic client registration (ADR 0007).
 - Read tools: search Companies, get a Company, list Deals, Forecast, list Activities; scoped to one Workspace.
 - Admins see and revoke Connected Apps.
 - Tests: PKCE, redirect URI matching, scope and Workspace checks, token expiry.

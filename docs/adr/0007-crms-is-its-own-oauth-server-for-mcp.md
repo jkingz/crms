@@ -12,4 +12,4 @@ Each Connected App is granted one Workspace and a scope, `read` or `write`; toke
 
 - No new paid service. The Render service must stay awake for clients to connect: UptimeRobot pings `/healthz` on the free plan until the first paying customer, then the service moves to a paid plan.
 - The OAuth routes are security code CRMS owns: they get tests for PKCE, redirect URI matching, scope and Workspace checks, and token expiry.
-- Unverified before M23: the current `rmcp` crate's streamable HTTP and auth features.
+- Until M23, `/mcp` takes API bearer tokens (ADR 0008, which also records what was checked about the `rmcp` crate).
