@@ -408,6 +408,36 @@ html[data-sidebar-resizing] * {
   }
 }
 
+/* The Deals drifting by the landing page headline (hero_wall in src/app/welcome.rs): a strip above
+   it, and from lg behind it, where they stay faint until the headline ends. */
+.hero-wall {
+  mask: linear-gradient(to bottom, #000 40%, transparent 95%);
+}
+@variant lg {
+  .hero-wall {
+    mask:
+      linear-gradient(to right, transparent 50%, rgb(0 0 0 / 0.06) 71%, #000 86%),
+      linear-gradient(to bottom, #000 45%, transparent 92%);
+    mask-composite: intersect;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drift {
+    animation: drift 40s linear infinite;
+  }
+  .drift:nth-child(even) {
+    animation-direction: reverse;
+  }
+  [data-hero]:has([data-pause]:checked) .drift {
+    animation-play-state: paused;
+  }
+}
+@keyframes drift {
+  to {
+    transform: translateY(-50%);
+  }
+}
+
 /* Lenis smooth scrolling on the landing page (assets/landing.ts), from lenis.css. */
 html.lenis,
 html.lenis body {
